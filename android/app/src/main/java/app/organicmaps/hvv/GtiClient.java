@@ -1,0 +1,323 @@
+package app.organicmaps.hvv;
+
+import android.util.Base64;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
+import androidx.annotation.WorkerThread;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.util.ArrayList;
+import java.util.List;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * A small client for Hochbahn's Geofox Thin Interface (GTI).
+ *
+ * <p>Every call is a JSON POST to https://gti.geofox.de/gti/public/&lt;method&gt;. GTI checks it with an HMAC-SHA1
+ * of the exact request body, keyed with the password that HBT issued; the signature goes Base64-encoded into the
+ * geofox-auth-signature header and the username into geofox-auth-user. Since the signature covers the bytes on the
+ * wire, the body is serialised once and the same bytes are signed and sent.
+ *
+ * <p>All network methods block, so call them off the main thread.
+ */
+public final class GtiClient
+{
+  private static final String BASE_URL = "https://gti.geofox.de/gti/public/";
+  /** The GTI protocol version this client speaks. GTI shapes its answers to the version a client declares. */
+  private static final int PROTOCOL_VERSION = 63;
+  private static final int CONNECT_TIMEOUT_MS = 10_000;
+  private static final int READ_TIMEOUT_MS = 15_000;
+  private static final int HTTP_TOO_MANY_REQUESTS = 429;
+
+  @NonNull
+  private final String mUser;
+  @NonNull
+  private final String mPassword;
+  /** "de" or "en"; GTI translates remarks and service names, but never station names. */
+  @NonNull
+  private final String mLanguage;
+
+  public GtiClient(@NonNull String user, @NonNull String password, @NonNull String language)
+  {
+    mUser = user;
+    mPassword = password;
+    mLanguage = language;
+  }
+
+  /**
+   * Asks checkName for the stations around a point. GTI returns at most ten of them and accepts a search radius of
+   * up to 3000 m; every result carries its straight-line distance to the point.
+   */
+  @WorkerThread
+  @NonNull
+  public List<GtiStation> findStationsNear(double lat, double lon, int maxDistanceMeters, int maxResults)
+      throws GtiException
+  {
+    return parseStations(call("checkName", checkNameRequest(lat, lon, maxDistanceMeters, maxResults)));
+  }
+
+  /**
+   * Asks departureList for the next departures at a station, with real-time data, starting now.
+   *
+   * @param maxDepartures how many departures to return at most.
+   * @param maxTimeOffsetMinutes how far ahead to look.
+   */
+  @WorkerThread
+  @NonNull
+  public List<GtiDeparture> getDepartures(@NonNull GtiStation station, int maxDepartures, int maxTimeOffsetMinutes)
+      throws GtiException
+  {
+    return parseDepartures(
+        call("departureList", departureListRequest(station, maxDepartures, maxTimeOffsetMinutes)));
+  }
+
+  @VisibleForTesting
+  @NonNull
+  static JSONObject checkNameRequest(double lat, double lon, int maxDistanceMeters, int maxResults)
+      throws GtiException
+  {
+    final JSONObject request = new JSONObject();
+    try
+    {
+      final JSONObject coordinate = new JSONObject();
+      coordinate.put("x", lon);
+      coordinate.put("y", lat);
+      coordinate.put("type", "EPSG_4326");
+      final JSONObject theName = new JSONObject();
+      theName.put("type", "STATION");
+      theName.put("coordinate", coordinate);
+      request.put("theName", theName);
+      request.put("maxList", maxResults);
+      request.put("maxDistance", maxDistanceMeters);
+      request.put("coordinateType", "EPSG_4326");
+    }
+    catch (JSONException e)
+    {
+      throw new GtiException(GtiException.Kind.SERVER, "Could not build the checkName request", e);
+    }
+    return request;
+  }
+
+  @VisibleForTesting
+  @NonNull
+  static JSONObject departureListRequest(@NonNull GtiStation station, int maxDepartures, int maxTimeOffsetMinutes)
+      throws GtiException
+  {
+    final JSONObject request = new JSONObject();
+    try
+    {
+      final JSONObject time = new JSONObject();
+      // GTI understands these two words as the current date and time.
+      time.put("date", "heute");
+      time.put("time", "jetzt");
+      request.put("station", station.toSdName());
+      request.put("time", time);
+      request.put("maxList", maxDepartures);
+      request.put("maxTimeOffset", maxTimeOffsetMinutes);
+      request.put("useRealtime", true);
+    }
+    catch (JSONException e)
+    {
+      throw new GtiException(GtiException.Kind.SERVER, "Could not build the departureList request", e);
+    }
+    return request;
+  }
+
+  @VisibleForTesting
+  @NonNull
+  static List<GtiStation> parseStations(@NonNull JSONObject response) throws GtiException
+  {
+    final String returnCode = optString(response, "returnCode");
+    // Nothing nearby is not an error for us: the stop simply lies outside GTI's network.
+    if (!"OK".equals(returnCode))
+    {
+      if ("ERROR_COMM".equals(returnCode))
+        throw new GtiException(GtiException.Kind.SERVER, describeError(response, returnCode));
+      return new ArrayList<>();
+    }
+
+    final List<GtiStation> stations = new ArrayList<>();
+    final JSONArray results = response.optJSONArray("results");
+    if (results == null)
+      return stations;
+    for (int i = 0; i < results.length(); i++)
+    {
+      final JSONObject entry = results.optJSONObject(i);
+      final GtiStation station = entry == null ? null : GtiStation.fromJson(entry);
+      if (station != null)
+        stations.add(station);
+    }
+    return stations;
+  }
+
+  @VisibleForTesting
+  @NonNull
+  static List<GtiDeparture> parseDepartures(@NonNull JSONObject response) throws GtiException
+  {
+    final String returnCode = optString(response, "returnCode");
+    if (!"OK".equals(returnCode))
+      throw new GtiException(GtiException.Kind.SERVER, describeError(response, returnCode));
+
+    final List<GtiDeparture> departures = new ArrayList<>();
+    final JSONArray entries = response.optJSONArray("departures");
+    if (entries == null)
+      return departures;
+    for (int i = 0; i < entries.length(); i++)
+    {
+      final JSONObject entry = entries.optJSONObject(i);
+      final GtiDeparture departure = entry == null ? null : GtiDeparture.fromJson(entry);
+      if (departure != null)
+        departures.add(departure);
+    }
+    return departures;
+  }
+
+  /**
+   * Sends one signed request and returns the parsed answer. HTTP errors become exceptions; GTI's own returnCode is
+   * left to the caller, since "nothing found" means different things for different methods.
+   */
+  @WorkerThread
+  @NonNull
+  private JSONObject call(@NonNull String method, @NonNull JSONObject request) throws GtiException
+  {
+    final byte[] body;
+    final String signature;
+    try
+    {
+      request.put("version", PROTOCOL_VERSION);
+      request.put("language", mLanguage);
+      body = request.toString().getBytes(StandardCharsets.UTF_8);
+      signature = sign(mPassword, body);
+    }
+    catch (JSONException | GeneralSecurityException e)
+    {
+      throw new GtiException(GtiException.Kind.SERVER, "Could not prepare the " + method + " request", e);
+    }
+
+    HttpURLConnection connection = null;
+    try
+    {
+      connection = (HttpURLConnection) URI.create(BASE_URL + method).toURL().openConnection();
+      connection.setRequestMethod("POST");
+      connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+      connection.setReadTimeout(READ_TIMEOUT_MS);
+      connection.setUseCaches(false);
+      connection.setDoOutput(true);
+      connection.setFixedLengthStreamingMode(body.length);
+      connection.setRequestProperty("Content-Type", "application/json");
+      connection.setRequestProperty("Accept", "application/json");
+      connection.setRequestProperty("geofox-auth-type", "HmacSHA1");
+      connection.setRequestProperty("geofox-auth-user", mUser);
+      connection.setRequestProperty("geofox-auth-signature", signature);
+      try (OutputStream out = connection.getOutputStream())
+      {
+        out.write(body);
+      }
+
+      final int status = connection.getResponseCode();
+      final InputStream stream = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
+      final String text = stream == null ? "" : readFully(stream);
+      if (status == HttpURLConnection.HTTP_UNAUTHORIZED || status == HttpURLConnection.HTTP_FORBIDDEN)
+        throw new GtiException(GtiException.Kind.AUTH, describeError(text, "HTTP " + status));
+      if (status == HTTP_TOO_MANY_REQUESTS)
+        throw new GtiException(GtiException.Kind.RATE_LIMIT, describeError(text, "HTTP " + status));
+      if (status >= 400)
+        throw new GtiException(GtiException.Kind.SERVER, describeError(text, "HTTP " + status));
+      return new JSONObject(text);
+    }
+    catch (IOException e)
+    {
+      throw new GtiException(GtiException.Kind.NETWORK, e.getMessage(), e);
+    }
+    catch (JSONException e)
+    {
+      throw new GtiException(GtiException.Kind.SERVER, "GTI sent an unreadable " + method + " response", e);
+    }
+    finally
+    {
+      if (connection != null)
+        connection.disconnect();
+    }
+  }
+
+  /** The Base64 HMAC-SHA1 of the body, keyed with the password: the value of geofox-auth-signature. */
+  @VisibleForTesting
+  @NonNull
+  static String sign(@NonNull String password, @NonNull byte[] body) throws GeneralSecurityException
+  {
+    return Base64.encodeToString(hmacSha1(password, body), Base64.NO_WRAP);
+  }
+
+  @VisibleForTesting
+  @NonNull
+  static byte[] hmacSha1(@NonNull String password, @NonNull byte[] body) throws GeneralSecurityException
+  {
+    final Mac mac = Mac.getInstance("HmacSHA1");
+    mac.init(new SecretKeySpec(password.getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
+    return mac.doFinal(body);
+  }
+
+  /**
+   * Reads a string value, treating a missing key, JSON null and the empty string alike. Android's
+   * {@link JSONObject#optString(String)} would turn a JSON null into the text "null".
+   */
+  @Nullable
+  static String optString(@NonNull JSONObject json, @NonNull String key)
+  {
+    if (json.isNull(key))
+      return null;
+    final String value = json.optString(key, "");
+    return value.isEmpty() ? null : value;
+  }
+
+  @NonNull
+  private static String describeError(@NonNull JSONObject response, @Nullable String fallback)
+  {
+    String message = optString(response, "errorText");
+    if (message == null)
+      message = optString(response, "errorDevInfo");
+    if (message == null)
+      message = optString(response, "message");
+    if (message != null)
+      return message;
+    return fallback == null ? "Unknown GTI error" : fallback;
+  }
+
+  @NonNull
+  private static String describeError(@NonNull String responseText, @NonNull String fallback)
+  {
+    try
+    {
+      return describeError(new JSONObject(responseText), fallback);
+    }
+    catch (JSONException e)
+    {
+      return fallback;
+    }
+  }
+
+  @NonNull
+  private static String readFully(@NonNull InputStream stream) throws IOException
+  {
+    try (InputStream in = stream)
+    {
+      final ByteArrayOutputStream out = new ByteArrayOutputStream();
+      final byte[] buffer = new byte[8192];
+      int read;
+      while ((read = in.read(buffer)) != -1)
+        out.write(buffer, 0, read);
+      return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+  }
+}
