@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:gravity="center_vertical"
+  android:minHeight="40dp"
+  android:orientation="horizontal"
+  android:paddingStart="@dimen/margin_base"
+  android:paddingTop="@dimen/margin_quarter"
+  android:paddingEnd="@dimen/margin_base"
+  android:paddingBottom="@dimen/margin_quarter">
+
+  <FrameLayout
+    android:layout_width="40dp"
+    android:layout_height="wrap_content">
+
+    <TextView
+      android:id="@+id/hvv_leg_line"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_gravity="center"
+      android:gravity="center"
+      android:minWidth="40dp"
+      android:paddingStart="@dimen/margin_quarter_plus"
+      android:paddingTop="@dimen/margin_eighth"
+      android:paddingEnd="@dimen/margin_quarter_plus"
+      android:paddingBottom="@dimen/margin_eighth"
+      android:singleLine="true"
+      android:textSize="@dimen/text_size_body_3"
+      android:textStyle="bold"
+      android:visibility="gone"
+      tools:background="#1565C0"
+      tools:text="U3"
+      tools:textColor="#FFFFFF"
+      tools:visibility="visible" />
+
+    <ImageView
+      android:id="@+id/hvv_leg_walk"
+      android:layout_width="24dp"
+      android:layout_height="24dp"
+      android:layout_gravity="center"
+      android:importantForAccessibility="no"
+      android:scaleType="fitCenter"
+      android:visibility="gone"
+      app:srcCompat="@drawable/ic_20px_route_planning_walk"
+      app:tint="?iconTint" />
+  </FrameLayout>
+
+  <LinearLayout
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="@dimen/margin_half_plus"
+    android:layout_weight="1"
+    android:orientation="vertical">
+
+    <TextView
+      android:id="@+id/hvv_leg_title"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:singleLine="true"
+      android:textAlignment="viewStart"
+      android:textAppearance="@style/MwmTextAppearance.Body2.Primary"
+      tools:text="Barmbek" />
+
+    <TextView
+      android:id="@+id/hvv_leg_detail"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:textAlignment="viewStart"
+      android:textAppearance="@style/MwmTextAppearance.Body4"
+      android:visibility="gone"
+      tools:text="14:39 Hauptbahnhof Süd · Gleis 2\n14:51 Kellinghusenstraße"
+      tools:visibility="visible" />
+  </LinearLayout>
+</LinearLayout>

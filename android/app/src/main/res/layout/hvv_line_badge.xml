@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="wrap_content"
+  android:layout_height="wrap_content"
+  android:layout_marginEnd="@dimen/margin_quarter"
+  android:gravity="center"
+  android:minWidth="32dp"
+  android:paddingStart="@dimen/margin_quarter_plus"
+  android:paddingTop="@dimen/margin_eighth"
+  android:paddingEnd="@dimen/margin_quarter_plus"
+  android:paddingBottom="@dimen/margin_eighth"
+  android:singleLine="true"
+  android:textSize="@dimen/text_size_body_3"
+  android:textStyle="bold"
+  tools:background="#1565C0"
+  tools:text="U3"
+  tools:textColor="#FFFFFF" />

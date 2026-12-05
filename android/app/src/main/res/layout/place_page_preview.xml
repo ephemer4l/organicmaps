@@ -316,6 +316,12 @@
     android:layout_height="wrap_content"
     tools:layout="@layout/hvv_place_page_departures" />
 
+  <androidx.fragment.app.FragmentContainerView
+    android:id="@+id/place_page_connections_fragment"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    tools:layout="@layout/hvv_place_page_connections" />
+
   <LinearLayout
     android:layout_width="match_parent"
     android:layout_height="match_parent"

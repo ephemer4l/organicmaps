@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:orientation="vertical"
+  android:visibility="gone"
+  tools:visibility="visible">
+
+  <include layout="@layout/place_page_shadow_gap" />
+
+  <LinearLayout
+    android:id="@+id/hvv_connections_header"
+    style="@style/PlacePageItemFrame"
+    android:visibility="visible">
+
+    <ImageView
+      style="@style/PlacePageMetadataIcon"
+      android:importantForAccessibility="no"
+      app:srcCompat="@drawable/ic_transit" />
+
+    <LinearLayout
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:orientation="vertical">
+
+      <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:text="@string/hvv_connections_title"
+        android:textAlignment="viewStart"
+        android:textAppearance="@style/MwmTextAppearance.PlacePage" />
+
+      <TextView
+        android:id="@+id/hvv_connections_subtitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textAlignment="viewStart"
+        android:textAppearance="@style/MwmTextAppearance.Body3"
+        android:visibility="gone"
+        tools:text="@string/hvv_connections_from_here"
+        tools:visibility="visible" />
+    </LinearLayout>
+
+    <ProgressBar
+      android:id="@+id/hvv_connections_progress"
+      style="?android:attr/progressBarStyleSmall"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="@dimen/margin_half"
+      android:visibility="gone" />
+  </LinearLayout>
+
+  <LinearLayout
+    android:id="@+id/hvv_connections_rows"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingBottom="@dimen/margin_half" />
+
+  <TextView
+    android:id="@+id/hvv_connections_message"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingStart="56dp"
+    android:paddingEnd="@dimen/margin_base"
+    android:paddingBottom="@dimen/margin_base"
+    android:textAlignment="viewStart"
+    android:textAppearance="@style/MwmTextAppearance.Body3"
+    android:visibility="gone"
+    tools:text="@string/hvv_connections_none" />
+</LinearLayout>

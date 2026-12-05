@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Strings for the HVV live departures. They live in their own file so that Organic Maps' string generator,
-     which rewrites strings.xml, never touches them. -->
+<!-- Strings for the HVV live departures and connections. They live in their own file so that Organic Maps'
+     string generator, which rewrites strings.xml, never touches them. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
   <string name="hvv_departures_title">Departures</string>
   <string name="hvv_departures_loading">Loading live departures…</string>
@@ -20,8 +20,33 @@
   <string name="hvv_departures_cancelled">cancelled</string>
   <string name="hvv_departures_expand">Show more departures</string>
   <string name="hvv_credentials_title">Geofox API access</string>
-  <string name="hvv_credentials_message">Enter the username and password that Hochbahn sent you. They stay on this phone, and the password is stored encrypted. To change them later, long-press the departures header.</string>
+  <string name="hvv_credentials_message">Enter the username and password that Hochbahn sent you. They stay on this phone, and the password is stored encrypted. To change them later, long-press the departures or connections header.</string>
   <string name="hvv_credentials_user">Username</string>
   <string name="hvv_credentials_missing">Enter both the username and the password.</string>
   <string name="hvv_credentials_not_saved">The password could not be stored securely.</string>
+  <string name="hvv_connections_title">HVV connections to here</string>
+  <string name="hvv_connections_from_here">From your location</string>
+  <!-- %1$s is the time of the search. -->
+  <string name="hvv_connections_from_here_at">From your location at %1$s</string>
+  <string name="hvv_connections_loading">Looking for connections…</string>
+  <string name="hvv_connections_no_location">Your location isn\'t known yet. Tap to try again.</string>
+  <string name="hvv_connections_outside">You are outside the HVV area.</string>
+  <string name="hvv_connections_none">HVV found no connection to this place.</string>
+  <string name="hvv_connections_error_rate">Too many requests to HVV. Try again in a minute.</string>
+  <!-- %1$s is when the connection leaves, %2$s when it arrives. -->
+  <string name="hvv_connections_times">%1$s – %2$s</string>
+  <string name="hvv_connections_direct">direct</string>
+  <plurals name="hvv_connections_changes">
+    <item quantity="one">%d change</item>
+    <item quantity="other">%d changes</item>
+  </plurals>
+  <string name="hvv_connections_leave_in">in %1$d min</string>
+  <string name="hvv_connections_show_legs">Show this connection on the map</string>
+  <string name="hvv_leg_walk">Walk %1$d min</string>
+  <string name="hvv_leg_walk_short">Walk</string>
+  <string name="hvv_leg_change">Change</string>
+  <string name="hvv_leg_change_minutes">Change, %1$d min</string>
+  <string name="hvv_leg_change_same_platform">Change at the same platform</string>
+  <!-- %1$s is a stop or an address. -->
+  <string name="hvv_leg_to">to %1$s</string>
 </resources>

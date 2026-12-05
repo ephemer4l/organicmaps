@@ -42,6 +42,7 @@ import app.organicmaps.R;
 import app.organicmaps.bookmarks.BookmarksSharingHelper;
 import app.organicmaps.downloader.DownloaderStatusIcon;
 import app.organicmaps.downloader.MapManagerHelper;
+import app.organicmaps.hvv.PlacePageConnectionsFragment;
 import app.organicmaps.hvv.PlacePageDeparturesFragment;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.bookmarks.data.Bookmark;
@@ -721,6 +722,8 @@ public class PlacePageView extends Fragment implements View.OnClickListener, Vie
     }
     updateViewFragment(PlacePageDeparturesFragment.class, PlacePageDeparturesFragment.TAG,
                        R.id.place_page_departures_fragment, PlacePageDeparturesFragment.isShownFor(mMapObject));
+    updateViewFragment(PlacePageConnectionsFragment.class, PlacePageConnectionsFragment.TAG,
+                       R.id.place_page_connections_fragment, PlacePageConnectionsFragment.isShownFor(mMapObject));
 
     if (RoutingController.get().isNavigating() || RoutingController.get().isPlanning())
     {
