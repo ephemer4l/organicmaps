@@ -69,6 +69,21 @@ final class GtiSource implements TransitSource
     }
   }
 
+  @Override
+  public boolean isMadeUp()
+  {
+    return mClient.isMock();
+  }
+
+  /** GTI can tell this with departureCourse, which isn't used yet, so a followed ride keeps its first times. */
+  @WorkerThread
+  @Nullable
+  @Override
+  public GtiLeg refreshRide(@NonNull GtiLeg ride)
+  {
+    return null;
+  }
+
   /** The address that GTI knows at a point, or the bare point if it knows none. */
   @WorkerThread
   @NonNull

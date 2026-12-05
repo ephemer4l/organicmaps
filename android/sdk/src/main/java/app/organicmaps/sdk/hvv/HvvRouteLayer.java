@@ -2,11 +2,15 @@ package app.organicmaps.sdk.hvv;
 
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
+import androidx.annotation.WorkerThread;
 
 /**
  * Draws one public transport connection on the map in the style of the app's own public transport routes: a line in
  * the line's colour for every ride, a dashed one for every walk, and the stops where each ride begins and ends.
  * The drawing lives only as long as the map engine; it is not saved anywhere.
+ *
+ * <p>It also looks up the station entrances in the downloaded maps, so that following a connection can name the exit
+ * to take.
  */
 public final class HvvRouteLayer
 {
@@ -30,4 +34,15 @@ public final class HvvRouteLayer
   /** Removes the drawn connection, if there is one. */
   @MainThread
   public static native void nativeClear();
+
+  /**
+   * Finds the entrances of underground stations, which OpenStreetMap tags as railway=subway_entrance, in the
+   * downloaded maps around a point.
+   *
+   * @return four strings for every entrance: its name, its ref, its latitude and its longitude. The name and the ref
+   *     are empty where the map has none.
+   */
+  @WorkerThread
+  @NonNull
+  public static native String[] nativeGetStationEntrances(double lat, double lon, double radiusMeters);
 }

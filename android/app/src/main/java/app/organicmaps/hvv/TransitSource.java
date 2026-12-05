@@ -70,6 +70,25 @@ interface TransitSource
   @NonNull
   List<GtiRoute> getRoutes(double fromLat, double fromLon, @NonNull Destination to, int count) throws GtiException;
 
+  /**
+   * Asks again about a ride of a connection that this source found, for its live times while the connection is
+   * followed.
+   *
+   * @return the ride with the latest times, or null if the source can't tell.
+   */
+  @WorkerThread
+  @Nullable
+  GtiLeg refreshRide(@NonNull GtiLeg ride) throws GtiException;
+
+  /**
+   * Whether the connections are made up, as the mock's are. They lie nowhere near where the user really goes, so
+   * following one goes by the timetable alone.
+   */
+  default boolean isMadeUp()
+  {
+    return false;
+  }
+
   /** How often a departure board from this source is refreshed while it is on screen. */
   long getRefreshIntervalMs();
 

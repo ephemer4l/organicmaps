@@ -9,9 +9,16 @@
 #include "drape_frontend/route_shape.hpp"
 #include "drape_frontend/visual_params.hpp"
 
+#include "indexer/data_source.hpp"
+#include "indexer/feature.hpp"
+#include "indexer/feature_algo.hpp"
+#include "indexer/ftypes_matcher.hpp"
+#include "indexer/scales.hpp"
+
 #include "geometry/mercator.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <memory>
 #include <optional>
 #include <string>
@@ -275,6 +282,32 @@ bool Show(::Framework & framework, std::vector<Leg> const & legs)
   framework.ShowRect(rect, true /* animation */, true /* useVisibleViewport */);
   return true;
 }
+
+std::string FormatCoordinate(double value)
+{
+  char buffer[32];
+  std::snprintf(buffer, sizeof(buffer), "%.7f", value);
+  return buffer;
+}
+
+// The name, ref, latitude and longitude of every station entrance around a point, one entrance after another.
+std::vector<std::string> GetStationEntrances(::Framework & framework, ms::LatLon const & center, double radiusMeters)
+{
+  auto const rect = mercator::RectByCenterXYAndSizeInMeters(mercator::FromLatLon(center), radiusMeters);
+  auto const & isEntrance = ftypes::IsSubwayEntranceChecker::Instance();
+  std::vector<std::string> fields;
+  framework.GetDataSource().ForEachInRect([&](FeatureType & ft)
+  {
+    if (!isEntrance(ft))
+      return;
+    auto const latLon = mercator::ToLatLon(feature::GetCenter(ft));
+    fields.emplace_back(ft.GetReadableName());
+    fields.push_back(ft.GetRef());
+    fields.push_back(FormatCoordinate(latLon.m_lat));
+    fields.push_back(FormatCoordinate(latLon.m_lon));
+  }, rect, scales::GetUpperScale());
+  return fields;
+}
 }  // namespace
 
 extern "C"
@@ -291,5 +324,12 @@ JNIEXPORT jboolean Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeShow(JNIEnv 
 JNIEXPORT void Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeClear(JNIEnv *, jclass)
 {
   Clear(*frm());
+}
+
+JNIEXPORT jobjectArray Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeGetStationEntrances(JNIEnv * env, jclass,
+                                                                                            jdouble lat, jdouble lon,
+                                                                                            jdouble radiusMeters)
+{
+  return jni::ToJavaStringArray(env, GetStationEntrances(*frm(), ms::LatLon(lat, lon), radiusMeters));
 }
 }  // extern "C"

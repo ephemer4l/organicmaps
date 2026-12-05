@@ -57,6 +57,12 @@ public final class GtiClient
     mLanguage = language;
   }
 
+  /** Whether this client answers from the mock rather than from GTI. */
+  boolean isMock()
+  {
+    return MockGti.isMockUser(mUser);
+  }
+
   /**
    * Asks checkName for the stations around a point. GTI returns at most ten of them and accepts a search radius of
    * up to 3000 m; every result carries its straight-line distance to the point.
@@ -211,6 +217,8 @@ public final class GtiClient
       request.put("schedulesAfter", Math.max(0, count - 1));
       request.put("realtime", "REALTIME");
       request.put("withPaths", true);
+      // Following a connection uses them to warn at the stop before the one to get off at.
+      request.put("intermediateStops", true);
       request.put("toStartBy", "FOOTPATH");
       request.put("toDestBy", "FOOTPATH");
       request.put("returnPartialTickets", false);

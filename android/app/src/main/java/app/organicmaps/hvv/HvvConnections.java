@@ -1,10 +1,13 @@
 package app.organicmaps.hvv;
 
+import android.content.Context;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
+import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.hvv.HvvRouteLayer;
+import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.util.concurrency.UiThread;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,6 +17,8 @@ import java.util.Locale;
  * Searches HVV connections from the user's position to a place and keeps the last answer, together with the
  * connection drawn on the map. Both outlive the place page: closing it leaves the route on the map, and opening the
  * same place again shows the connections as they were. A search for another place replaces both.
+ *
+ * <p>The connection on the map can be followed. Following stops when the connection leaves the map.
  *
  * <p>Everything here runs on the main thread, except the requests, which share the departures' background thread.
  */
@@ -36,6 +41,11 @@ public final class HvvConnections
   private static GtiException sError;
   private static boolean sLoading;
   private static long sSearchedAtMillis;
+  /** Where the connections come from, and the place they lead to. */
+  @Nullable
+  private static TransitSource sSource;
+  @Nullable
+  private static TransitSource.Destination sDestination;
   /** Who the connections come from, and where the credit for them links to. */
   @Nullable
   private static String sCreditName;
@@ -106,6 +116,37 @@ public final class HvvConnections
     return sSelected;
   }
 
+  /** The connection drawn on the map, or null. */
+  @Nullable
+  static GtiRoute getSelectedRoute()
+  {
+    return sRoutes == null || sSelected < 0 || sSelected >= sRoutes.size() ? null : sRoutes.get(sSelected);
+  }
+
+  /**
+   * Starts following the connection drawn on the map, in place of any connection followed before, and lets the map
+   * follow the position.
+   */
+  @MainThread
+  public static void follow(@NonNull Context context)
+  {
+    final GtiRoute route = getSelectedRoute();
+    final TransitSource source = sSource;
+    final TransitSource.Destination destination = sDestination;
+    if (route == null || source == null || destination == null)
+      return;
+    final HvvTrip trip = new HvvTrip(route, destination.mLat, destination.mLon, destination.mName,
+                                     System.currentTimeMillis(), !source.isMadeUp());
+    HvvTripService.start(context, route, trip, source);
+
+    if (Map.isEngineCreated())
+    {
+      final int mode = LocationState.getMode();
+      if (mode == LocationState.NOT_FOLLOW || mode == LocationState.NOT_FOLLOW_NO_POSITION)
+        LocationState.nativeSwitchToNextMode();
+    }
+  }
+
   /**
    * Starts a search for the connections from a position to a place, in place of any earlier search, and removes
    * the connection drawn for that one.
@@ -120,6 +161,8 @@ public final class HvvConnections
     sError = null;
     sLoading = true;
     sSearchedAtMillis = 0;
+    sSource = source;
+    sDestination = to;
     sCreditName = source.getCreditName();
     sCreditUrl = source.getCreditUrl();
     final int generation = ++sGeneration;
@@ -164,6 +207,8 @@ public final class HvvConnections
     sError = null;
     sLoading = false;
     sSearchedAtMillis = 0;
+    sSource = null;
+    sDestination = null;
     sCreditName = null;
     sCreditUrl = null;
     sGeneration++;
@@ -242,7 +287,9 @@ public final class HvvConnections
     }
   }
 
-  private static void notifyListeners()
+  /** Tells the listeners that something they show has changed, such as whether a connection is followed. */
+  @MainThread
+  static void notifyListeners()
   {
     for (Listener listener : new ArrayList<>(sListeners))
       listener.onConnectionsChanged();

@@ -49,4 +49,77 @@
   <string name="hvv_leg_change_same_platform">Change at the same platform</string>
   <!-- %1$s is a stop or an address. -->
   <string name="hvv_leg_to">to %1$s</string>
+
+  <string name="hvv_follow">Follow this connection</string>
+  <string name="hvv_follow_stop">Stop following</string>
+  <string name="hvv_follow_channel">Following a connection</string>
+  <string name="hvv_follow_channel_description">Shows the next step while you follow an HVV connection.</string>
+  <!-- The alerts while following. Each name says what to do, and each description how its alert sounds and feels. -->
+  <string name="hvv_alert_leave">Leave now</string>
+  <string name="hvv_alert_leave_description">One long buzz and two rising notes.</string>
+  <string name="hvv_alert_get_off">Get off at the next stop</string>
+  <string name="hvv_alert_get_off_description">Three short buzzes twice and a fast triple beep.</string>
+  <string name="hvv_alert_change">Change lines</string>
+  <string name="hvv_alert_change_description">Two medium buzzes and a two-note chime.</string>
+  <string name="hvv_alert_arrived">Arrived</string>
+  <string name="hvv_alert_arrived_description">One short buzz and a soft chime.</string>
+  <string name="hvv_alert_problem">Problem with the connection</string>
+  <string name="hvv_alert_problem_description">Long, short and long buzzes and a low double tone. They come when a ride is cancelled, a change won\'t work or you have missed a ride.</string>
+  <!-- The steps while following. %1$s is a time unless said otherwise. -->
+  <string name="hvv_step_leave_at">Leave at %1$s</string>
+  <!-- %1$s is a stop or an address. -->
+  <string name="hvv_step_walk_to">Walk to %1$s</string>
+  <!-- %1$d is minutes, %2$s a stop. -->
+  <string name="hvv_step_walk_minutes_to">Walk %1$d min to %2$s</string>
+  <!-- %1$s is a line, %2$s its direction. -->
+  <string name="hvv_step_take">Take the %1$s towards %2$s</string>
+  <!-- %1$s is a line. -->
+  <string name="hvv_step_take_line">Take the %1$s</string>
+  <string name="hvv_step_leaves_at">Leaves at %1$s</string>
+  <!-- %1$s is a line, %2$s its direction and %3$s the time it leaves. -->
+  <string name="hvv_step_line_leaves_at">%1$s towards %2$s leaves at %3$s</string>
+  <!-- %1$s is a line and %2$s the time it leaves. -->
+  <string name="hvv_step_line_only_leaves_at">%1$s leaves at %2$s</string>
+  <!-- %1$s is a line, %2$s its direction. -->
+  <string name="hvv_step_ride">%1$s towards %2$s</string>
+  <!-- %1$s is a stop and %2$s the time the ride gets there. -->
+  <string name="hvv_step_get_off_at">Get off at %1$s at %2$s</string>
+  <plurals name="hvv_step_stops_left">
+    <item quantity="one">%d stop left</item>
+    <item quantity="other">%d stops left</item>
+  </plurals>
+  <!-- %1$s is a stop. -->
+  <string name="hvv_step_get_off_next">Get off at the next stop, %1$s</string>
+  <!-- %1$s is a line, %2$s the stop it leaves from. -->
+  <string name="hvv_step_then_change">Then change to the %1$s at %2$s</string>
+  <!-- %1$s is a line. -->
+  <string name="hvv_step_then_change_line">Then change to the %1$s</string>
+  <!-- %1$s is a line. -->
+  <string name="hvv_step_then_change_same_platform">Then change to the %1$s at the same platform</string>
+  <!-- %1$s is the name of a station exit, usually the street it opens onto. -->
+  <string name="hvv_step_then_exit">Then take the exit %1$s</string>
+  <string name="hvv_step_take_exit">Take the exit %1$s</string>
+  <!-- %1$s is a street. -->
+  <string name="hvv_step_then_head_for">Then head for %1$s</string>
+  <string name="hvv_step_head_for">Head for %1$s</string>
+  <!-- %1$d is minutes, %2$s the destination. -->
+  <string name="hvv_step_then_walk">Then walk %1$d min to %2$s</string>
+  <string name="hvv_step_arrive_at">You arrive at %1$s</string>
+  <string name="hvv_step_arrive_about">Arrive at about %1$s</string>
+  <!-- %1$s is a line, %2$s its direction. -->
+  <string name="hvv_step_change_to">Change to the %1$s towards %2$s</string>
+  <!-- %1$s is a line. -->
+  <string name="hvv_step_change_to_line">Change to the %1$s</string>
+  <string name="hvv_step_same_platform">Same platform</string>
+  <string name="hvv_arrived_title">You have arrived</string>
+  <!-- %1$s is a line and %2$s the time it leaves. -->
+  <string name="hvv_problem_cancelled">The %1$s at %2$s is cancelled</string>
+  <string name="hvv_problem_search_again">Search again in the place page to find another connection.</string>
+  <!-- %1$s is a line and %2$s the time it leaves. -->
+  <string name="hvv_problem_change">You may miss the %1$s at %2$s</string>
+  <!-- %1$s is the line before the change and %2$s the time it arrives. -->
+  <string name="hvv_problem_change_text">Your %1$s gets there at %2$s.</string>
+  <!-- %1$s is a line and %2$s the time it left. -->
+  <string name="hvv_problem_missed">You missed the %1$s at %2$s</string>
+  <string name="hvv_problem_missed_text">Following has stopped. Search again in the place page to find another connection.</string>
 </resources>

@@ -115,6 +115,26 @@ final class TransitousSource implements TransitSource
     }
   }
 
+  @WorkerThread
+  @Nullable
+  @Override
+  public GtiLeg refreshRide(@NonNull GtiLeg ride) throws GtiException
+  {
+    final String tripId = ride.getTripId();
+    if (tripId == null)
+      return null;
+    // The ride keeps the shape it was drawn with, so the trip comes without one.
+    final String query = "v6/trip?tripId=" + encode(tripId) + "&detailedLegs=false";
+    try
+    {
+      return parseTrip(new JSONObject(get(query)), ride, mLanguage);
+    }
+    catch (JSONException e)
+    {
+      throw unreadable(e);
+    }
+  }
+
   @Override
   public long getRefreshIntervalMs()
   {
@@ -283,12 +303,212 @@ final class TransitousSource implements TransitSource
         leg.optBoolean("cancelled", false) || from.optBoolean("cancelled", false) || to.optBoolean("cancelled", false);
     final String toName = walk && destName != null ? destName : GtiClient.optString(to, "name");
 
-    return new GtiLeg(type, walk ? null : lineName(leg), GtiClient.optString(leg, "headsign"),
-                      GtiClient.optString(from, "name"), toName, walk ? null : platform(track, type, language),
+    final GtiLeg parsed =
+        new GtiLeg(type, walk ? null : lineName(leg), GtiClient.optString(leg, "headsign"),
+                   GtiClient.optString(from, "name"), toName, walk ? null : platform(track, type, language),
+                   scheduledStart != GtiLeg.UNKNOWN_TIME ? scheduledStart : start,
+                   scheduledEnd != GtiLeg.UNKNOWN_TIME ? scheduledEnd : end, delaySeconds(scheduledStart, start),
+                   delaySeconds(scheduledEnd, end), cancelled, path(leg, from, to),
+                   walk ? 0 : parseColor(GtiClient.optString(leg, "routeColor")));
+    if (walk)
+      return withWalkDetails(parsed, leg.optJSONArray("steps"));
+    return parsed.withStops(readStops(leg.optJSONArray("intermediateStops"), 0, Integer.MAX_VALUE))
+        .withTrip(GtiClient.optString(leg, "tripId"), GtiClient.optString(from, "stopId"),
+                  GtiClient.optString(to, "stopId"));
+  }
+
+  /**
+   * Reads some of the places that a ride calls at as its stops on the way.
+   *
+   * @param begin the first place to read.
+   * @param end the place after the last one to read.
+   */
+  @Nullable
+  private static List<GtiLeg.Stop> readStops(@Nullable JSONArray places, int begin, int end)
+  {
+    if (places == null)
+      return null;
+    final List<GtiLeg.Stop> stops = new ArrayList<>();
+    for (int i = Math.max(0, begin); i < Math.min(end, places.length()); i++)
+    {
+      final JSONObject place = places.optJSONObject(i);
+      if (place != null)
+        stops.add(readStop(place));
+    }
+    return stops;
+  }
+
+  @NonNull
+  private static GtiLeg.Stop readStop(@NonNull JSONObject place)
+  {
+    return new GtiLeg.Stop(GtiClient.optString(place, "name"), GtiClient.optString(place, "stopId"),
+                           place.optDouble("lat", Double.NaN), place.optDouble("lon", Double.NaN),
+                           expectedTime(place, "arrival", "scheduledArrival"),
+                           expectedTime(place, "departure", "scheduledDeparture"));
+  }
+
+  /** The live time of a place where there is one, and the timetable's otherwise. */
+  private static long expectedTime(@NonNull JSONObject place, @NonNull String liveKey, @NonNull String scheduledKey)
+  {
+    final long live = parseTime(GtiClient.optString(place, liveKey));
+    return live != GtiLeg.UNKNOWN_TIME ? live : parseTime(GtiClient.optString(place, scheduledKey));
+  }
+
+  /**
+   * Adds what the steps of a walk tell about its way out of a station: where it comes up to the street after
+   * stairs, escalators or lifts, and the first street it follows from there.
+   */
+  @VisibleForTesting
+  @NonNull
+  static GtiLeg withWalkDetails(@NonNull GtiLeg walk, @Nullable JSONArray steps)
+  {
+    if (steps == null || steps.length() == 0)
+      return walk;
+
+    // The first step on the street after one on another level, or -1.
+    boolean offStreet = false;
+    int surfaceStep = -1;
+    for (int i = 0; i < steps.length() && surfaceStep < 0; i++)
+    {
+      final JSONObject step = steps.optJSONObject(i);
+      if (step == null)
+        continue;
+      if (!isOnStreet(step))
+        offStreet = true;
+      else if (offStreet)
+        surfaceStep = i;
+    }
+
+    double[] surfacePoint = null;
+    if (surfaceStep >= 0)
+    {
+      surfacePoint = firstPoint(steps.optJSONObject(surfaceStep));
+      if (surfacePoint == null)
+        surfacePoint = lastPoint(steps.optJSONObject(surfaceStep - 1));
+    }
+
+    // A walk that never comes up has no street to name.
+    String streetName = null;
+    if (!offStreet || surfaceStep >= 0)
+    {
+      for (int i = Math.max(0, surfaceStep); i < steps.length() && streetName == null; i++)
+      {
+        final JSONObject step = steps.optJSONObject(i);
+        if (step != null && isOnStreet(step))
+          streetName = GtiClient.optString(step, "streetName");
+      }
+    }
+    return walk.withWalk(streetName, surfacePoint, offStreet);
+  }
+
+  /** Steps on the street have level 0, which OpenStreetMap gives everything that has no level of its own. */
+  private static boolean isOnStreet(@NonNull JSONObject step)
+  {
+    return step.optDouble("fromLevel", 0) == 0 && step.optDouble("toLevel", 0) == 0;
+  }
+
+  @Nullable
+  private static double[] firstPoint(@Nullable JSONObject step)
+  {
+    final double[] points = stepPoints(step);
+    return points.length < 2 ? null : new double[] {points[0], points[1]};
+  }
+
+  @Nullable
+  private static double[] lastPoint(@Nullable JSONObject step)
+  {
+    final double[] points = stepPoints(step);
+    final int n = points.length;
+    return n < 2 ? null : new double[] {points[n - 2], points[n - 1]};
+  }
+
+  @NonNull
+  private static double[] stepPoints(@Nullable JSONObject step)
+  {
+    final JSONObject polyline = step == null ? null : step.optJSONObject("polyline");
+    final String points = polyline == null ? null : GtiClient.optString(polyline, "points");
+    return points == null ? new double[0] : decodePolyline(points, polyline.optInt("precision", 6));
+  }
+
+  /**
+   * Reads a trip answer as the given ride with the trip's latest times between the stops where it is boarded and
+   * left.
+   *
+   * @return the ride with its new times, or null if the trip doesn't call at both stops.
+   */
+  @VisibleForTesting
+  @Nullable
+  static GtiLeg parseTrip(@NonNull JSONObject itinerary, @NonNull GtiLeg ride, @NonNull String language)
+  {
+    final JSONArray legs = itinerary.optJSONArray("legs");
+    if (legs == null)
+      return null;
+
+    // The trip's stops in order. A trip that changes its line on the way comes as several legs.
+    final JSONArray places = new JSONArray();
+    boolean tripCancelled = false;
+    for (int i = 0; i < legs.length(); i++)
+    {
+      final JSONObject leg = legs.optJSONObject(i);
+      if (leg == null || "WALK".equals(GtiClient.optString(leg, "mode")))
+        continue;
+      tripCancelled |= leg.optBoolean("cancelled", false);
+      final JSONObject from = leg.optJSONObject("from");
+      final JSONObject last = places.length() == 0 ? null : places.optJSONObject(places.length() - 1);
+      if (from != null && (last == null || !sameStop(last, GtiClient.optString(from, "stopId"), null)))
+        places.put(from);
+      final JSONArray stops = leg.optJSONArray("intermediateStops");
+      for (int j = 0; stops != null && j < stops.length(); j++)
+        places.put(stops.opt(j));
+      final JSONObject to = leg.optJSONObject("to");
+      if (to != null)
+        places.put(to);
+    }
+
+    final int board = findStop(places, ride.getFromStopId(), ride.getFromName(), 0);
+    final int alight = board < 0 ? -1 : findStop(places, ride.getToStopId(), ride.getToName(), board + 1);
+    if (alight < 0)
+      return null;
+    final JSONObject from = places.optJSONObject(board);
+    final JSONObject to = places.optJSONObject(alight);
+
+    final long scheduledStart = parseTime(GtiClient.optString(from, "scheduledDeparture"));
+    final long scheduledEnd = parseTime(GtiClient.optString(to, "scheduledArrival"));
+    final long start = parseTime(GtiClient.optString(from, "departure"));
+    final long end = parseTime(GtiClient.optString(to, "arrival"));
+    String track = GtiClient.optString(from, "track");
+    if (track == null)
+      track = GtiClient.optString(from, "scheduledTrack");
+    final String platform = platform(track, ride.getType(), language);
+    final boolean cancelled =
+        tripCancelled || from.optBoolean("cancelled", false) || to.optBoolean("cancelled", false);
+
+    return new GtiLeg(ride.getType(), ride.getLine(), ride.getDirection(), ride.getFromName(), ride.getToName(),
+                      platform != null ? platform : ride.getPlatform(),
                       scheduledStart != GtiLeg.UNKNOWN_TIME ? scheduledStart : start,
                       scheduledEnd != GtiLeg.UNKNOWN_TIME ? scheduledEnd : end, delaySeconds(scheduledStart, start),
-                      delaySeconds(scheduledEnd, end), cancelled, path(leg, from, to),
-                      walk ? 0 : parseColor(GtiClient.optString(leg, "routeColor")));
+                      delaySeconds(scheduledEnd, end), cancelled, ride.getPath(), ride.getColor())
+        .withStops(readStops(places, board + 1, alight))
+        .withTrip(ride.getTripId(), ride.getFromStopId(), ride.getToStopId());
+  }
+
+  /** The index of the first place from the given one on that is the stop, by its id or else by its name. */
+  private static int findStop(@NonNull JSONArray places, @Nullable String stopId, @Nullable String name, int from)
+  {
+    for (int i = from; i < places.length(); i++)
+    {
+      final JSONObject place = places.optJSONObject(i);
+      if (place != null && sameStop(place, stopId, name))
+        return i;
+    }
+    return -1;
+  }
+
+  private static boolean sameStop(@NonNull JSONObject place, @Nullable String stopId, @Nullable String name)
+  {
+    if (stopId != null)
+      return stopId.equals(GtiClient.optString(place, "stopId"));
+    return name != null && name.equalsIgnoreCase(GtiClient.optString(place, "name"));
   }
 
   /** The leg's geometry, or a straight line between its ends if it comes without one. */

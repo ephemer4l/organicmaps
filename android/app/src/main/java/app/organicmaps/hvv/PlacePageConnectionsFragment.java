@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModelProvider;
+import app.organicmaps.MwmActivity;
 import app.organicmaps.MwmApplication;
 import app.organicmaps.R;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
@@ -41,7 +42,8 @@ import java.util.List;
  *
  * <p>The section sits in the place page preview of every place in the HVV area and only searches when its header is
  * tapped. It lists the next connections. Tapping one draws it on the map and lists its legs, and tapping it again
- * removes it from the map. A long press on the header opens the credentials dialog.
+ * removes it from the map. The connection on the map can be followed from a row under it. A long press on the header
+ * opens the credentials dialog.
  */
 public class PlacePageConnectionsFragment extends Fragment implements Observer<MapObject>, HvvConnections.Listener
 {
@@ -278,6 +280,7 @@ public class PlacePageConnectionsFragment extends Fragment implements Observer<M
       mRows.addView(createConnectionRow(inflater, routes.get(i), i, i == selected));
       if (i == selected)
       {
+        mRows.addView(createFollowRow(inflater, routes.get(i)));
         for (GtiLeg leg : routes.get(i).getLegs())
           mRows.addView(createLegRow(inflater, leg));
       }
@@ -345,6 +348,33 @@ public class PlacePageConnectionsFragment extends Fragment implements Observer<M
     chevron.setImageResource(selected ? R.drawable.ic_expand_less : R.drawable.ic_expand_more);
     row.setOnClickListener(v -> HvvConnections.toggle(index));
     return row;
+  }
+
+  @NonNull
+  private View createFollowRow(@NonNull LayoutInflater inflater, @NonNull GtiRoute route)
+  {
+    final View row = inflater.inflate(R.layout.hvv_follow_row, mRows, false);
+    final boolean following = HvvTripService.isFollowing(route);
+    final ImageView icon = row.findViewById(R.id.hvv_follow_icon);
+    final TextView text = row.findViewById(R.id.hvv_follow_text);
+    icon.setImageResource(following ? R.drawable.ic_close : R.drawable.ic_follow);
+    text.setText(following ? R.string.hvv_follow_stop : R.string.hvv_follow);
+    row.setOnClickListener(v -> onFollowClicked(route));
+    return row;
+  }
+
+  private void onFollowClicked(@NonNull GtiRoute route)
+  {
+    if (HvvTripService.isFollowing(route))
+    {
+      HvvTripService.stop(requireContext());
+      return;
+    }
+    // The alerts are notifications, which Android 13 and later only show with the user's permission.
+    if (requireActivity() instanceof MwmActivity)
+      ((MwmActivity) requireActivity()).requestPostNotificationsPermission();
+    // The section updates through onConnectionsChanged().
+    HvvConnections.follow(requireContext());
   }
 
   /** For example "14:39 – 15:06 · 27 min · 1 change". */

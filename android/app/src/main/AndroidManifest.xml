@@ -550,6 +550,13 @@
       android:stopWithTask="false"
       />
 
+    <service android:name=".hvv.HvvTripService"
+      android:foregroundServiceType="location"
+      android:exported="false"
+      android:enabled="true"
+      android:stopWithTask="false"
+      />
+
     <activity
       android:name=".widget.TrackRecordingStartActivity"
       android:excludeFromRecents="true"

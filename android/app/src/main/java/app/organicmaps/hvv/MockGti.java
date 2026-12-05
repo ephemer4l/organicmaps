@@ -22,8 +22,9 @@ import org.json.JSONObject;
  *
  * <p>Every stop becomes "Mock stop", with a departure board of lines that leave at fixed intervals. A route search
  * returns four connections laid out along the line between the two places: one with a change on the same platform,
- * a direct one, one with a late bus and a walk to the next line, and a cancelled one. The password can ask for a
- * failure instead: "auth", "rate", "network", "server" or "noroute".
+ * a direct one, one with a late bus and a walk to the next line, and a cancelled one. Their rides call at a stop every
+ * two minutes, so following one gives every alert by the timetable. The password can ask for a failure instead:
+ * "auth", "rate", "network", "server" or "noroute".
  */
 final class MockGti
 {
@@ -38,6 +39,7 @@ final class MockGti
   private static final double TRAIN_M_PER_MIN = 550;
   private static final double BUS_M_PER_MIN = 300;
   private static final int TRACK_POINTS = 16;
+  private static final int MINUTES_BETWEEN_STOPS = 2;
   private static final double M_PER_DEGREE = 111_320;
 
   /** A line on the departure board, leaving every few minutes from its first minute of the day on. */
@@ -195,8 +197,9 @@ final class MockGti
     final int count = Math.max(1, Math.min(4, request.optInt("schedulesAfter", 0) + 1));
     final ZonedDateTime now = ZonedDateTime.now(HAMBURG).truncatedTo(ChronoUnit.MINUTES);
 
+    final boolean withStops = request.optBoolean("intermediateStops", false);
     final JSONArray schedules = new JSONArray();
-    final Trip walk = new Trip(start, dest, german, now.plusMinutes(1));
+    final Trip walk = new Trip(start, dest, german, withStops, now.plusMinutes(1));
     if (walk.mLength < WALKING_DISTANCE_M)
     {
       walk.walkTo(1);
@@ -205,7 +208,7 @@ final class MockGti
     else
     {
       for (int i = 0; i < count; i++)
-        schedules.put(connection(i, start, dest, german, now));
+        schedules.put(connection(i, start, dest, german, withStops, now));
     }
     final JSONObject response = ok();
     response.put("realtimeSchedules", schedules);
@@ -214,32 +217,32 @@ final class MockGti
 
   @NonNull
   private static JSONObject connection(int index, @NonNull JSONObject start, @NonNull JSONObject dest, boolean german,
-                                       @NonNull ZonedDateTime now) throws JSONException
+                                       boolean withStops, @NonNull ZonedDateTime now) throws JSONException
   {
     final Trip trip;
     switch (index)
     {
     case 0:
-      trip = new Trip(start, dest, german, now.plusMinutes(2));
+      trip = new Trip(start, dest, german, withStops, now.plusMinutes(2));
       trip.walkTo(0.08);
       trip.ride("U3", "Barmbek", "TRAIN", 0.5, "Gleis 1", 0.06, 0, 0, false);
       trip.changeOnPlatform();
       trip.ride("U1", "Norderstedt Mitte", "TRAIN", 0.92, "Gleis 2", -0.05, 0, 0, false);
       break;
     case 1:
-      trip = new Trip(start, dest, german, now.plusMinutes(6));
+      trip = new Trip(start, dest, german, withStops, now.plusMinutes(6));
       trip.walkTo(0.1);
       trip.ride("S1", "Wedel", "TRAIN", 0.9, "Gleis 3", 0.1, 0, 0, false);
       break;
     case 2:
-      trip = new Trip(start, dest, german, now.plusMinutes(11));
+      trip = new Trip(start, dest, german, withStops, now.plusMinutes(11));
       trip.walkTo(0.06);
       trip.ride("25", "Bf. Altona", "BUS", 0.45, null, -0.08, 180, 180, false);
       trip.changeTo(0.48, 3);
       trip.ride("U3", "Barmbek", "TRAIN", 0.95, "Gleis 1", 0.05, 0, 60, false);
       break;
     default:
-      trip = new Trip(start, dest, german, now.plusMinutes(17));
+      trip = new Trip(start, dest, german, withStops, now.plusMinutes(17));
       trip.walkTo(0.1);
       trip.ride("S3", "Pinneberg", "TRAIN", 0.9, "Gleis 4", 0.1, 0, 0, true);
       break;
@@ -259,6 +262,8 @@ final class MockGti
     private final double mToLon;
     final double mLength;
     private final boolean mGerman;
+    /** Whether the rides list the stops they call at on the way, as GTI does when it is asked to. */
+    private final boolean mWithStops;
     private final ZonedDateTime mLeave;
     private final JSONArray mElements = new JSONArray();
     private ZonedDateTime mClock;
@@ -268,8 +273,8 @@ final class MockGti
     private int mStops;
     private int mWalkMinutes;
 
-    Trip(@NonNull JSONObject start, @NonNull JSONObject dest, boolean german, @NonNull ZonedDateTime leave)
-        throws JSONException
+    Trip(@NonNull JSONObject start, @NonNull JSONObject dest, boolean german, boolean withStops,
+         @NonNull ZonedDateTime leave) throws JSONException
     {
       mStart = start;
       mDest = dest;
@@ -281,6 +286,7 @@ final class MockGti
       mToLon = to.getDouble("x");
       mLength = HvvDepartures.distanceMeters(mFromLat, mFromLon, mToLat, mToLon);
       mGerman = german;
+      mWithStops = withStops;
       mLeave = leave;
       mClock = leave;
       mHere = copy(start);
@@ -313,9 +319,13 @@ final class MockGti
       final JSONObject from = copy(mHere);
       if (platform != null)
         from.put("platform", platform);
+      final JSONArray stops = mWithStops ? callingStops(to, bend, departure, minutes, depDelaySeconds, arrDelaySeconds)
+                                         : null;
       final JSONObject end = newStop(to);
       add(from, departure, depDelaySeconds, end, arrival, arrDelaySeconds, line(name, direction, type),
           curvedTrack(to, bend), cancelled);
+      if (stops != null)
+        mElements.getJSONObject(mElements.length() - 1).put("intermediateStops", stops);
       // The next leg begins once the ride has really arrived.
       move(end, to, arrival.plusSeconds(arrDelaySeconds).truncatedTo(ChronoUnit.MINUTES));
     }
@@ -384,8 +394,14 @@ final class MockGti
     @NonNull
     private JSONObject newStop(double at) throws JSONException
     {
+      return newStop(lat(at), lon(at));
+    }
+
+    @NonNull
+    private JSONObject newStop(double lat, double lon) throws JSONException
+    {
       mStops++;
-      return station("Mock stop " + mStops, "Mock:" + mStops, lat(at), lon(at));
+      return station("Mock stop " + mStops, "Mock:" + mStops, lat, lon);
     }
 
     @NonNull
@@ -398,22 +414,51 @@ final class MockGti
     @NonNull
     private JSONArray curvedTrack(double to, double bend) throws JSONException
     {
+      final JSONArray track = new JSONArray();
+      for (int i = 0; i <= TRACK_POINTS; i++)
+      {
+        final double[] point = curvePoint(to, bend, (double) i / TRACK_POINTS);
+        track.put(GtiClient.coordinate(point[0], point[1]));
+      }
+      return track;
+    }
+
+    /** The point at a share of the way along the curved track to a point further along. */
+    @NonNull
+    private double[] curvePoint(double to, double bend, double share)
+    {
       final double cos = Math.cos(Math.toRadians(mFromLat));
       final double east = (mToLon - mFromLon) * M_PER_DEGREE * cos;
       final double north = (mToLat - mFromLat) * M_PER_DEGREE;
       final double length = Math.hypot(east, north);
-      final JSONArray track = new JSONArray();
-      for (int i = 0; i <= TRACK_POINTS; i++)
+      final double at = mAt + share * (to - mAt);
+      final double offset = bend * mLength * Math.sin(Math.PI * share);
+      // Shifted along the left-hand normal of the line between the two places.
+      return new double[] {lat(at) + offset * (east / length) / M_PER_DEGREE,
+                           lon(at) - offset * (north / length) / (M_PER_DEGREE * cos)};
+    }
+
+    /** A stop every two minutes of a ride, on its track, with the delay growing from departure to arrival. */
+    @NonNull
+    private JSONArray callingStops(double to, double bend, @NonNull ZonedDateTime departure, int minutes,
+                                   int depDelaySeconds, int arrDelaySeconds) throws JSONException
+    {
+      final JSONArray stops = new JSONArray();
+      final int count = Math.max(0, minutes / MINUTES_BETWEEN_STOPS - 1);
+      for (int i = 1; i <= count; i++)
       {
-        final double share = (double) i / TRACK_POINTS;
-        final double at = mAt + share * (to - mAt);
-        final double offset = bend * mLength * Math.sin(Math.PI * share);
-        // Shifted along the left-hand normal of the line between the two places.
-        final double lat = lat(at) + offset * (east / length) / M_PER_DEGREE;
-        final double lon = lon(at) - offset * (north / length) / (M_PER_DEGREE * cos);
-        track.put(GtiClient.coordinate(lat, lon));
+        final double share = (double) i / (count + 1);
+        final double[] point = curvePoint(to, bend, share);
+        final JSONObject stop = newStop(point[0], point[1]);
+        final ZonedDateTime time = departure.plusMinutes(Math.round(share * minutes));
+        final int delay = (int) Math.round(depDelaySeconds + share * (arrDelaySeconds - depDelaySeconds));
+        stop.put("arrTime", gtiTime(time));
+        stop.put("arrDelay", delay);
+        stop.put("depTime", gtiTime(time));
+        stop.put("depDelay", delay);
+        stops.put(stop);
       }
-      return track;
+      return stops;
     }
 
     private double lat(double at)

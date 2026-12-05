@@ -9,6 +9,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import org.json.JSONArray;
@@ -17,6 +18,9 @@ import org.json.JSONObject;
 /**
  * One leg of a GTI connection, which GTI calls a schedule element: a ride on one line, or a walk to, from or between
  * stops. Times come as the scheduled time plus a real-time delay in seconds.
+ *
+ * <p>Some facts only come from some sources, and a leg without them gets them from the with… methods: the stops a ride
+ * calls at on the way, the trip it belongs to, and where a walk comes up from a station to the street.
  */
 public final class GtiLeg
 {
@@ -25,6 +29,78 @@ public final class GtiLeg
 
   private static final ZoneId HAMBURG = ZoneId.of("Europe/Berlin");
   private static final DateTimeFormatter GTI_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT);
+
+  /** A stop that a ride calls at between the one where it is boarded and the one where it is left. */
+  public static final class Stop
+  {
+    @Nullable
+    private final String mName;
+    @Nullable
+    private final String mId;
+    private final double mLat;
+    private final double mLon;
+    private final long mArrivalMillis;
+    private final long mDepartureMillis;
+
+    /**
+     * @param lat the latitude, or NaN if the source gives no position.
+     * @param arrivalMillis the expected arrival with any delay, or {@link GtiLeg#UNKNOWN_TIME}.
+     * @param departureMillis the expected departure with any delay, or {@link GtiLeg#UNKNOWN_TIME}.
+     */
+    public Stop(@Nullable String name, @Nullable String id, double lat, double lon, long arrivalMillis,
+                long departureMillis)
+    {
+      mName = name;
+      mId = id;
+      mLat = lat;
+      mLon = lon;
+      mArrivalMillis = arrivalMillis;
+      mDepartureMillis = departureMillis;
+    }
+
+    @Nullable
+    public String getName()
+    {
+      return mName;
+    }
+
+    @Nullable
+    public String getId()
+    {
+      return mId;
+    }
+
+    public double getLat()
+    {
+      return mLat;
+    }
+
+    public double getLon()
+    {
+      return mLon;
+    }
+
+    public boolean hasPosition()
+    {
+      return !Double.isNaN(mLat) && !Double.isNaN(mLon);
+    }
+
+    public long getArrivalMillis()
+    {
+      return mArrivalMillis;
+    }
+
+    public long getDepartureMillis()
+    {
+      return mDepartureMillis;
+    }
+
+    /** When the vehicle leaves the stop, or arrives if the source only gives that, or {@link GtiLeg#UNKNOWN_TIME}. */
+    public long getLeaveMillis()
+    {
+      return mDepartureMillis != UNKNOWN_TIME ? mDepartureMillis : mArrivalMillis;
+    }
+  }
 
   /** GTI's coarse type of the leg: BUS, TRAIN or SHIP for rides, FOOTPATH or CHANGE for walks, and a few others. */
   @NonNull
@@ -50,11 +126,43 @@ public final class GtiLeg
   private final double[] mPath;
   /** The line's colour as the source gives it, or 0 if it gives none. */
   private final int mColor;
+  /** The stops a ride calls at on the way, or null if the source doesn't say. */
+  @Nullable
+  private final List<Stop> mStops;
+  /** The source's name for the trip that a ride belongs to, for asking about it again. */
+  @Nullable
+  private final String mTripId;
+  @Nullable
+  private final String mFromStopId;
+  @Nullable
+  private final String mToStopId;
+  /** The first named street of a walk, outside the station it may begin in. */
+  @Nullable
+  private final String mStreetName;
+  /** Latitude and longitude of where a walk comes up from another level to the street, if it does. */
+  @Nullable
+  private final double[] mSurfacePoint;
+  /**
+   * Whether the source told the levels of a walk, as it does for one that begins or ends below or above the street.
+   * A walk with known levels and no surface point never comes up to the street.
+   */
+  private final boolean mLevelsKnown;
 
   public GtiLeg(@NonNull String type, @Nullable String line, @Nullable String direction, @Nullable String fromName,
                 @Nullable String toName, @Nullable String platform, long departureMillis, long arrivalMillis,
                 int departureDelaySeconds, int arrivalDelaySeconds, boolean cancelled, @NonNull double[] path,
                 int color)
+  {
+    this(type, line, direction, fromName, toName, platform, departureMillis, arrivalMillis, departureDelaySeconds,
+         arrivalDelaySeconds, cancelled, path, color, null, null, null, null, null, null, false);
+  }
+
+  private GtiLeg(@NonNull String type, @Nullable String line, @Nullable String direction, @Nullable String fromName,
+                 @Nullable String toName, @Nullable String platform, long departureMillis, long arrivalMillis,
+                 int departureDelaySeconds, int arrivalDelaySeconds, boolean cancelled, @NonNull double[] path,
+                 int color, @Nullable List<Stop> stops, @Nullable String tripId, @Nullable String fromStopId,
+                 @Nullable String toStopId, @Nullable String streetName, @Nullable double[] surfacePoint,
+                 boolean levelsKnown)
   {
     mType = type;
     mLine = line;
@@ -69,6 +177,46 @@ public final class GtiLeg
     mCancelled = cancelled;
     mPath = path;
     mColor = color;
+    mStops = stops == null ? null : Collections.unmodifiableList(new ArrayList<>(stops));
+    mTripId = tripId;
+    mFromStopId = fromStopId;
+    mToStopId = toStopId;
+    mStreetName = streetName;
+    mSurfacePoint = surfacePoint;
+    mLevelsKnown = levelsKnown;
+  }
+
+  /** The same leg with the stops that the ride calls at on the way. */
+  @NonNull
+  public GtiLeg withStops(@Nullable List<Stop> stops)
+  {
+    return new GtiLeg(mType, mLine, mDirection, mFromName, mToName, mPlatform, mDepartureMillis, mArrivalMillis,
+                      mDepartureDelaySeconds, mArrivalDelaySeconds, mCancelled, mPath, mColor, stops, mTripId,
+                      mFromStopId, mToStopId, mStreetName, mSurfacePoint, mLevelsKnown);
+  }
+
+  /** The same leg with the source's names for its trip and for the stops where it is boarded and left. */
+  @NonNull
+  public GtiLeg withTrip(@Nullable String tripId, @Nullable String fromStopId, @Nullable String toStopId)
+  {
+    return new GtiLeg(mType, mLine, mDirection, mFromName, mToName, mPlatform, mDepartureMillis, mArrivalMillis,
+                      mDepartureDelaySeconds, mArrivalDelaySeconds, mCancelled, mPath, mColor, mStops, tripId,
+                      fromStopId, toStopId, mStreetName, mSurfacePoint, mLevelsKnown);
+  }
+
+  /**
+   * The same walk with what the source knows about its way out of a station.
+   *
+   * @param surfacePoint the latitude and longitude of where the walk comes up to the street, or null.
+   * @param levelsKnown whether the source told the levels the walk passes, so that a walk without a surface point
+   *     is known to stay below or above the street.
+   */
+  @NonNull
+  public GtiLeg withWalk(@Nullable String streetName, @Nullable double[] surfacePoint, boolean levelsKnown)
+  {
+    return new GtiLeg(mType, mLine, mDirection, mFromName, mToName, mPlatform, mDepartureMillis, mArrivalMillis,
+                      mDepartureDelaySeconds, mArrivalDelaySeconds, mCancelled, mPath, mColor, mStops, mTripId,
+                      mFromStopId, mToStopId, streetName, surfacePoint, levelsKnown);
   }
 
   /**
@@ -94,10 +242,39 @@ public final class GtiLeg
       platform = GtiClient.optString(from, "platform");
     final boolean cancelled =
         json.optBoolean("cancelled", false) || from.optBoolean("cancelled", false) || to.optBoolean("cancelled", false);
-    return new GtiLeg(type, GtiClient.optString(line, "name"), GtiClient.optString(line, "direction"),
-                      GtiClient.optString(from, "name"), GtiClient.optString(to, "name"), platform,
-                      parseTime(from.optJSONObject("depTime")), parseTime(to.optJSONObject("arrTime")),
-                      from.optInt("depDelay", 0), to.optInt("arrDelay", 0), cancelled, readPath(json, from, to), 0);
+    final GtiLeg leg =
+        new GtiLeg(type, GtiClient.optString(line, "name"), GtiClient.optString(line, "direction"),
+                   GtiClient.optString(from, "name"), GtiClient.optString(to, "name"), platform,
+                   parseTime(from.optJSONObject("depTime")), parseTime(to.optJSONObject("arrTime")),
+                   from.optInt("depDelay", 0), to.optInt("arrDelay", 0), cancelled, readPath(json, from, to), 0);
+    return leg.withStops(readStops(json.optJSONArray("intermediateStops")));
+  }
+
+  /** Reads the stops that GTI lists for a ride when it is asked for them, or null if it lists none. */
+  @Nullable
+  private static List<Stop> readStops(@Nullable JSONArray stops)
+  {
+    if (stops == null)
+      return null;
+    final List<Stop> result = new ArrayList<>();
+    for (int i = 0; i < stops.length(); i++)
+    {
+      final JSONObject stop = stops.optJSONObject(i);
+      if (stop == null)
+        continue;
+      final JSONObject coordinate = stop.optJSONObject("coordinate");
+      final double lat = coordinate == null ? Double.NaN : coordinate.optDouble("y", Double.NaN);
+      final double lon = coordinate == null ? Double.NaN : coordinate.optDouble("x", Double.NaN);
+      result.add(new Stop(GtiClient.optString(stop, "name"), GtiClient.optString(stop, "id"), lat, lon,
+                          withDelay(parseTime(stop.optJSONObject("arrTime")), stop.optInt("arrDelay", 0)),
+                          withDelay(parseTime(stop.optJSONObject("depTime")), stop.optInt("depDelay", 0))));
+    }
+    return result;
+  }
+
+  private static long withDelay(long millis, int delaySeconds)
+  {
+    return millis == UNKNOWN_TIME ? UNKNOWN_TIME : millis + delaySeconds * 1000L;
   }
 
   /** Reads a GTITime, a date such as "05.12.2026" with a time such as "14:37", as a time in Hamburg. */
@@ -231,13 +408,13 @@ public final class GtiLeg
   /** The expected departure, with the delay, or {@link #UNKNOWN_TIME}. */
   public long getDepartureMillis()
   {
-    return mDepartureMillis == UNKNOWN_TIME ? UNKNOWN_TIME : mDepartureMillis + mDepartureDelaySeconds * 1000L;
+    return withDelay(mDepartureMillis, mDepartureDelaySeconds);
   }
 
   /** The expected arrival, with the delay, or {@link #UNKNOWN_TIME}. */
   public long getArrivalMillis()
   {
-    return mArrivalMillis == UNKNOWN_TIME ? UNKNOWN_TIME : mArrivalMillis + mArrivalDelaySeconds * 1000L;
+    return withDelay(mArrivalMillis, mArrivalDelaySeconds);
   }
 
   public int getDepartureDelayMinutes()
@@ -265,5 +442,52 @@ public final class GtiLeg
   public double[] getPath()
   {
     return mPath;
+  }
+
+  /** The stops a ride calls at between the ones where it is boarded and left, or null if the source doesn't say. */
+  @Nullable
+  public List<Stop> getStops()
+  {
+    return mStops;
+  }
+
+  @Nullable
+  public String getTripId()
+  {
+    return mTripId;
+  }
+
+  @Nullable
+  public String getFromStopId()
+  {
+    return mFromStopId;
+  }
+
+  @Nullable
+  public String getToStopId()
+  {
+    return mToStopId;
+  }
+
+  @Nullable
+  public String getStreetName()
+  {
+    return mStreetName;
+  }
+
+  /** Latitude and longitude of where a walk comes up to the street from another level, or null. */
+  @Nullable
+  public double[] getSurfacePoint()
+  {
+    return mSurfacePoint;
+  }
+
+  /**
+   * True if the source told the levels of the walk. Then a walk without a surface point never comes up to the
+   * street, as between two underground platforms.
+   */
+  public boolean knowsLevels()
+  {
+    return mLevelsKnown;
   }
 }
