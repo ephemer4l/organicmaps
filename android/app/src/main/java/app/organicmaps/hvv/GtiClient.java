@@ -14,6 +14,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -82,6 +83,45 @@ public final class GtiClient
         call("departureList", departureListRequest(station, maxDepartures, maxTimeOffsetMinutes)));
   }
 
+  /**
+   * Asks checkName what lies at a point. GTI answers with the nearest address within 100 m, which is the form its
+   * handbook suggests for passing a position to the route search.
+   *
+   * @return the place, or null if GTI knows nothing there.
+   */
+  @WorkerThread
+  @Nullable
+  public GtiPlace findPlaceAt(double lat, double lon) throws GtiException
+  {
+    final List<GtiPlace> places = parsePlaces(call("checkName", placeRequest(lat, lon)));
+    return places.isEmpty() ? null : places.get(0);
+  }
+
+  /**
+   * Asks getRoute for the next connections from one place to another, leaving now, with real-time data and the
+   * geometry of every leg.
+   *
+   * @param count how many connections to return at most.
+   * @return the connections in the order they leave.
+   */
+  @WorkerThread
+  @NonNull
+  public List<GtiRoute> getRoutes(@NonNull GtiPlace start, @NonNull GtiPlace dest, int count) throws GtiException
+  {
+    return parseRoutes(call("getRoute", routeRequest(start, dest, count)), count);
+  }
+
+  /** A WGS 84 coordinate as GTI writes it, with the longitude in x and the latitude in y. */
+  @NonNull
+  static JSONObject coordinate(double lat, double lon) throws JSONException
+  {
+    final JSONObject coordinate = new JSONObject();
+    coordinate.put("x", lon);
+    coordinate.put("y", lat);
+    coordinate.put("type", "EPSG_4326");
+    return coordinate;
+  }
+
   @VisibleForTesting
   @NonNull
   static JSONObject checkNameRequest(double lat, double lon, int maxDistanceMeters, int maxResults)
@@ -90,13 +130,9 @@ public final class GtiClient
     final JSONObject request = new JSONObject();
     try
     {
-      final JSONObject coordinate = new JSONObject();
-      coordinate.put("x", lon);
-      coordinate.put("y", lat);
-      coordinate.put("type", "EPSG_4326");
       final JSONObject theName = new JSONObject();
       theName.put("type", "STATION");
-      theName.put("coordinate", coordinate);
+      theName.put("coordinate", coordinate(lat, lon));
       request.put("theName", theName);
       request.put("maxList", maxResults);
       request.put("maxDistance", maxDistanceMeters);
@@ -130,6 +166,58 @@ public final class GtiClient
     catch (JSONException e)
     {
       throw new GtiException(GtiException.Kind.SERVER, "Could not build the departureList request", e);
+    }
+    return request;
+  }
+
+  @VisibleForTesting
+  @NonNull
+  static JSONObject placeRequest(double lat, double lon) throws GtiException
+  {
+    final JSONObject request = new JSONObject();
+    try
+    {
+      final JSONObject theName = new JSONObject();
+      theName.put("type", "COORDINATE");
+      theName.put("coordinate", coordinate(lat, lon));
+      request.put("theName", theName);
+      request.put("maxList", 1);
+      request.put("coordinateType", "EPSG_4326");
+    }
+    catch (JSONException e)
+    {
+      throw new GtiException(GtiException.Kind.SERVER, "Could not build the checkName request", e);
+    }
+    return request;
+  }
+
+  @VisibleForTesting
+  @NonNull
+  static JSONObject routeRequest(@NonNull GtiPlace start, @NonNull GtiPlace dest, int count) throws GtiException
+  {
+    final JSONObject request = new JSONObject();
+    try
+    {
+      final JSONObject time = new JSONObject();
+      time.put("date", "heute");
+      time.put("time", "jetzt");
+      request.put("start", start.toSdName());
+      request.put("dest", dest.toSdName());
+      request.put("time", time);
+      request.put("timeIsDeparture", true);
+      // The first connection that leaves now, and the ones after it.
+      request.put("schedulesBefore", 0);
+      request.put("schedulesAfter", Math.max(0, count - 1));
+      request.put("realtime", "REALTIME");
+      request.put("withPaths", true);
+      request.put("toStartBy", "FOOTPATH");
+      request.put("toDestBy", "FOOTPATH");
+      request.put("returnPartialTickets", false);
+      request.put("coordinateType", "EPSG_4326");
+    }
+    catch (JSONException e)
+    {
+      throw new GtiException(GtiException.Kind.SERVER, "Could not build the getRoute request", e);
     }
     return request;
   }
@@ -181,6 +269,67 @@ public final class GtiClient
         departures.add(departure);
     }
     return departures;
+  }
+
+  @VisibleForTesting
+  @NonNull
+  static List<GtiPlace> parsePlaces(@NonNull JSONObject response) throws GtiException
+  {
+    final String returnCode = optString(response, "returnCode");
+    if (!"OK".equals(returnCode))
+    {
+      if ("ERROR_COMM".equals(returnCode))
+        throw new GtiException(GtiException.Kind.SERVER, describeError(response, returnCode));
+      return new ArrayList<>();
+    }
+
+    final List<GtiPlace> places = new ArrayList<>();
+    final JSONArray results = response.optJSONArray("results");
+    if (results == null)
+      return places;
+    for (int i = 0; i < results.length(); i++)
+    {
+      final JSONObject entry = results.optJSONObject(i);
+      final GtiPlace place = entry == null ? null : GtiPlace.fromJson(entry);
+      if (place != null)
+        places.add(place);
+    }
+    return places;
+  }
+
+  @VisibleForTesting
+  @NonNull
+  static List<GtiRoute> parseRoutes(@NonNull JSONObject response, int maxRoutes) throws GtiException
+  {
+    final String returnCode = optString(response, "returnCode");
+    // ERROR_ROUTE means that GTI found no connection; START_NOT_FOUND and DEST_NOT_FOUND that it did not know a place.
+    if (returnCode != null && (returnCode.equals("ERROR_ROUTE") || returnCode.endsWith("_NOT_FOUND")))
+      throw new GtiException(GtiException.Kind.NO_ROUTE, describeError(response, returnCode));
+    if (!"OK".equals(returnCode))
+      throw new GtiException(GtiException.Kind.SERVER, describeError(response, returnCode));
+
+    // With real-time data GTI sends both lists, and the real-time one is the one to trust.
+    JSONArray schedules = response.optJSONArray("realtimeSchedules");
+    if (schedules == null || schedules.length() == 0)
+      schedules = response.optJSONArray("schedules");
+    final List<GtiRoute> routes = new ArrayList<>();
+    if (schedules == null)
+      return routes;
+    for (int i = 0; i < schedules.length(); i++)
+    {
+      final JSONObject entry = schedules.optJSONObject(i);
+      final GtiRoute route = entry == null ? null : GtiRoute.fromJson(entry);
+      if (route != null)
+        routes.add(route);
+    }
+    Collections.sort(routes, (a, b) -> Long.compare(sortKey(a), sortKey(b)));
+    return routes.size() > maxRoutes ? new ArrayList<>(routes.subList(0, maxRoutes)) : routes;
+  }
+
+  private static long sortKey(@NonNull GtiRoute route)
+  {
+    final long start = route.getStartMillis();
+    return start == GtiLeg.UNKNOWN_TIME ? Long.MAX_VALUE : start;
   }
 
   /**

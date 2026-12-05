@@ -4,8 +4,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 /**
- * A failed Geofox GTI call. The kind tells the departures section what to show: wrong credentials send the user
- * to the credentials dialog, while the other kinds offer a retry.
+ * A failed Geofox GTI call. The kind tells the HVV sections what to show: wrong credentials send the user to the
+ * credentials dialog, while the other kinds offer a retry.
  */
 public final class GtiException extends Exception
 {
@@ -20,7 +20,9 @@ public final class GtiException extends Exception
     /** No connection, a timeout or a broken TLS handshake. */
     NETWORK,
     /** GTI answered, but with an error or with something we could not read. */
-    SERVER
+    SERVER,
+    /** GTI found no connection between two places, or did not recognise one of them. */
+    NO_ROUTE
   }
 
   @NonNull
