@@ -1,0 +1,105 @@
+package app.organicmaps.hvv;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.text.format.DateFormat;
+import android.widget.TextView;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.core.graphics.ColorUtils;
+import app.organicmaps.R;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.TimeZone;
+
+/** Line colours, line badges and texts that the HVV sections of the place page share. */
+final class HvvUi
+{
+  private static final float BADGE_CORNER_RADIUS_DP = 4;
+
+  // Colours by vehicle type, for lines that have no colour of their own.
+  private static final int COLOR_U_BAHN = 0xFF1565C0;
+  private static final int COLOR_S_BAHN = 0xFF2E7D32;
+  private static final int COLOR_OTHER_TRAIN = 0xFF546E7A;
+  private static final int COLOR_BUS = 0xFFC62828;
+  private static final int COLOR_FERRY = 0xFF0277BD;
+  private static final int COLOR_OTHER = 0xFF455A64;
+
+  /** Colours of the rapid transit lines, close to the ones on HVV's network map. */
+  private static final Map<String, Integer> LINE_COLORS = new HashMap<>();
+
+  static
+  {
+    LINE_COLORS.put("U1", 0xFF006AB3);
+    LINE_COLORS.put("U2", 0xFFE2001A);
+    LINE_COLORS.put("U3", 0xFFFFDC00);
+    LINE_COLORS.put("U4", 0xFF0098A1);
+    LINE_COLORS.put("S1", 0xFF00962C);
+    LINE_COLORS.put("S2", 0xFFB41439);
+    LINE_COLORS.put("S3", 0xFF54216E);
+    LINE_COLORS.put("S5", 0xFF008ABD);
+  }
+
+  private HvvUi() {}
+
+  /**
+   * The colour of a line: HVV's own for the U-Bahn and S-Bahn lines, otherwise one that tells the vehicle type.
+   *
+   * @param simpleType GTI's coarse vehicle type, such as BUS, TRAIN or SHIP.
+   */
+  static int lineColor(@NonNull String line, @Nullable String simpleType)
+  {
+    final Integer known = LINE_COLORS.get(line);
+    if (known != null)
+      return known;
+    if ("SHIP".equals(simpleType))
+      return COLOR_FERRY;
+    if ("BUS".equals(simpleType))
+      return COLOR_BUS;
+    if ("TRAIN".equals(simpleType))
+    {
+      if (line.matches("U\\d+"))
+        return COLOR_U_BAHN;
+      if (line.matches("S\\d+"))
+        return COLOR_S_BAHN;
+      return COLOR_OTHER_TRAIN;
+    }
+    return COLOR_OTHER;
+  }
+
+  /** Turns a text view into a line badge: the line's name on a rounded patch of its colour. */
+  static void styleBadge(@NonNull TextView badge, @NonNull String line, int color)
+  {
+    final GradientDrawable background = new GradientDrawable();
+    background.setCornerRadius(BADGE_CORNER_RADIUS_DP * badge.getResources().getDisplayMetrics().density);
+    background.setColor(color);
+    badge.setBackground(background);
+    badge.setTextColor(ColorUtils.calculateLuminance(color) > 0.5 ? Color.BLACK : Color.WHITE);
+    badge.setText(line);
+  }
+
+  /** A clock time in the user's 12- or 24-hour format. GTI's times are Hamburg times, so they are shown as such. */
+  @NonNull
+  static String formatHamburgTime(@NonNull Context context, long millis)
+  {
+    final java.text.DateFormat format = DateFormat.getTimeFormat(context);
+    format.setTimeZone(TimeZone.getTimeZone("Europe/Berlin"));
+    return format.format(new Date(millis));
+  }
+
+  @NonNull
+  static String errorText(@NonNull Context context, @NonNull GtiException error)
+  {
+    switch (error.getKind())
+    {
+    case AUTH: return context.getString(R.string.hvv_departures_error_auth);
+    case RATE_LIMIT: return context.getString(R.string.hvv_departures_error_rate);
+    case NETWORK: return context.getString(R.string.hvv_departures_error_network);
+    default:
+      final String message = error.getMessage();
+      return context.getString(R.string.hvv_departures_error_server, message == null ? "?" : message);
+    }
+  }
+}

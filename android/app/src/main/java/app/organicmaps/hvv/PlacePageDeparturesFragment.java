@@ -1,28 +1,21 @@
 package app.organicmaps.hvv;
 
-import android.content.Context;
 import android.content.res.ColorStateList;
-import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.Editable;
 import android.text.format.DateFormat;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
-import androidx.core.graphics.ColorUtils;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModelProvider;
@@ -33,7 +26,6 @@ import app.organicmaps.sdk.util.concurrency.UiThread;
 import app.organicmaps.sdk.widget.placepage.RouteInfo;
 import app.organicmaps.util.UiUtils;
 import app.organicmaps.widget.placepage.PlacePageViewModel;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -56,15 +48,6 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
   private static final int ROWS_COLLAPSED = 4;
   private static final int ROWS_EXPANDED = 12;
   private static final int LOOK_AHEAD_MINUTES = 120;
-  private static final float BADGE_CORNER_RADIUS_DP = 4;
-
-  // Badge colours for lines that have no colour in OpenStreetMap.
-  private static final int COLOR_U_BAHN = 0xFF1565C0;
-  private static final int COLOR_S_BAHN = 0xFF2E7D32;
-  private static final int COLOR_OTHER_TRAIN = 0xFF546E7A;
-  private static final int COLOR_BUS = 0xFFC62828;
-  private static final int COLOR_FERRY = 0xFF0277BD;
-  private static final int COLOR_OTHER = 0xFF455A64;
 
   private final Handler mHandler = new Handler(Looper.getMainLooper());
   private final Runnable mRefreshTask = this::load;
@@ -136,7 +119,7 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     final View header = view.findViewById(R.id.hvv_departures_header);
     header.setOnClickListener(v -> onHeaderClicked());
     header.setOnLongClickListener(v -> {
-      showCredentialsDialog();
+      HvvCredentialsDialog.show(requireContext(), this::onCredentialsChanged);
       return true;
     });
     render();
@@ -336,7 +319,7 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
   private void onHeaderClicked()
   {
     if (mNeedsCredentials || (mError != null && mError.getKind() == GtiException.Kind.AUTH))
-      showCredentialsDialog();
+      HvvCredentialsDialog.show(requireContext(), this::onCredentialsChanged);
     else if (mError == null && mDepartures != null && mDepartures.size() > ROWS_COLLAPSED)
     {
       mExpanded = !mExpanded;
@@ -373,7 +356,7 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     if (mDepartures == null)
     {
       if (mError != null)
-        setSubtitle(errorText(mError), true);
+        setSubtitle(HvvUi.errorText(requireContext(), mError), true);
       else
         setSubtitle(mStation == null ? getString(R.string.hvv_departures_loading) : mStation.getName(), false);
       return;
@@ -417,20 +400,6 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
   }
 
   @NonNull
-  private String errorText(@NonNull GtiException error)
-  {
-    switch (error.getKind())
-    {
-    case AUTH: return getString(R.string.hvv_departures_error_auth);
-    case RATE_LIMIT: return getString(R.string.hvv_departures_error_rate);
-    case NETWORK: return getString(R.string.hvv_departures_error_network);
-    default:
-      final String message = error.getMessage();
-      return getString(R.string.hvv_departures_error_server, message == null ? "?" : message);
-    }
-  }
-
-  @NonNull
   private View createRow(@NonNull LayoutInflater inflater, @NonNull GtiDeparture departure)
   {
     final View row = inflater.inflate(R.layout.hvv_departure_row, mRows, false);
@@ -440,14 +409,7 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     final TextView time = row.findViewById(R.id.hvv_time);
     final TextView delay = row.findViewById(R.id.hvv_delay);
 
-    final int color = lineColor(departure);
-    final GradientDrawable badge = new GradientDrawable();
-    badge.setCornerRadius(BADGE_CORNER_RADIUS_DP * getResources().getDisplayMetrics().density);
-    badge.setColor(color);
-    line.setBackground(badge);
-    line.setTextColor(ColorUtils.calculateLuminance(color) > 0.5 ? Color.BLACK : Color.WHITE);
-    line.setText(departure.getLine());
-
+    HvvUi.styleBadge(line, departure.getLine(), lineColor(departure));
     direction.setText(departure.getDirection() == null ? "" : departure.getDirection());
     UiUtils.setTextAndHideIfEmpty(platform, departure.getPlatform());
 
@@ -471,78 +433,13 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     return row;
   }
 
-  /** The line's colour from OpenStreetMap if the stop's route relations have one, else a colour by vehicle type. */
+  /** The line's colour from OpenStreetMap if the stop's route relations have one, else HVV's or one by type. */
   private int lineColor(@NonNull GtiDeparture departure)
   {
     final Integer osmColor = mLineColors.get(departure.getLine());
     if (osmColor != null)
       return osmColor;
-
-    final String type = departure.getSimpleType();
-    if ("SHIP".equals(type))
-      return COLOR_FERRY;
-    if ("BUS".equals(type))
-      return COLOR_BUS;
-    if ("TRAIN".equals(type))
-    {
-      final String line = departure.getLine();
-      if (line.matches("U\\d+"))
-        return COLOR_U_BAHN;
-      if (line.matches("S\\d+"))
-        return COLOR_S_BAHN;
-      return COLOR_OTHER_TRAIN;
-    }
-    return COLOR_OTHER;
-  }
-
-  private void showCredentialsDialog()
-  {
-    final Context context = requireContext();
-    final View view = LayoutInflater.from(context).inflate(R.layout.hvv_credentials_dialog, null);
-    final EditText user = view.findViewById(R.id.hvv_credentials_user);
-    final EditText password = view.findViewById(R.id.hvv_credentials_password);
-    final TextView error = view.findViewById(R.id.hvv_credentials_error);
-    final String savedUser = GtiCredentials.loadUser(context);
-    if (savedUser != null)
-      user.setText(savedUser);
-
-    final MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(context, R.style.MwmTheme_AlertDialog)
-                                                   .setTitle(R.string.hvv_credentials_title)
-                                                   .setView(view)
-                                                   .setPositiveButton(R.string.save, null)
-                                                   .setNegativeButton(R.string.cancel, null);
-    if (savedUser != null)
-    {
-      builder.setNeutralButton(R.string.delete, (dialog, which) -> {
-        GtiCredentials.clear(context);
-        onCredentialsChanged();
-      });
-    }
-    final AlertDialog dialog = builder.show();
-    // Attached after show() so that a failed check keeps the dialog open instead of closing it.
-    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-      final String newUser = textOf(user).trim();
-      final String newPassword = textOf(password);
-      if (newUser.isEmpty() || newPassword.isEmpty())
-      {
-        UiUtils.setTextAndShow(error, context.getString(R.string.hvv_credentials_missing));
-        return;
-      }
-      if (!GtiCredentials.save(context, newUser, newPassword))
-      {
-        UiUtils.setTextAndShow(error, context.getString(R.string.hvv_credentials_not_saved));
-        return;
-      }
-      dialog.dismiss();
-      onCredentialsChanged();
-    });
-  }
-
-  @NonNull
-  private static String textOf(@NonNull EditText field)
-  {
-    final Editable text = field.getText();
-    return text == null ? "" : text.toString();
+    return HvvUi.lineColor(departure.getLine(), departure.getSimpleType());
   }
 
   private void onCredentialsChanged()
