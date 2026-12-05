@@ -158,6 +158,20 @@ public final class HvvConnections
     notifyListeners();
   }
 
+  /** Forgets the search and removes its connection from the map, as when the credentials change. */
+  @MainThread
+  public static void reset()
+  {
+    clearRoute();
+    sPlaceKey = null;
+    sRoutes = null;
+    sError = null;
+    sLoading = false;
+    sSearchedAtMillis = 0;
+    sGeneration++;
+    notifyListeners();
+  }
+
   /** Draws a connection on the map, or removes it if it is the one drawn already. */
   @MainThread
   public static void toggle(int index)

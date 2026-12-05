@@ -41,6 +41,7 @@ final class HvvCredentialsDialog
     {
       builder.setNeutralButton(R.string.delete, (dialog, which) -> {
         GtiCredentials.clear(context);
+        forgetAnswers();
         onChanged.run();
       });
     }
@@ -60,8 +61,16 @@ final class HvvCredentialsDialog
         return;
       }
       dialog.dismiss();
+      forgetAnswers();
       onChanged.run();
     });
+  }
+
+  /** Stations and connections found with the old credentials, such as the mock's, must not mix with new ones. */
+  private static void forgetAnswers()
+  {
+    HvvDepartures.forgetStations();
+    HvvConnections.reset();
   }
 
   @NonNull

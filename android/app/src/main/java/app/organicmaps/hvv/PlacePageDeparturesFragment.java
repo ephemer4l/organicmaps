@@ -446,6 +446,8 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
   {
     mHandler.removeCallbacks(mRefreshTask);
     mGeneration++;
+    mStation = null;
+    mStationSearched = false;
     mError = null;
     mDepartures = null;
     mUpdatedAtMillis = 0;

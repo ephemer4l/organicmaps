@@ -20,7 +20,7 @@
   <string name="hvv_departures_cancelled">cancelled</string>
   <string name="hvv_departures_expand">Show more departures</string>
   <string name="hvv_credentials_title">Geofox API access</string>
-  <string name="hvv_credentials_message">Enter the username and password that Hochbahn sent you. They stay on this phone, and the password is stored encrypted. To change them later, long-press the departures or connections header.</string>
+  <string name="hvv_credentials_message">Enter the username and password that Hochbahn sent you. They stay on this phone, and the password is stored encrypted. To change them later, long-press the departures or connections header. With the username \"mock\" and any password, the sections show made-up data.</string>
   <string name="hvv_credentials_user">Username</string>
   <string name="hvv_credentials_missing">Enter both the username and the password.</string>
   <string name="hvv_credentials_not_saved">The password could not be stored securely.</string>

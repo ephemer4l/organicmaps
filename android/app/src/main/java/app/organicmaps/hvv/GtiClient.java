@@ -30,7 +30,8 @@ import org.json.JSONObject;
  * geofox-auth-signature header and the username into geofox-auth-user. Since the signature covers the bytes on the
  * wire, the body is serialised once and the same bytes are signed and sent.
  *
- * <p>All network methods block, so call them off the main thread.
+ * <p>All network methods block, so call them off the main thread. With the username "mock", {@link MockGti} answers
+ * in GTI's place.
  */
 public final class GtiClient
 {
@@ -353,6 +354,9 @@ public final class GtiClient
     {
       throw new GtiException(GtiException.Kind.SERVER, "Could not prepare the " + method + " request", e);
     }
+
+    if (MockGti.isMockUser(mUser))
+      return MockGti.answer(method, request, mPassword);
 
     HttpURLConnection connection = null;
     try

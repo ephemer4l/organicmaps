@@ -74,6 +74,20 @@ public final class HvvDepartures
   }
 
   /**
+   * Forgets the stations found so far, for example the made-up ones of the mock. The cache is cleared behind the
+   * calls already queued, since those may still add stations found with the old credentials.
+   */
+  public static void forgetStations()
+  {
+    sExecutor.execute(() -> {
+      synchronized (sStationCache)
+      {
+        sStationCache.clear();
+      }
+    });
+  }
+
+  /**
    * Finds the GTI station for a stop, asking GTI only the first time a stop is seen.
    *
    * @return the station, or null if GTI has none close enough.
