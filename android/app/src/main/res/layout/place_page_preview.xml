@@ -310,6 +310,12 @@
 
   <include layout="@layout/place_page_route_ref" />
 
+  <androidx.fragment.app.FragmentContainerView
+    android:id="@+id/place_page_departures_fragment"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    tools:layout="@layout/hvv_place_page_departures" />
+
   <LinearLayout
     android:layout_width="match_parent"
     android:layout_height="match_parent"

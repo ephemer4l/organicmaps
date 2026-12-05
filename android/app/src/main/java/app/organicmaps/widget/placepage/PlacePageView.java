@@ -42,6 +42,7 @@ import app.organicmaps.R;
 import app.organicmaps.bookmarks.BookmarksSharingHelper;
 import app.organicmaps.downloader.DownloaderStatusIcon;
 import app.organicmaps.downloader.MapManagerHelper;
+import app.organicmaps.hvv.PlacePageDeparturesFragment;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.bookmarks.data.Bookmark;
 import app.organicmaps.sdk.bookmarks.data.BookmarkManager;
@@ -718,6 +719,8 @@ public class PlacePageView extends Fragment implements View.OnClickListener, Vie
       else
         mIvRouteRef.setImageResource(R.drawable.ic_category_bus);
     }
+    updateViewFragment(PlacePageDeparturesFragment.class, PlacePageDeparturesFragment.TAG,
+                       R.id.place_page_departures_fragment, PlacePageDeparturesFragment.isShownFor(mMapObject));
 
     if (RoutingController.get().isNavigating() || RoutingController.get().isPlanning())
     {

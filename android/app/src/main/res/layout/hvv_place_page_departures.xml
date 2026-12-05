@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:orientation="vertical"
+  android:visibility="gone"
+  tools:visibility="visible">
+
+  <include layout="@layout/place_page_shadow_gap" />
+
+  <LinearLayout
+    android:id="@+id/hvv_departures_header"
+    style="@style/PlacePageItemFrame"
+    android:paddingEnd="@dimen/margin_half"
+    android:visibility="visible">
+
+    <ImageView
+      style="@style/PlacePageMetadataIcon"
+      android:importantForAccessibility="no"
+      app:srcCompat="@drawable/ic_operating_hours" />
+
+    <LinearLayout
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:orientation="vertical">
+
+      <TextView
+        android:id="@+id/hvv_departures_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:textAlignment="viewStart"
+        android:textAppearance="@style/MwmTextAppearance.PlacePage"
+        tools:text="@string/hvv_departures_title" />
+
+      <TextView
+        android:id="@+id/hvv_departures_subtitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textAlignment="viewStart"
+        android:textAppearance="@style/MwmTextAppearance.Body3"
+        android:visibility="gone"
+        tools:text="Hauptbahnhof Süd"
+        tools:visibility="visible" />
+    </LinearLayout>
+
+    <ProgressBar
+      android:id="@+id/hvv_departures_progress"
+      style="?android:attr/progressBarStyleSmall"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="@dimen/margin_half"
+      android:visibility="gone" />
+
+    <ImageView
+      android:id="@+id/hvv_departures_expand"
+      android:layout_width="32dp"
+      android:layout_height="32dp"
+      android:contentDescription="@string/hvv_departures_expand"
+      android:visibility="gone"
+      app:srcCompat="@drawable/ic_expand_more"
+      app:tint="?iconTint" />
+  </LinearLayout>
+
+  <LinearLayout
+    android:id="@+id/hvv_departures_rows"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingBottom="@dimen/margin_half" />
+
+  <TextView
+    android:id="@+id/hvv_departures_message"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingStart="56dp"
+    android:paddingEnd="@dimen/margin_base"
+    android:paddingBottom="@dimen/margin_base"
+    android:textAlignment="viewStart"
+    android:textAppearance="@style/MwmTextAppearance.Body3"
+    android:visibility="gone"
+    tools:text="@string/hvv_departures_empty" />
+</LinearLayout>

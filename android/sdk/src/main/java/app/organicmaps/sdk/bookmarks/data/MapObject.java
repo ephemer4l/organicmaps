@@ -312,6 +312,23 @@ public class MapObject implements PlacePageData
     return mRawTypes.contains("railway-tram_stop");
   }
 
+  /// A place where people board public transport: bus and tram stops, platforms, stations (including subway and
+  /// light rail ones), halts, subway entrances, bus stations and ferry terminals.
+  public boolean isPublicTransportStop()
+  {
+    if (mRawTypes == null)
+      return false;
+    for (String type : mRawTypes)
+    {
+      if (type.equals("highway-bus_stop") || type.equals("railway-tram_stop") || type.equals("amenity-bus_station")
+          || type.equals("amenity-ferry_terminal") || type.equals("public_transport-platform")
+          || type.startsWith("railway-station") || type.startsWith("railway-halt")
+          || type.startsWith("railway-subway_entrance"))
+        return true;
+    }
+    return false;
+  }
+
   public final boolean isMyPosition()
   {
     return mMapObjectType == MY_POSITION;

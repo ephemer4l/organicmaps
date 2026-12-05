@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:gravity="center_vertical"
+  android:minHeight="40dp"
+  android:orientation="horizontal"
+  android:paddingStart="@dimen/margin_base"
+  android:paddingTop="@dimen/margin_quarter"
+  android:paddingEnd="@dimen/margin_base"
+  android:paddingBottom="@dimen/margin_quarter">
+
+  <TextView
+    android:id="@+id/hvv_line"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:gravity="center"
+    android:minWidth="40dp"
+    android:paddingStart="@dimen/margin_quarter_plus"
+    android:paddingTop="@dimen/margin_eighth"
+    android:paddingEnd="@dimen/margin_quarter_plus"
+    android:paddingBottom="@dimen/margin_eighth"
+    android:singleLine="true"
+    android:textSize="@dimen/text_size_body_3"
+    android:textStyle="bold"
+    tools:background="#1565C0"
+    tools:text="U3"
+    tools:textColor="#FFFFFF" />
+
+  <LinearLayout
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="@dimen/margin_half_plus"
+    android:layout_weight="1"
+    android:orientation="vertical">
+
+    <TextView
+      android:id="@+id/hvv_direction"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:singleLine="true"
+      android:textAlignment="viewStart"
+      android:textAppearance="@style/MwmTextAppearance.Body2.Primary"
+      tools:text="Barmbek" />
+
+    <TextView
+      android:id="@+id/hvv_platform"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:singleLine="true"
+      android:textAlignment="viewStart"
+      android:textAppearance="@style/MwmTextAppearance.Body4"
+      android:visibility="gone"
+      tools:text="Gl. 1"
+      tools:visibility="visible" />
+  </LinearLayout>
+
+  <LinearLayout
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="@dimen/margin_half"
+    android:gravity="end"
+    android:orientation="vertical">
+
+    <TextView
+      android:id="@+id/hvv_time"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:singleLine="true"
+      android:textAppearance="@style/MwmTextAppearance.Body2.Primary"
+      android:textStyle="bold"
+      tools:text="4 min" />
+
+    <TextView
+      android:id="@+id/hvv_delay"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:singleLine="true"
+      android:textAppearance="@style/MwmTextAppearance.Body4"
+      android:textColor="@color/base_red"
+      android:visibility="gone"
+      tools:text="+2"
+      tools:visibility="visible" />
+  </LinearLayout>
+</LinearLayout>

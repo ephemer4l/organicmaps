@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings for the HVV live departures. They live in their own file so that Organic Maps' string generator,
+     which rewrites strings.xml, never touches them. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+  <string name="hvv_departures_title">Departures</string>
+  <string name="hvv_departures_loading">Loading live departures…</string>
+  <string name="hvv_departures_empty">No departures in the next two hours</string>
+  <!-- %1$s is the station name, %2$s the time of the last successful update. -->
+  <string name="hvv_departures_stale">%1$s · not updated since %2$s</string>
+  <string name="hvv_departures_error_auth">HVV didn\'t accept your Geofox credentials. Tap to change them.</string>
+  <string name="hvv_departures_error_rate">Too many requests to HVV. The board will try again in two minutes.</string>
+  <string name="hvv_departures_error_network">No connection to HVV. Tap to try again.</string>
+  <!-- %1$s is the error text from GTI. -->
+  <string name="hvv_departures_error_server">HVV reported an error: %1$s. Tap to try again.</string>
+  <string name="hvv_departures_setup">Set up HVV live departures</string>
+  <string name="hvv_departures_setup_hint">Tap to enter your Geofox API credentials</string>
+  <string name="hvv_departures_now">now</string>
+  <string name="hvv_departures_minutes">%1$d min</string>
+  <string name="hvv_departures_delay">+%1$d</string>
+  <string name="hvv_departures_cancelled">cancelled</string>
+  <string name="hvv_departures_expand">Show more departures</string>
+  <string name="hvv_credentials_title">Geofox API access</string>
+  <string name="hvv_credentials_message">Enter the username and password that Hochbahn sent you. They stay on this phone, and the password is stored encrypted. To change them later, long-press the departures header.</string>
+  <string name="hvv_credentials_user">Username</string>
+  <string name="hvv_credentials_missing">Enter both the username and the password.</string>
+  <string name="hvv_credentials_not_saved">The password could not be stored securely.</string>
+</resources>
