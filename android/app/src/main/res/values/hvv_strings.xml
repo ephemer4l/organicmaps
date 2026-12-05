@@ -8,19 +8,19 @@
   <!-- %1$s is the station name, %2$s the time of the last successful update. -->
   <string name="hvv_departures_stale">%1$s · not updated since %2$s</string>
   <string name="hvv_departures_error_auth">HVV didn\'t accept your Geofox credentials. Tap to change them.</string>
-  <string name="hvv_departures_error_rate">Too many requests to HVV. The board will try again in two minutes.</string>
-  <string name="hvv_departures_error_network">No connection to HVV. Tap to try again.</string>
-  <!-- %1$s is the error text from GTI. -->
-  <string name="hvv_departures_error_server">HVV reported an error: %1$s. Tap to try again.</string>
-  <string name="hvv_departures_setup">Set up HVV live departures</string>
-  <string name="hvv_departures_setup_hint">Tap to enter your Geofox API credentials</string>
+  <string name="hvv_departures_error_rate">Too many requests. The board will try again in two minutes.</string>
+  <string name="hvv_departures_error_network">The server can\'t be reached. Tap to try again.</string>
+  <!-- %1$s is the error text from GTI or Transitous. -->
+  <string name="hvv_departures_error_server">The server reported an error: %1$s. Tap to try again.</string>
   <string name="hvv_departures_now">now</string>
   <string name="hvv_departures_minutes">%1$d min</string>
   <string name="hvv_departures_delay">+%1$d</string>
   <string name="hvv_departures_cancelled">cancelled</string>
   <string name="hvv_departures_expand">Show more departures</string>
+  <!-- %1$s is who the data comes from, such as HVV or Transitous. -->
+  <string name="hvv_data_credit">Data: %1$s</string>
   <string name="hvv_credentials_title">Geofox API access</string>
-  <string name="hvv_credentials_message">Enter the username and password that Hochbahn sent you. They stay on this phone, and the password is stored encrypted. To change them later, long-press the departures or connections header. With the username \"mock\" and any password, the sections show made-up data.</string>
+  <string name="hvv_credentials_message">Enter the username and password that Hochbahn sent you. They stay on this phone, and the password is stored encrypted. To change them later, long-press the departures or connections header. Without a login, the sections use data from Transitous. With the username \"mock\" and any password, they show made-up data.</string>
   <string name="hvv_credentials_user">Username</string>
   <string name="hvv_credentials_missing">Enter both the username and the password.</string>
   <string name="hvv_credentials_not_saved">The password could not be stored securely.</string>
@@ -31,8 +31,8 @@
   <string name="hvv_connections_loading">Looking for connections…</string>
   <string name="hvv_connections_no_location">Your location isn\'t known yet. Tap to try again.</string>
   <string name="hvv_connections_outside">You are outside the HVV area.</string>
-  <string name="hvv_connections_none">HVV found no connection to this place.</string>
-  <string name="hvv_connections_error_rate">Too many requests to HVV. Try again in a minute.</string>
+  <string name="hvv_connections_none">No connection to this place was found.</string>
+  <string name="hvv_connections_error_rate">Too many requests. Try again in a minute.</string>
   <!-- %1$s is when the connection leaves, %2$s when it arrives. -->
   <string name="hvv_connections_times">%1$s – %2$s</string>
   <string name="hvv_connections_direct">direct</string>

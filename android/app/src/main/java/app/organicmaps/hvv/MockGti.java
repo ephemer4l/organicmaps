@@ -39,7 +39,6 @@ final class MockGti
   private static final double BUS_M_PER_MIN = 300;
   private static final int TRACK_POINTS = 16;
   private static final double M_PER_DEGREE = 111_320;
-  private static final double EARTH_RADIUS_M = 6_371_000;
 
   /** A line on the departure board, leaving every few minutes from its first minute of the day on. */
   private static final class BoardLine
@@ -280,7 +279,7 @@ final class MockGti
       mFromLon = from.getDouble("x");
       mToLat = to.getDouble("y");
       mToLon = to.getDouble("x");
-      mLength = meters(mFromLat, mFromLon, mToLat, mToLon);
+      mLength = HvvDepartures.distanceMeters(mFromLat, mFromLon, mToLat, mToLon);
       mGerman = german;
       mLeave = leave;
       mClock = leave;
@@ -488,15 +487,5 @@ final class MockGti
   private static int minutes(double meters, double metersPerMinute)
   {
     return Math.max(1, (int) Math.round(meters / metersPerMinute));
-  }
-
-  /** The distance between two points along the earth's surface. */
-  private static double meters(double lat1, double lon1, double lat2, double lon2)
-  {
-    final double dLat = Math.toRadians(lat2 - lat1);
-    final double dLon = Math.toRadians(lon2 - lon1);
-    final double a = Math.pow(Math.sin(dLat / 2), 2)
-                   + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) * Math.pow(Math.sin(dLon / 2), 2);
-    return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(a)));
   }
 }

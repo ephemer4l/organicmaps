@@ -48,10 +48,13 @@ public final class GtiLeg
   /** Latitude and longitude pairs along the leg. */
   @NonNull
   private final double[] mPath;
+  /** The line's colour as the source gives it, or 0 if it gives none. */
+  private final int mColor;
 
   public GtiLeg(@NonNull String type, @Nullable String line, @Nullable String direction, @Nullable String fromName,
                 @Nullable String toName, @Nullable String platform, long departureMillis, long arrivalMillis,
-                int departureDelaySeconds, int arrivalDelaySeconds, boolean cancelled, @NonNull double[] path)
+                int departureDelaySeconds, int arrivalDelaySeconds, boolean cancelled, @NonNull double[] path,
+                int color)
   {
     mType = type;
     mLine = line;
@@ -65,6 +68,7 @@ public final class GtiLeg
     mArrivalDelaySeconds = arrivalDelaySeconds;
     mCancelled = cancelled;
     mPath = path;
+    mColor = color;
   }
 
   /**
@@ -93,7 +97,7 @@ public final class GtiLeg
     return new GtiLeg(type, GtiClient.optString(line, "name"), GtiClient.optString(line, "direction"),
                       GtiClient.optString(from, "name"), GtiClient.optString(to, "name"), platform,
                       parseTime(from.optJSONObject("depTime")), parseTime(to.optJSONObject("arrTime")),
-                      from.optInt("depDelay", 0), to.optInt("arrDelay", 0), cancelled, readPath(json, from, to));
+                      from.optInt("depDelay", 0), to.optInt("arrDelay", 0), cancelled, readPath(json, from, to), 0);
   }
 
   /** Reads a GTITime, a date such as "05.12.2026" with a time such as "14:37", as a time in Hamburg. */
@@ -217,6 +221,11 @@ public final class GtiLeg
   public boolean isCancelled()
   {
     return mCancelled;
+  }
+
+  public int getColor()
+  {
+    return mColor;
   }
 
   /** The expected departure, with the delay, or {@link #UNKNOWN_TIME}. */

@@ -24,10 +24,12 @@ public final class GtiDeparture
   private final String mPlatform;
   @Nullable
   private final String mRealtimePlatform;
+  /** The line's colour as the source gives it, or 0 if it gives none. */
+  private final int mColor;
 
   public GtiDeparture(@NonNull String line, @Nullable String direction, @Nullable String simpleType,
                       int timeOffsetMinutes, int delaySeconds, boolean cancelled, @Nullable String platform,
-                      @Nullable String realtimePlatform)
+                      @Nullable String realtimePlatform, int color)
   {
     mLine = line;
     mDirection = direction;
@@ -37,6 +39,7 @@ public final class GtiDeparture
     mCancelled = cancelled;
     mPlatform = platform;
     mRealtimePlatform = realtimePlatform;
+    mColor = color;
   }
 
   /**
@@ -57,7 +60,7 @@ public final class GtiDeparture
     return new GtiDeparture(name, GtiClient.optString(line, "direction"),
                             type == null ? null : GtiClient.optString(type, "simpleType"),
                             json.optInt("timeOffset", 0), json.optInt("delay", 0), json.optBoolean("cancelled", false),
-                            GtiClient.optString(json, "platform"), GtiClient.optString(json, "realtimePlatform"));
+                            GtiClient.optString(json, "platform"), GtiClient.optString(json, "realtimePlatform"), 0);
   }
 
   @NonNull
@@ -81,6 +84,11 @@ public final class GtiDeparture
   public boolean isCancelled()
   {
     return mCancelled;
+  }
+
+  public int getColor()
+  {
+    return mColor;
   }
 
   /** The delay rounded to whole minutes; negative when the vehicle runs early. */

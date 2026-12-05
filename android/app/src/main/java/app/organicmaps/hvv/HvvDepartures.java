@@ -14,9 +14,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Connects stops on the map with GTI. It decides where the departures section applies, finds the GTI station that
- * belongs to a stop, and runs all GTI calls one after another on a single background thread, which also keeps us
- * far below GTI's limit of one call per second.
+ * Connects stops on the map with the data sources. It decides where the HVV sections apply, finds the station that
+ * belongs to a stop, and runs all requests one after another on a single background thread, which also keeps us far
+ * below GTI's limit of one call per second.
  */
 public final class HvvDepartures
 {
@@ -27,18 +27,17 @@ public final class HvvDepartures
   private static final double MIN_LON = 8.4;
   private static final double MAX_LON = 11.2;
 
-  /** A GTI station further away than this from the tapped stop is not the same place. */
-  @VisibleForTesting
+  /** A station further away than this from the tapped stop is not the same place. */
   static final int MAX_STATION_DISTANCE_M = 400;
   /** A station whose name matches the stop's wins against a nearer one, up to this many metres. */
   @VisibleForTesting
   static final int NAME_MATCH_BONUS_M = 150;
-  private static final int MAX_STATION_RESULTS = 10;
   private static final int STATION_CACHE_SIZE = 64;
+  private static final double EARTH_RADIUS_M = 6_371_000;
 
   private static final ExecutorService sExecutor = Executors.newSingleThreadExecutor();
 
-  /** Maps a stop key to its GTI station. A null value records that GTI has no station there. */
+  /** Maps a source and a stop key to the station. A null value records that the source has no station there. */
   private static final Map<String, GtiStation> sStationCache = new LinkedHashMap<>(16, 0.75f, true) {
     @Override
     protected boolean removeEldestEntry(Map.Entry<String, GtiStation> eldest)
@@ -88,25 +87,25 @@ public final class HvvDepartures
   }
 
   /**
-   * Finds the GTI station for a stop, asking GTI only the first time a stop is seen.
+   * Finds a source's station for a stop, asking the source only the first time the stop is seen.
    *
-   * @return the station, or null if GTI has none close enough.
+   * @return the station, or null if the source has none close enough.
    */
   @WorkerThread
   @Nullable
-  public static GtiStation findStation(@NonNull GtiClient client, @NonNull String stopKey, double lat, double lon,
-                                       @NonNull String stopName) throws GtiException
+  static GtiStation findStation(@NonNull TransitSource source, @NonNull String stopKey, double lat, double lon,
+                                @NonNull String stopName) throws GtiException
   {
+    final String key = source.getId() + '|' + stopKey;
     synchronized (sStationCache)
     {
-      if (sStationCache.containsKey(stopKey))
-        return sStationCache.get(stopKey);
+      if (sStationCache.containsKey(key))
+        return sStationCache.get(key);
     }
-    final GtiStation station =
-        pickStation(client.findStationsNear(lat, lon, MAX_STATION_DISTANCE_M, MAX_STATION_RESULTS), stopName);
+    final GtiStation station = source.findStation(lat, lon, stopName);
     synchronized (sStationCache)
     {
-      sStationCache.put(stopKey, station);
+      sStationCache.put(key, station);
     }
     return station;
   }
@@ -116,7 +115,6 @@ public final class HvvDepartures
    * against one up to {@link #NAME_MATCH_BONUS_M} metres nearer. This matters at big interchanges, where the map's
    * stop for one platform can lie closer to a neighbouring station's entrance.
    */
-  @VisibleForTesting
   @Nullable
   static GtiStation pickStation(@NonNull List<GtiStation> stations, @NonNull String stopName)
   {
@@ -140,6 +138,16 @@ public final class HvvDepartures
       }
     }
     return best;
+  }
+
+  /** The distance between two points along the earth's surface. */
+  static double distanceMeters(double lat1, double lon1, double lat2, double lon2)
+  {
+    final double dLat = Math.toRadians(lat2 - lat1);
+    final double dLon = Math.toRadians(lon2 - lon1);
+    final double a = Math.pow(Math.sin(dLat / 2), 2)
+                   + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) * Math.pow(Math.sin(dLon / 2), 2);
+    return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(a)));
   }
 
   /** True if one normalised name contains the other, as in "lubecker str" and "lubecker strasse". */

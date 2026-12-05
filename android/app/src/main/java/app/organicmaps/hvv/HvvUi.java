@@ -69,6 +69,12 @@ final class HvvUi
     return COLOR_OTHER;
   }
 
+  /** The colour of a ride: the one its source gives, or else {@link #lineColor}. */
+  static int colorOf(@NonNull GtiLeg ride, @NonNull String line)
+  {
+    return ride.getColor() != 0 ? ride.getColor() : lineColor(line, ride.getType());
+  }
+
   /** Turns a text view into a line badge: the line's name on a rounded patch of its colour. */
   static void styleBadge(@NonNull TextView badge, @NonNull String line, int color)
   {

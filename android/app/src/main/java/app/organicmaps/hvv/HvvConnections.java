@@ -4,20 +4,18 @@ import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
-import androidx.annotation.WorkerThread;
 import app.organicmaps.sdk.hvv.HvvRouteLayer;
 import app.organicmaps.sdk.util.concurrency.UiThread;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import org.json.JSONException;
 
 /**
  * Searches HVV connections from the user's position to a place and keeps the last answer, together with the
  * connection drawn on the map. Both outlive the place page: closing it leaves the route on the map, and opening the
  * same place again shows the connections as they were. A search for another place replaces both.
  *
- * <p>Everything here runs on the main thread, except the GTI calls, which share the departures' background thread.
+ * <p>Everything here runs on the main thread, except the requests, which share the departures' background thread.
  */
 public final class HvvConnections
 {
@@ -38,6 +36,11 @@ public final class HvvConnections
   private static GtiException sError;
   private static boolean sLoading;
   private static long sSearchedAtMillis;
+  /** Who the connections come from, and where the credit for them links to. */
+  @Nullable
+  private static String sCreditName;
+  @Nullable
+  private static String sCreditUrl;
   /** The connection drawn on the map, or -1. */
   private static int sSelected = -1;
   /** Grows with every search, so that a late answer to an earlier one is dropped. */
@@ -86,6 +89,18 @@ public final class HvvConnections
     return sSearchedAtMillis;
   }
 
+  @Nullable
+  public static String getCreditName()
+  {
+    return sCreditName;
+  }
+
+  @Nullable
+  public static String getCreditUrl()
+  {
+    return sCreditUrl;
+  }
+
   public static int getSelected()
   {
     return sSelected;
@@ -94,56 +109,37 @@ public final class HvvConnections
   /**
    * Starts a search for the connections from a position to a place, in place of any earlier search, and removes
    * the connection drawn for that one.
-   *
-   * @param isStop whether the place is a public transport stop, which GTI then knows as a station.
    */
   @MainThread
-  public static void search(@NonNull GtiCredentials credentials, @NonNull String placeKey, double lat, double lon,
-                            @NonNull String name, boolean isStop, double fromLat, double fromLon)
+  public static void search(@NonNull TransitSource source, @NonNull TransitSource.Destination to, double fromLat,
+                            double fromLon)
   {
     clearRoute();
-    sPlaceKey = placeKey;
+    sPlaceKey = to.mKey;
     sRoutes = null;
     sError = null;
     sLoading = true;
     sSearchedAtMillis = 0;
+    sCreditName = source.getCreditName();
+    sCreditUrl = source.getCreditUrl();
     final int generation = ++sGeneration;
     notifyListeners();
 
-    final String language = HvvDepartures.gtiLanguage();
     HvvDepartures.execute(() -> {
-      final GtiClient client = new GtiClient(credentials.getUser(), credentials.getPassword(), language);
       List<GtiRoute> routes = null;
       GtiException error = null;
       try
       {
-        final GtiPlace start = placeAt(client, fromLat, fromLon);
-        final GtiStation station = isStop ? HvvDepartures.findStation(client, placeKey, lat, lon, name) : null;
-        final GtiPlace dest = station != null ? GtiPlace.fromStation(station) : placeAt(client, lat, lon);
-        routes = client.getRoutes(start, dest, MAX_CONNECTIONS);
+        routes = source.getRoutes(fromLat, fromLon, to, MAX_CONNECTIONS);
       }
       catch (GtiException e)
       {
         error = e;
       }
-      catch (JSONException e)
-      {
-        error = new GtiException(GtiException.Kind.SERVER, "Could not describe a place to GTI", e);
-      }
       final List<GtiRoute> foundRoutes = routes;
       final GtiException foundError = error;
       UiThread.run(() -> onSearched(generation, foundRoutes, foundError));
     });
-  }
-
-  /** The address that GTI knows at a point, or the bare point if it knows none. */
-  @WorkerThread
-  @NonNull
-  private static GtiPlace placeAt(@NonNull GtiClient client, double lat, double lon)
-      throws GtiException, JSONException
-  {
-    final GtiPlace place = client.findPlaceAt(lat, lon);
-    return place != null ? place : GtiPlace.atCoordinate(lat, lon);
   }
 
   @MainThread
@@ -168,6 +164,8 @@ public final class HvvConnections
     sError = null;
     sLoading = false;
     sSearchedAtMillis = 0;
+    sCreditName = null;
+    sCreditUrl = null;
     sGeneration++;
     notifyListeners();
   }
@@ -236,7 +234,7 @@ public final class HvvConnections
         final String line = leg.getLine();
         if (leg.isRide() && line != null)
         {
-          mColors[i] = String.format(Locale.ROOT, "#%06X", HvvUi.lineColor(line, leg.getType()) & 0xFFFFFF);
+          mColors[i] = String.format(Locale.ROOT, "#%06X", HvvUi.colorOf(leg, line) & 0xFFFFFF);
           mFromNames[i] = leg.getFromName();
           mToNames[i] = leg.getToName();
         }

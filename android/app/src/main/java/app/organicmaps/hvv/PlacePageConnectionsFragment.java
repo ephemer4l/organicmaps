@@ -29,13 +29,15 @@ import app.organicmaps.MwmApplication;
 import app.organicmaps.R;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.util.UiUtils;
+import app.organicmaps.util.Utils;
 import app.organicmaps.widget.placepage.PlacePageViewModel;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
 /**
- * HVV connections from the user's position to the place shown in the place page, found with Hochbahn's Geofox GTI.
+ * HVV connections from the user's position to the place shown in the place page, found with Hochbahn's Geofox GTI
+ * when there is a login and with Transitous when there isn't.
  *
  * <p>The section sits in the place page preview of every place in the HVV area and only searches when its header is
  * tapped. It lists the next connections. Tapping one draws it on the map and lists its legs, and tapping it again
@@ -71,6 +73,7 @@ public class PlacePageConnectionsFragment extends Fragment implements Observer<M
   private ProgressBar mProgress;
   private LinearLayout mRows;
   private TextView mTvMessage;
+  private TextView mTvCredit;
 
   @Nullable
   private MapObject mPlace;
@@ -106,6 +109,12 @@ public class PlacePageConnectionsFragment extends Fragment implements Observer<M
     mProgress = view.findViewById(R.id.hvv_connections_progress);
     mRows = view.findViewById(R.id.hvv_connections_rows);
     mTvMessage = view.findViewById(R.id.hvv_connections_message);
+    mTvCredit = view.findViewById(R.id.hvv_connections_credit);
+    mTvCredit.setOnClickListener(v -> {
+      final String url = HvvConnections.getCreditUrl();
+      if (url != null)
+        Utils.openUrl(requireContext(), url);
+    });
 
     final View header = view.findViewById(R.id.hvv_connections_header);
     header.setOnClickListener(v -> onHeaderClicked());
@@ -174,26 +183,20 @@ public class PlacePageConnectionsFragment extends Fragment implements Observer<M
     if (mPlace == null || (HvvConnections.isFor(mPlaceKey) && HvvConnections.isLoading()))
       return;
     final GtiException error = HvvConnections.isFor(mPlaceKey) ? HvvConnections.getError() : null;
-    final GtiCredentials credentials = GtiCredentials.load(requireContext());
-    if (credentials == null || (error != null && error.getKind() == GtiException.Kind.AUTH))
+    if (error != null && error.getKind() == GtiException.Kind.AUTH)
       HvvCredentialsDialog.show(requireContext(), this::onCredentialsChanged);
     else
-      search(credentials);
+      search();
   }
 
-  /** Searches right away once the credentials are there, since the tap that asked for them was meant to search. */
+  /** Searches right away with the new credentials, since the tap that asked for them was meant to search. */
   private void onCredentialsChanged()
   {
-    if (!isAdded() || mPlace == null)
-      return;
-    final GtiCredentials credentials = GtiCredentials.load(requireContext());
-    if (credentials == null)
-      render();
-    else
-      search(credentials);
+    if (isAdded() && mPlace != null)
+      search();
   }
 
-  private void search(@NonNull GtiCredentials credentials)
+  private void search()
   {
     final MapObject place = mPlace;
     final String placeKey = mPlaceKey;
@@ -208,9 +211,11 @@ public class PlacePageConnectionsFragment extends Fragment implements Observer<M
     else
     {
       mNotice = 0;
+      final TransitSource.Destination to = new TransitSource.Destination(
+          placeKey, place.getLat(), place.getLon(), place.getTitle(), place.isPublicTransportStop());
       // The search reports back through onConnectionsChanged().
-      HvvConnections.search(credentials, placeKey, place.getLat(), place.getLon(), place.getTitle(),
-                            place.isPublicTransportStop(), location.getLatitude(), location.getLongitude());
+      HvvConnections.search(TransitSource.current(requireContext()), to, location.getLatitude(),
+                            location.getLongitude());
       return;
     }
     render();
@@ -228,7 +233,7 @@ public class PlacePageConnectionsFragment extends Fragment implements Observer<M
 
     UiUtils.show(mFrame);
     mRows.removeAllViews();
-    UiUtils.hide(mTvMessage);
+    UiUtils.hide(mTvMessage, mTvCredit);
 
     final boolean ours = HvvConnections.isFor(mPlaceKey);
     final boolean loading = ours && HvvConnections.isLoading();
@@ -238,8 +243,6 @@ public class PlacePageConnectionsFragment extends Fragment implements Observer<M
 
     if (mNotice != 0)
       setSubtitle(getString(mNotice), true);
-    else if (GtiCredentials.loadUser(requireContext()) == null)
-      setSubtitle(getString(R.string.hvv_departures_setup_hint), false);
     else if (loading)
       setSubtitle(getString(R.string.hvv_connections_loading), false);
     else if (error != null)
@@ -255,6 +258,10 @@ public class PlacePageConnectionsFragment extends Fragment implements Observer<M
 
     if (routes == null)
       return;
+    // The sources ask to be credited wherever their data is shown.
+    final String creditName = HvvConnections.getCreditName();
+    if (creditName != null)
+      UiUtils.setTextAndShow(mTvCredit, getString(R.string.hvv_data_credit, creditName));
     if (routes.isEmpty())
     {
       UiUtils.setTextAndShow(mTvMessage, getString(R.string.hvv_connections_none));
@@ -316,7 +323,7 @@ public class PlacePageConnectionsFragment extends Fragment implements Observer<M
       if (line == null)
         continue;
       final TextView badge = (TextView) inflater.inflate(R.layout.hvv_line_badge, badges, false);
-      HvvUi.styleBadge(badge, line, HvvUi.lineColor(line, ride.getType()));
+      HvvUi.styleBadge(badge, line, HvvUi.colorOf(ride, line));
       badges.addView(badge);
     }
     // A connection on foot only, which GTI suggests when the place is close by.
@@ -390,7 +397,7 @@ public class PlacePageConnectionsFragment extends Fragment implements Observer<M
     final String line = leg.getLine();
     if (leg.isRide() && line != null)
     {
-      HvvUi.styleBadge(badge, line, HvvUi.lineColor(line, leg.getType()));
+      HvvUi.styleBadge(badge, line, HvvUi.colorOf(leg, line));
       UiUtils.show(badge);
       final String direction = leg.getDirection();
       title.setText(direction == null ? line : direction);

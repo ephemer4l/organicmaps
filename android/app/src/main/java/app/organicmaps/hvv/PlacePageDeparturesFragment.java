@@ -25,6 +25,7 @@ import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.util.concurrency.UiThread;
 import app.organicmaps.sdk.widget.placepage.RouteInfo;
 import app.organicmaps.util.UiUtils;
+import app.organicmaps.util.Utils;
 import app.organicmaps.widget.placepage.PlacePageViewModel;
 import java.util.Date;
 import java.util.HashMap;
@@ -32,18 +33,18 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Live HVV departures for the stop shown in the place page, taken from Hochbahn's Geofox GTI.
+ * Live HVV departures for the stop shown in the place page, taken from Hochbahn's Geofox GTI with a login and from
+ * Transitous without one.
  *
- * <p>The section sits in the place page preview, right under the lines that serve the stop. It looks for the GTI
- * station within a few hundred metres of the stop, lists the next departures with their delays and refreshes every
- * 30 seconds while it is on screen. Where GTI has no station it stays hidden. Tapping the header expands the list,
- * retries after an error or asks for the credentials; a long press always opens the credentials dialog.
+ * <p>The section sits in the place page preview, right under the lines that serve the stop. It looks for the station
+ * within a few hundred metres of the stop, lists the next departures with their delays and refreshes them while it
+ * is on screen. Where the source has no station it stays hidden. Tapping the header expands the list, retries after
+ * an error or asks for new credentials when GTI rejects them; a long press always opens the credentials dialog.
  */
 public class PlacePageDeparturesFragment extends Fragment implements Observer<MapObject>
 {
   public static final String TAG = "HVV_DEPARTURES_FRAGMENT_TAG";
 
-  private static final long REFRESH_INTERVAL_MS = 30_000;
   private static final long RATE_LIMIT_BACKOFF_MS = 120_000;
   private static final int ROWS_COLLAPSED = 4;
   private static final int ROWS_EXPANDED = 12;
@@ -63,7 +64,11 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
   private ImageView mIvExpand;
   private LinearLayout mRows;
   private TextView mTvMessage;
+  private TextView mTvCredit;
 
+  /** Where the board comes from, chosen when the stop or the credentials change. */
+  @Nullable
+  private TransitSource mSource;
   @Nullable
   private MapObject mStop;
   @Nullable
@@ -80,7 +85,6 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
   private long mUpdatedAtMillis;
   @Nullable
   private GtiException mError;
-  private boolean mNeedsCredentials;
   private boolean mLoading;
   private boolean mExpanded;
   private boolean mStarted;
@@ -115,6 +119,11 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     mIvExpand = view.findViewById(R.id.hvv_departures_expand);
     mRows = view.findViewById(R.id.hvv_departures_rows);
     mTvMessage = view.findViewById(R.id.hvv_departures_message);
+    mTvCredit = view.findViewById(R.id.hvv_departures_credit);
+    mTvCredit.setOnClickListener(v -> {
+      if (mSource != null)
+        Utils.openUrl(requireContext(), mSource.getCreditUrl());
+    });
 
     final View header = view.findViewById(R.id.hvv_departures_header);
     header.setOnClickListener(v -> onHeaderClicked());
@@ -174,11 +183,11 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     final long age = System.currentTimeMillis() - mUpdatedAtMillis;
     if (mLoading)
       render();
-    else if (mDepartures != null && mError == null && age < REFRESH_INTERVAL_MS)
+    else if (mDepartures != null && mError == null && age < refreshIntervalMs())
     {
       // Back on screen shortly after the last update: show it and refresh on the usual schedule.
       render();
-      scheduleRefresh(REFRESH_INTERVAL_MS - age);
+      scheduleRefresh(refreshIntervalMs() - age);
     }
     else
       load();
@@ -190,6 +199,7 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     mGeneration++;
     mStop = stop;
     mStopKey = key;
+    mSource = null;
     mStation = null;
     mStationSearched = false;
     mDepartures = null;
@@ -216,6 +226,11 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     return colors;
   }
 
+  private long refreshIntervalMs()
+  {
+    return mSource == null ? RATE_LIMIT_BACKOFF_MS : mSource.getRefreshIntervalMs();
+  }
+
   private void scheduleRefresh(long delayMillis)
   {
     mHandler.removeCallbacks(mRefreshTask);
@@ -228,15 +243,8 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     if (!mStarted || mStop == null || mStopKey == null || !isAdded())
       return;
 
-    final GtiCredentials credentials = GtiCredentials.load(requireContext());
-    if (credentials == null)
-    {
-      mNeedsCredentials = true;
-      mLoading = false;
-      render();
-      return;
-    }
-    mNeedsCredentials = false;
+    if (mSource == null)
+      mSource = TransitSource.current(requireContext());
     mLoading = true;
     render();
 
@@ -247,9 +255,8 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     final String stopName = mStop.getTitle();
     final GtiStation knownStation = mStation;
     final boolean stationSearched = mStationSearched;
-    final String language = HvvDepartures.gtiLanguage();
+    final TransitSource source = mSource;
     HvvDepartures.execute(() -> {
-      final GtiClient client = new GtiClient(credentials.getUser(), credentials.getPassword(), language);
       GtiStation station = knownStation;
       boolean searched = false;
       List<GtiDeparture> departures = null;
@@ -258,11 +265,11 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
       {
         if (!stationSearched)
         {
-          station = HvvDepartures.findStation(client, stopKey, lat, lon, stopName);
+          station = HvvDepartures.findStation(source, stopKey, lat, lon, stopName);
           searched = true;
         }
         if (station != null)
-          departures = client.getDepartures(station, ROWS_EXPANDED, LOOK_AHEAD_MINUTES);
+          departures = source.getDepartures(station, ROWS_EXPANDED, LOOK_AHEAD_MINUTES);
       }
       catch (GtiException e)
       {
@@ -308,17 +315,17 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     if (error == null)
     {
       if (mStation != null)
-        scheduleRefresh(REFRESH_INTERVAL_MS);
+        scheduleRefresh(refreshIntervalMs());
     }
     else if (error.getKind() == GtiException.Kind.RATE_LIMIT)
       scheduleRefresh(RATE_LIMIT_BACKOFF_MS);
     else if (error.getKind() != GtiException.Kind.AUTH)
-      scheduleRefresh(REFRESH_INTERVAL_MS);
+      scheduleRefresh(refreshIntervalMs());
   }
 
   private void onHeaderClicked()
   {
-    if (mNeedsCredentials || (mError != null && mError.getKind() == GtiException.Kind.AUTH))
+    if (mError != null && mError.getKind() == GtiException.Kind.AUTH)
       HvvCredentialsDialog.show(requireContext(), this::onCredentialsChanged);
     else if (mError == null && mDepartures != null && mDepartures.size() > ROWS_COLLAPSED)
     {
@@ -333,7 +340,7 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
   {
     if (mFrame == null)
       return;
-    // Hidden while there is no stop, and for good once GTI has said that it has no station near this one.
+    // Hidden while there is no stop, and for good once the source has said that it has no station near this one.
     if (mStop == null || (mStationSearched && mStation == null && mError == null))
     {
       UiUtils.hide(mFrame);
@@ -344,13 +351,11 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     mRows.removeAllViews();
     UiUtils.hide(mTvMessage, mIvExpand);
     UiUtils.showIf(mLoading && mDepartures == null, mProgress);
-
-    if (mNeedsCredentials)
-    {
-      mTvTitle.setText(R.string.hvv_departures_setup);
-      setSubtitle(getString(R.string.hvv_departures_setup_hint), false);
-      return;
-    }
+    // The sources ask to be credited wherever their data is shown.
+    if (mDepartures != null && mSource != null)
+      UiUtils.setTextAndShow(mTvCredit, getString(R.string.hvv_data_credit, mSource.getCreditName()));
+    else
+      UiUtils.hide(mTvCredit);
 
     mTvTitle.setText(R.string.hvv_departures_title);
     if (mDepartures == null)
@@ -433,9 +438,14 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     return row;
   }
 
-  /** The line's colour from OpenStreetMap if the stop's route relations have one, else HVV's or one by type. */
+  /**
+   * The line's colour from the source if it gives one, then from OpenStreetMap if the stop's route relations have
+   * one, else HVV's or one by type.
+   */
   private int lineColor(@NonNull GtiDeparture departure)
   {
+    if (departure.getColor() != 0)
+      return departure.getColor();
     final Integer osmColor = mLineColors.get(departure.getLine());
     if (osmColor != null)
       return osmColor;
@@ -446,12 +456,12 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
   {
     mHandler.removeCallbacks(mRefreshTask);
     mGeneration++;
+    mSource = null;
     mStation = null;
     mStationSearched = false;
     mError = null;
     mDepartures = null;
     mUpdatedAtMillis = 0;
-    mNeedsCredentials = false;
     mLoading = false;
     mExpanded = false;
     load();
