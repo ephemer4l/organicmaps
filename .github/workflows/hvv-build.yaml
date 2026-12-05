@@ -1,0 +1,60 @@
+name: HVV Build
+on:
+  workflow_dispatch: # Manual trigger
+  push:
+    branches:
+      - hvv
+
+env:
+  JAVA_HOME: /usr/lib/jvm/temurin-21-jdk-amd64
+
+jobs:
+  build:
+    name: Build F-Droid Debug (arm64)
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Install build tools
+        shell: bash
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y ninja-build
+
+      - name: Checkout sources
+        uses: actions/checkout@v6
+        with:
+          # The version script counts the commits of the current day.
+          fetch-depth: 200
+
+      - name: Set up Gradle
+        uses: ./.github/actions/setup-gradle
+        with:
+          # Nothing else fills this fork's caches, so this job writes them.
+          cache-read-only: false
+
+      - name: Parallel submodules checkout
+        shell: bash
+        run: git submodule update --depth 1 --init --recursive --jobs=$(($(nproc) * 20))
+
+      - name: Configure ccache
+        uses: hendrikmuhs/ccache-action@v1.2.24
+        with:
+          key: hvv-fdroid-debug-arm64
+
+      - name: Compile FdroidDebug
+        shell: bash
+        working-directory: android
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: ./gradlew -Parm64 assembleFdroidDebug
+
+      - name: Upload apk
+        uses: actions/upload-artifact@v7
+        with:
+          name: organicmaps-hvv-fdroid-debug
+          path: android/app/build/outputs/apk/**/OrganicMaps-*.apk
+          if-no-files-found: error
+          retention-days: 14
