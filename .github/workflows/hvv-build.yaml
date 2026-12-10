@@ -10,7 +10,7 @@ env:
 
 jobs:
   build:
-    name: Build F-Droid Debug (arm64)
+    name: Build F-Droid Release (arm64)
     runs-on: ubuntu-latest
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}
@@ -41,20 +41,21 @@ jobs:
       - name: Configure ccache
         uses: hendrikmuhs/ccache-action@v1.2.24
         with:
-          key: hvv-fdroid-debug-arm64
+          key: hvv-fdroid-release-arm64
 
-      - name: Compile FdroidDebug
+      # The release is optimized and without debug checks, and signed with the debug key.
+      - name: Compile FdroidRelease
         shell: bash
         working-directory: android
         env:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
-        run: ./gradlew -Parm64 assembleFdroidDebug
+        run: ./gradlew -Parm64 assembleFdroidRelease
 
       - name: Upload apk
         uses: actions/upload-artifact@v7
         with:
-          name: organicmaps-hvv-fdroid-debug
+          name: organicmaps-hvv-fdroid-release
           path: android/app/build/outputs/apk/**/OrganicMaps-*.apk
           if-no-files-found: error
           retention-days: 14

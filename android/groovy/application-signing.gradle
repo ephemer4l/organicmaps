@@ -40,7 +40,8 @@ android {
     }
 
     release {
-      signingConfig = signingConfigs.release
+      // Without the release keys, releases are signed with the debug key.
+      signingConfig = securityPropertiesFileExists ? signingConfigs.release : signingConfigs.debug
     }
 
     beta {
