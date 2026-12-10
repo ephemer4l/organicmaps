@@ -9,6 +9,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import app.organicmaps.R;
+import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.util.UiUtils;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
@@ -66,11 +67,18 @@ final class HvvCredentialsDialog
     });
   }
 
-  /** Stations and connections found with the old credentials, such as the mock's, must not mix with new ones. */
+  /**
+   * Stations and connections found with the old credentials, such as the mock's, must not mix with new ones. Route
+   * planning that shows such connections searches again.
+   */
   private static void forgetAnswers()
   {
     HvvDepartures.forgetStations();
-    HvvConnections.reset();
+    final RoutingController routing = RoutingController.get();
+    if (routing.isBuiltByTransitProvider())
+      routing.rebuildLastRoute();
+    else
+      HvvConnections.reset();
   }
 
   @NonNull

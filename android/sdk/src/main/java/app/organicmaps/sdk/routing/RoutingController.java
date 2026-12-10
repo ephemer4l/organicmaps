@@ -125,6 +125,40 @@ public class RoutingController
     void onNavigationStateChanged(boolean active);
   }
 
+  /**
+   * Plans public transport routes in place of the core where it knows better. A city's own transport service is such
+   * a provider. The controller asks it before every public transport build, and a build it takes over shows its
+   * results in its own way.
+   */
+  public interface TransitProvider
+  {
+    /** Whether the provider plans the route between these two points. */
+    boolean handles(@NonNull MapObject start, @NonNull MapObject end);
+
+    /**
+     * Starts planning. The provider removes the core's route from the map if one is there. It calls
+     * {@link #onTransitProviderBuilt} when it has its answer, and it does so when it found nothing too.
+     */
+    void build(@NonNull MapObject start, @NonNull MapObject end);
+
+    /** Forgets the planned routes and takes them off the map. */
+    void cancel();
+
+    /**
+     * Starts the route the user picked. The provider guides along its routes on its own, so planning closes
+     * afterwards.
+     *
+     * @return whether a route was started.
+     */
+    boolean start();
+
+    /**
+     * The core has built, closed or failed to build its own route. That can take other routes off the map, so the
+     * provider may draw its own again.
+     */
+    void onAppRouteChanged();
+  }
+
   private static final RoutingController sInstance = new RoutingController();
 
   @Nullable
@@ -162,6 +196,11 @@ public class RoutingController
 
   private boolean mRouteSaved;
 
+  @Nullable
+  private TransitProvider mTransitProvider;
+  // The current build is the transit provider's rather than the core's.
+  private boolean mBuiltByTransitProvider;
+
   @SuppressWarnings("FieldCanBeLocal")
   private final RoutingListener mRoutingListener = new RoutingListener() {
     @MainThread
@@ -169,6 +208,11 @@ public class RoutingController
     public void onRoutingEvent(final int resultCode, @Nullable final String[] missingMaps)
     {
       Logger.d(TAG, "onRoutingEvent(resultCode: " + resultCode + ")");
+      if (mTransitProvider != null)
+        mTransitProvider.onAppRouteChanged();
+      // The core's answer to a build from before the provider took over.
+      if (mBuiltByTransitProvider)
+        return;
       mLastResultCode = resultCode;
       mLastMissingMaps = missingMaps;
       mContainsCachedResult = true;
@@ -466,7 +510,65 @@ public class RoutingController
 
     // This build uses the current settings and route marks, so it consumes any deferred options change.
     mPendingOptionsRebuild = false;
+    if (buildWithTransitProvider())
+      return;
     Framework.nativeBuildRoute();
+    // The build takes the provider's routes off the map as well.
+    if (mTransitProvider != null)
+      mTransitProvider.onAppRouteChanged();
+  }
+
+  /** Hands a public transport build to the transit provider when it plans this route. */
+  private boolean buildWithTransitProvider()
+  {
+    final TransitProvider provider = mTransitProvider;
+    final boolean wasProviderBuild = mBuiltByTransitProvider;
+    mBuiltByTransitProvider = false;
+    if (provider == null)
+      return false;
+    if (wasProviderBuild)
+      provider.cancel();
+    // The provider plans routes without stops on the way.
+    if (!isTransitType() || isFollowingTrack() || Framework.nativeGetRoutePoints().length != 2)
+      return false;
+    final MapObject start = getStartPoint();
+    final MapObject end = getEndPoint();
+    if (start == null || end == null || !provider.handles(start, end))
+      return false;
+    mBuiltByTransitProvider = true;
+    provider.build(start, end);
+    return true;
+  }
+
+  /** Sets the provider that plans public transport routes in place of the core where it can. Null removes it. */
+  @MainThread
+  public void setTransitProvider(@Nullable TransitProvider provider)
+  {
+    mTransitProvider = provider;
+  }
+
+  /** Whether the planned route comes from the transit provider. The provider shows such a route in its own way. */
+  public boolean isBuiltByTransitProvider()
+  {
+    return mBuiltByTransitProvider && isPlanning();
+  }
+
+  /** Ends a build that the transit provider took over. The provider shows what it found or that it found nothing. */
+  @MainThread
+  public void onTransitProviderBuilt()
+  {
+    if (!mBuiltByTransitProvider || !isBuilding())
+      return;
+    mLastResultCode = ResultCodes.NO_ERROR;
+    mLastMissingMaps = null;
+    mContainsCachedResult = true;
+    mCachedRoutingInfo = null;
+    mCachedTransitRouteInfo = null;
+    setBuildState(BuildState.BUILT);
+    mLastBuildProgress = 100;
+    if (mContainer != null)
+      mContainer.onBuiltRoute();
+    processRoutingEvent();
   }
 
   /**
@@ -629,6 +731,13 @@ public class RoutingController
     if (!isPlanning() || !isBuilt())
       return;
     Logger.d(TAG, "start");
+    if (mBuiltByTransitProvider)
+    {
+      // The provider guides along its own routes, so planning ends without navigation.
+      if (mTransitProvider != null && mTransitProvider.start())
+        cancel();
+      return;
+    }
     final boolean followsTrack = isFollowingTrack();
     if (followsTrack)
     {
@@ -1030,6 +1139,13 @@ public class RoutingController
     if (deleteSavedRoute)
       Framework.nativeDeleteSavedRoutePoints();
     Framework.nativeCloseRouting();
+    if (mTransitProvider != null)
+    {
+      if (mBuiltByTransitProvider)
+        mTransitProvider.cancel();
+      mTransitProvider.onAppRouteChanged();
+    }
+    mBuiltByTransitProvider = false;
   }
 
   /**

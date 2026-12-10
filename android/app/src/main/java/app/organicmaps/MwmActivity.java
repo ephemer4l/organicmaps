@@ -61,6 +61,7 @@ import app.organicmaps.editor.EditorActivity;
 import app.organicmaps.editor.FeatureCategoryActivity;
 import app.organicmaps.editor.OsmLoginActivity;
 import app.organicmaps.help.HelpActivity;
+import app.organicmaps.hvv.HvvFollowUi;
 import app.organicmaps.intent.Factory;
 import app.organicmaps.intent.IntentProcessor;
 import app.organicmaps.location.TrackRecordingService;
@@ -166,6 +167,8 @@ public class MwmActivity extends BaseMwmFragmentActivity
   private NavigationController mNavigationController;
   @Nullable
   private OnmapDownloader mOnmapDownloader;
+  @Nullable
+  private HvvFollowUi mHvvFollowUi;
 
   private String mDonatesUrl;
 
@@ -251,6 +254,8 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
     processStartupIntent();
     migrateOAuthCredentials();
+    if (mHvvFollowUi != null)
+      mHvvFollowUi.onMapReady();
   }
 
   void processStartupIntent()
@@ -584,6 +589,8 @@ public class MwmActivity extends BaseMwmFragmentActivity
     final boolean isLaunchByDeepLink = intent != null && !intent.hasCategory(Intent.CATEGORY_LAUNCHER);
     initViews(isLaunchByDeepLink);
     updateViewsInsets();
+    mHvvFollowUi = new HvvFollowUi(this);
+    mHvvFollowUi.onIntent(getIntent());
 
     if (getIntent().getBooleanExtra(EXTRA_UPDATE_THEME, false))
       ThemeSwitcher.INSTANCE.synchronizeApplicationTheme();
@@ -1009,6 +1016,8 @@ public class MwmActivity extends BaseMwmFragmentActivity
     setIntent(intent);
     mIntentConsumed = false;
     super.onNewIntent(intent);
+    if (mHvvFollowUi != null)
+      mHvvFollowUi.onIntent(intent);
     if (mMapController.isRenderingActive())
       processIntent();
   }

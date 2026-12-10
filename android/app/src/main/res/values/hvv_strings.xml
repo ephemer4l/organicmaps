@@ -20,18 +20,12 @@
   <!-- %1$s is who the data comes from, such as HVV or Transitous. -->
   <string name="hvv_data_credit">Data: %1$s</string>
   <string name="hvv_credentials_title">Geofox API access</string>
-  <string name="hvv_credentials_message">Enter the username and password that Hochbahn sent you. They stay on this phone, and the password is stored encrypted. To change them later, long-press the departures or connections header. Without a login, the sections use data from Transitous. With the username \"mock\" and any password, they show made-up data.</string>
+  <string name="hvv_credentials_message">Enter the username and password that Hochbahn sent you. They stay on this phone, and the password is stored encrypted. To change them later, long-press the departures header or the data credit under the connections in route planning. Without a login, the app uses data from Transitous. With the username \"mock\" and any password, it shows made-up data.</string>
   <string name="hvv_credentials_user">Username</string>
   <string name="hvv_credentials_missing">Enter both the username and the password.</string>
   <string name="hvv_credentials_not_saved">The password could not be stored securely.</string>
-  <string name="hvv_connections_title">HVV connections to here</string>
-  <string name="hvv_connections_from_here">From your location</string>
-  <!-- %1$s is the time of the search. -->
-  <string name="hvv_connections_from_here_at">From your location at %1$s</string>
   <string name="hvv_connections_loading">Looking for connections…</string>
-  <string name="hvv_connections_no_location">Your location isn\'t known yet. Tap to try again.</string>
-  <string name="hvv_connections_outside">You are outside the HVV area.</string>
-  <string name="hvv_connections_none">No connection to this place was found.</string>
+  <string name="hvv_connections_none">No connection to this place was found. Tap to search again.</string>
   <string name="hvv_connections_error_rate">Too many requests. Try again in a minute.</string>
   <!-- %1$s is when the connection leaves, %2$s when it arrives. -->
   <string name="hvv_connections_times">%1$s – %2$s</string>
@@ -50,10 +44,13 @@
   <!-- %1$s is a stop or an address. -->
   <string name="hvv_leg_to">to %1$s</string>
 
-  <string name="hvv_follow">Follow this connection</string>
   <string name="hvv_follow_stop">Stop following</string>
+  <string name="hvv_follow_show">Show the connection you follow</string>
+  <string name="hvv_guide_show_on_map">Show on map</string>
+  <!-- %1$s is the destination. -->
+  <string name="hvv_guide_to">To %1$s</string>
   <string name="hvv_follow_channel">Following a connection</string>
-  <string name="hvv_follow_channel_description">Shows the next step while you follow an HVV connection.</string>
+  <string name="hvv_follow_channel_description">Shows the next step for as long as you follow an HVV connection.</string>
   <!-- The alerts while following. Each name says what to do, and each description how its alert sounds and feels. -->
   <string name="hvv_alert_leave">Leave now</string>
   <string name="hvv_alert_leave_description">One long buzz and two rising notes.</string>
@@ -64,7 +61,7 @@
   <string name="hvv_alert_arrived">Arrived</string>
   <string name="hvv_alert_arrived_description">One short buzz and a soft chime.</string>
   <string name="hvv_alert_problem">Problem with the connection</string>
-  <string name="hvv_alert_problem_description">Long, short and long buzzes and a low double tone. They come when a ride is cancelled, a change won\'t work or you have missed a ride.</string>
+  <string name="hvv_alert_problem_description">Long, short and long buzzes and a low double tone. They come when a ride is cancelled, a change won\'t work, or you have missed a ride or won\'t catch it.</string>
   <!-- The steps while following. %1$s is a time unless said otherwise. -->
   <string name="hvv_step_leave_at">Leave at %1$s</string>
   <!-- %1$s is a stop or an address. -->
@@ -89,7 +86,17 @@
     <item quantity="other">%d stops left</item>
   </plurals>
   <!-- %1$s is a stop. -->
-  <string name="hvv_step_get_off_next">Get off at the next stop, %1$s</string>
+  <string name="hvv_step_get_off_at_stop">Get off at %1$s</string>
+  <!-- %1$s is the stop before the one to get off at. -->
+  <string name="hvv_step_stop_after">It is the stop after %1$s</string>
+  <string name="hvv_step_next_stop">It is the next stop</string>
+  <!-- %1$s is a stop. -->
+  <string name="hvv_step_wait_at">Wait at %1$s</string>
+  <!-- %1$s is a distance, such as 350 m. -->
+  <string name="hvv_step_distance_left">%1$s to go</string>
+  <string name="hvv_distance_m">%1$d m</string>
+  <!-- %1$s is a number with one decimal. -->
+  <string name="hvv_distance_km">%1$s km</string>
   <!-- %1$s is a line, %2$s the stop it leaves from. -->
   <string name="hvv_step_then_change">Then change to the %1$s at %2$s</string>
   <!-- %1$s is a line. -->
@@ -114,12 +121,17 @@
   <string name="hvv_arrived_title">You have arrived</string>
   <!-- %1$s is a line and %2$s the time it leaves. -->
   <string name="hvv_problem_cancelled">The %1$s at %2$s is cancelled</string>
-  <string name="hvv_problem_search_again">Search again in the place page to find another connection.</string>
+  <string name="hvv_problem_search_again">Plan the route again to find another connection.</string>
   <!-- %1$s is a line and %2$s the time it leaves. -->
   <string name="hvv_problem_change">You may miss the %1$s at %2$s</string>
   <!-- %1$s is the line before the change and %2$s the time it arrives. -->
   <string name="hvv_problem_change_text">Your %1$s gets there at %2$s.</string>
   <!-- %1$s is a line and %2$s the time it left. -->
   <string name="hvv_problem_missed">You missed the %1$s at %2$s</string>
-  <string name="hvv_problem_missed_text">Following has stopped. Search again in the place page to find another connection.</string>
+  <string name="hvv_problem_missed_text">Following has stopped. Plan the route again to find another connection.</string>
+  <!-- %1$s is a line and %2$s the time it leaves. -->
+  <string name="hvv_problem_too_late">You may not make it to the %1$s at %2$s</string>
+  <!-- %1$s is a distance and %2$s a stop. -->
+  <string name="hvv_problem_too_late_text">You are %1$s from %2$s.</string>
+  <string name="hvv_rerouted_text">Now following another connection:</string>
 </resources>

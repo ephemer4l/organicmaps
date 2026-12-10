@@ -1,0 +1,258 @@
+package app.organicmaps.hvv;
+
+import android.content.Context;
+import android.graphics.Paint;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
+import app.organicmaps.R;
+import app.organicmaps.util.UiUtils;
+import java.util.ArrayList;
+import java.util.List;
+
+/** The rows that show connections and their legs in route planning and in the guide to a followed connection. */
+final class HvvRows
+{
+  private static final int MAX_BADGES = 5;
+  /** A connection that left longer ago than this gets no "in … min". */
+  private static final long DEPARTED_SLACK_MS = 60_000;
+  private static final String SEPARATOR = " · ";
+  /** How strongly the row of the current step or the picked connection is tinted with the accent colour. */
+  private static final int HIGHLIGHT_ALPHA = 0x2E;
+
+  private HvvRows() {}
+
+  /**
+   * A row for one connection: the line badges, the times and how soon to set off.
+   *
+   * @param selected whether the connection is the one on the map. Its row is tinted.
+   * @param expanded whether its legs are listed under it. The chevron shows it.
+   */
+  @NonNull
+  static View connectionRow(@NonNull ViewGroup parent, @NonNull GtiRoute route, boolean selected, boolean expanded)
+  {
+    final Context context = parent.getContext();
+    final LayoutInflater inflater = LayoutInflater.from(context);
+    final View row = inflater.inflate(R.layout.hvv_connection_row, parent, false);
+    final LinearLayout badges = row.findViewById(R.id.hvv_connection_badges);
+    final TextView summary = row.findViewById(R.id.hvv_connection_summary);
+    final TextView leave = row.findViewById(R.id.hvv_connection_leave);
+    final TextView delay = row.findViewById(R.id.hvv_connection_delay);
+    final ImageView chevron = row.findViewById(R.id.hvv_connection_chevron);
+
+    final List<GtiLeg> rides = route.getRides();
+    for (int i = 0; i < Math.min(rides.size(), MAX_BADGES); i++)
+    {
+      final GtiLeg ride = rides.get(i);
+      final String line = ride.getLine();
+      if (line == null)
+        continue;
+      final TextView badge = (TextView) inflater.inflate(R.layout.hvv_line_badge, badges, false);
+      HvvUi.styleBadge(badge, line, HvvUi.colorOf(ride, line));
+      badges.addView(badge);
+    }
+    // The sources suggest a connection on foot only when the place is close by.
+    UiUtils.showIf(rides.isEmpty(), row.findViewById(R.id.hvv_connection_walk));
+
+    summary.setText(summaryText(context, route));
+    if (route.isCancelled())
+    {
+      leave.setText(R.string.hvv_departures_cancelled);
+      leave.setTextColor(ContextCompat.getColor(context, R.color.base_red));
+    }
+    else
+      UiUtils.setTextAndHideIfEmpty(leave, leaveText(context, route.getStartMillis()));
+
+    final int delayMinutes = rides.isEmpty() ? 0 : rides.get(0).getDepartureDelayMinutes();
+    if (delayMinutes > 0 && !route.isCancelled())
+      UiUtils.setTextAndShow(delay, context.getString(R.string.hvv_departures_delay, delayMinutes));
+
+    chevron.setImageResource(expanded ? R.drawable.ic_expand_less : R.drawable.ic_expand_more);
+    UiUtils.showIf(selected, chevron);
+    if (selected)
+      highlight(row);
+    return row;
+  }
+
+  /**
+   * A row for one leg: a ride with its badge, direction, times and platform, or a walk with its length.
+   *
+   * @param stopsPassed for a ride, how many of its stops on the way to list as passed; -1 lists none of them.
+   * @param exit the exit that a walk leaves its station by, or null.
+   */
+  @NonNull
+  static View legRow(@NonNull ViewGroup parent, @NonNull GtiLeg leg, int stopsPassed, @Nullable String exit)
+  {
+    final Context context = parent.getContext();
+    final View row = LayoutInflater.from(context).inflate(R.layout.hvv_leg_row, parent, false);
+    final TextView badge = row.findViewById(R.id.hvv_leg_line);
+    final ImageView walk = row.findViewById(R.id.hvv_leg_walk);
+    final TextView title = row.findViewById(R.id.hvv_leg_title);
+    final TextView detail = row.findViewById(R.id.hvv_leg_detail);
+
+    final String line = leg.getLine();
+    if (leg.isRide() && line != null)
+    {
+      HvvUi.styleBadge(badge, line, HvvUi.colorOf(leg, line));
+      UiUtils.show(badge);
+      final String direction = leg.getDirection();
+      title.setText(direction == null ? line : direction);
+      if (leg.isCancelled())
+        title.setPaintFlags(title.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+      // Passed stops keep the text's colour at a third of its strength. That reads as greyed out in either theme.
+      final int dimmed = ColorUtils.setAlphaComponent(detail.getCurrentTextColor(), 0x55);
+      UiUtils.setTextAndShow(detail, rideDetail(context, leg, stopsPassed, dimmed));
+    }
+    else
+    {
+      UiUtils.show(walk);
+      title.setText(walkTitle(context, leg));
+      final List<String> parts = new ArrayList<>();
+      final String to = leg.getToName();
+      if (to != null)
+        parts.add(context.getString(R.string.hvv_leg_to, to));
+      if (exit != null)
+        parts.add(context.getString(R.string.hvv_step_take_exit, exit));
+      UiUtils.setTextAndHideIfEmpty(detail, TextUtils.join("\n", parts));
+    }
+    return row;
+  }
+
+  /** Tints the row of the picked connection or of the step the user is at with the accent colour. */
+  static void highlight(@NonNull View row)
+  {
+    final int accent = ContextCompat.getColor(row.getContext(), R.color.base_accent);
+    row.setBackgroundColor(ColorUtils.setAlphaComponent(accent, HIGHLIGHT_ALPHA));
+  }
+
+  @NonNull
+  private static String walkTitle(@NonNull Context context, @NonNull GtiLeg leg)
+  {
+    final int minutes = leg.getDurationMinutes();
+    switch (leg.getType())
+    {
+    case "CHANGE_SAME_PLATFORM": return context.getString(R.string.hvv_leg_change_same_platform);
+    case "CHANGE":
+      return minutes > 0 ? context.getString(R.string.hvv_leg_change_minutes, minutes)
+                         : context.getString(R.string.hvv_leg_change);
+    default:
+      return minutes > 0 ? context.getString(R.string.hvv_leg_walk, minutes)
+                         : context.getString(R.string.hvv_leg_walk_short);
+    }
+  }
+
+  /** For example "14:39 – 15:06 · 27 min · 1 change". */
+  @NonNull
+  private static String summaryText(@NonNull Context context, @NonNull GtiRoute route)
+  {
+    final List<String> parts = new ArrayList<>();
+    final long start = route.getStartMillis();
+    final long end = route.getEndMillis();
+    if (start != GtiLeg.UNKNOWN_TIME && end != GtiLeg.UNKNOWN_TIME)
+    {
+      parts.add(context.getString(R.string.hvv_connections_times, HvvUi.formatHamburgTime(context, start),
+                                  HvvUi.formatHamburgTime(context, end)));
+    }
+    final int duration = route.getDurationMinutes();
+    if (duration >= 0)
+      parts.add(context.getString(R.string.hvv_departures_minutes, duration));
+    final int changes = route.getChanges();
+    if (!route.getRides().isEmpty())
+    {
+      parts.add(changes == 0
+                    ? context.getString(R.string.hvv_connections_direct)
+                    : context.getResources().getQuantityString(R.plurals.hvv_connections_changes, changes, changes));
+    }
+    return TextUtils.join(SEPARATOR, parts);
+  }
+
+  /** How soon to set off, such as "in 4 min", or nothing for a connection that has already left. */
+  @NonNull
+  private static String leaveText(@NonNull Context context, long startMillis)
+  {
+    if (startMillis == GtiLeg.UNKNOWN_TIME)
+      return "";
+    final long untilStart = startMillis - System.currentTimeMillis();
+    if (untilStart < -DEPARTED_SLACK_MS)
+      return "";
+    final long minutes = untilStart / 60_000;
+    return minutes <= 0 ? context.getString(R.string.hvv_departures_now)
+                        : context.getString(R.string.hvv_connections_leave_in, (int) minutes);
+  }
+
+  /**
+   * When and where the ride begins with its platform, and when and where it ends. With stopsPassed of 0 or more the
+   * stops on the way come in between, and the passed ones are greyed out.
+   */
+  @NonNull
+  private static CharSequence rideDetail(@NonNull Context context, @NonNull GtiLeg leg, int stopsPassed,
+                                         int dimmedColor)
+  {
+    final SpannableStringBuilder text = new SpannableStringBuilder();
+    appendStop(context, text, leg.getDepartureMillis(), leg.getDepartureDelayMinutes(), leg.getFromName(),
+               leg.getPlatform());
+    final List<GtiLeg.Stop> stops = leg.getStops();
+    if (stopsPassed >= 0 && stops != null)
+    {
+      for (int i = 0; i < stops.size(); i++)
+      {
+        final GtiLeg.Stop stop = stops.get(i);
+        text.append('\n');
+        final int start = text.length();
+        final long time = stop.getArrivalMillis() != GtiLeg.UNKNOWN_TIME ? stop.getArrivalMillis()
+                                                                          : stop.getLeaveMillis();
+        if (time != GtiLeg.UNKNOWN_TIME)
+          text.append(HvvUi.formatHamburgTime(context, time)).append(' ');
+        text.append(stop.getName() == null ? "?" : stop.getName());
+        if (i < stopsPassed)
+          text.setSpan(new ForegroundColorSpan(dimmedColor), start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      }
+    }
+    text.append('\n');
+    appendStop(context, text, leg.getArrivalMillis(), leg.getArrivalDelayMinutes(), leg.getToName(), null);
+    if (leg.isCancelled())
+    {
+      text.append('\n');
+      appendRed(context, text, context.getString(R.string.hvv_departures_cancelled));
+    }
+    return text;
+  }
+
+  private static void appendStop(@NonNull Context context, @NonNull SpannableStringBuilder text, long millis,
+                                 int delayMinutes, @Nullable String name, @Nullable String platform)
+  {
+    if (millis != GtiLeg.UNKNOWN_TIME)
+    {
+      text.append(HvvUi.formatHamburgTime(context, millis));
+      if (delayMinutes > 0)
+      {
+        text.append(' ');
+        appendRed(context, text, context.getString(R.string.hvv_departures_delay, delayMinutes));
+      }
+      text.append(' ');
+    }
+    if (name != null)
+      text.append(name);
+    if (platform != null)
+      text.append(SEPARATOR).append(platform);
+  }
+
+  private static void appendRed(@NonNull Context context, @NonNull SpannableStringBuilder text, @NonNull String part)
+  {
+    final int start = text.length();
+    text.append(part);
+    text.setSpan(new ForegroundColorSpan(ContextCompat.getColor(context, R.color.base_red)), start, text.length(),
+                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+  }
+}

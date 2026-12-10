@@ -140,6 +140,14 @@
     android:layout_height="wrap_content"
     android:visibility="gone" />
 
+  <!-- The HVV connections take the place of the tile above when they plan the public transport route. -->
+  <include
+    layout="@layout/hvv_routing_panel"
+    android:id="@+id/hvv_routing_panel"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:visibility="gone" />
+
   <LinearLayout
     android:id="@+id/altitude_chart_container"
     android:layout_width="match_parent"

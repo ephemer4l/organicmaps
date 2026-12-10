@@ -22,14 +22,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The notifications of following a connection: a quiet one that shows the next step for as long as the connection is
- * followed, and an alert for each moment to act. Every kind of alert has its own channel with its own sound and
+ * The notifications of following a connection: a silent one that shows the next step for as long as the connection
+ * is followed, and an alert for each moment to act. Every kind of alert has its own channel with its own sound and
  * vibration, so that they can be told apart with the phone in a pocket. Android lets the user change each channel's
  * sound in its settings.
  */
 final class HvvAlerts
 {
-  static final String TRIP_CHANNEL = "HVV_TRIP";
+  /**
+   * The channel of the notification that stays. It is of default importance without a sound, so that it sits with
+   * the notifications that matter instead of folding away among the silent ones.
+   */
+  static final String TRIP_CHANNEL = "HVV_TRIP_2";
+  /** The notification used this channel first and folded away there. */
+  private static final String OLD_TRIP_CHANNEL = "HVV_TRIP";
   static final int TRIP_NOTIFICATION_ID = 54400;
   /** All alerts share one notification, so that only the latest one is in the shade. */
   private static final int ALERT_NOTIFICATION_ID = 54401;
@@ -55,12 +61,15 @@ final class HvvAlerts
   static void createChannels(@NonNull Context context)
   {
     final NotificationManagerCompat manager = NotificationManagerCompat.from(context);
+    manager.deleteNotificationChannel(OLD_TRIP_CHANNEL);
     final List<NotificationChannelCompat> channels = new ArrayList<>();
-    channels.add(new NotificationChannelCompat.Builder(TRIP_CHANNEL, NotificationManagerCompat.IMPORTANCE_LOW)
+    channels.add(new NotificationChannelCompat.Builder(TRIP_CHANNEL, NotificationManagerCompat.IMPORTANCE_DEFAULT)
                      .setName(context.getString(R.string.hvv_follow_channel))
                      .setDescription(context.getString(R.string.hvv_follow_channel_description))
+                     .setSound(null, null)
                      .setLightsEnabled(false)
                      .setVibrationEnabled(false)
+                     .setShowBadge(false)
                      .build());
     final AudioAttributes audio = new AudioAttributes.Builder()
                                       .setUsage(AudioAttributes.USAGE_NOTIFICATION)

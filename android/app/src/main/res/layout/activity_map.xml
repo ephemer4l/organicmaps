@@ -23,6 +23,18 @@
       android:layout_height="wrap_content"
       android:layout_centerInParent="true" />
 
+    <!-- Below the position chooser and the map buttons. The map buttons leave the top middle free. -->
+    <include
+      android:id="@+id/hvv_follow_chip"
+      layout="@layout/hvv_follow_chip"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_alignParentTop="true"
+      android:layout_centerHorizontal="true"
+      android:layout_marginStart="64dp"
+      android:layout_marginTop="@dimen/nav_frame_padding"
+      android:layout_marginEnd="64dp" />
+
     <include
       android:id="@+id/position_chooser"
       layout="@layout/position_chooser" />

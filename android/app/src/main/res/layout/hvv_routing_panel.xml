@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:orientation="vertical"
+  android:paddingTop="@dimen/margin_half"
+  tools:showIn="@layout/altitude_chart_panel">
+
+  <TextView
+    android:id="@+id/hvv_routing_status"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingStart="@dimen/margin_base"
+    android:paddingEnd="@dimen/margin_base"
+    android:paddingBottom="@dimen/margin_half"
+    android:textAlignment="viewStart"
+    android:textAppearance="@style/MwmTextAppearance.Body3"
+    android:visibility="gone"
+    tools:text="@string/hvv_connections_none"
+    tools:visibility="visible" />
+
+  <LinearLayout
+    android:id="@+id/hvv_routing_rows"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical" />
+
+  <TextView
+    android:id="@+id/hvv_routing_credit"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="?clickableBackground"
+    android:paddingStart="@dimen/margin_base"
+    android:paddingTop="@dimen/margin_half"
+    android:paddingEnd="@dimen/margin_base"
+    android:paddingBottom="@dimen/margin_half"
+    android:textAppearance="@style/MwmTextAppearance.Body4"
+    android:textColor="?attr/colorAccent"
+    android:visibility="gone"
+    tools:text="Data: HVV"
+    tools:visibility="visible" />
+</LinearLayout>

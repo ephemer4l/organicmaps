@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /** One connection that GTI's getRoute found, which GTI calls a schedule: its legs one after another. */
@@ -44,6 +45,32 @@ public final class GtiRoute
     if (legs.isEmpty())
       return null;
     return new GtiRoute(legs, json.isNull("time") ? -1 : json.optInt("time", -1));
+  }
+
+  /** Writes the connection as JSON for the file that keeps a followed connection. */
+  @NonNull
+  JSONObject toJson() throws JSONException
+  {
+    final JSONArray legs = new JSONArray();
+    for (GtiLeg leg : mLegs)
+      legs.put(leg.toJson());
+    final JSONObject json = new JSONObject();
+    json.put("legs", legs);
+    json.put("time", mTimeMinutes);
+    return json;
+  }
+
+  /** Reads a connection that {@link #toJson} wrote. */
+  @NonNull
+  static GtiRoute fromSaved(@NonNull JSONObject json) throws JSONException
+  {
+    final JSONArray savedLegs = json.getJSONArray("legs");
+    final List<GtiLeg> legs = new ArrayList<>();
+    for (int i = 0; i < savedLegs.length(); i++)
+      legs.add(GtiLeg.fromSaved(savedLegs.getJSONObject(i)));
+    if (legs.isEmpty())
+      throw new JSONException("A connection without legs");
+    return new GtiRoute(legs, json.optInt("time", -1));
   }
 
   @NonNull

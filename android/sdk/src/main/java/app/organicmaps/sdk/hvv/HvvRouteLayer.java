@@ -5,35 +5,70 @@ import androidx.annotation.NonNull;
 import androidx.annotation.WorkerThread;
 
 /**
- * Draws one public transport connection on the map in the style of the app's own public transport routes: a line in
+ * Draws public transport connections on the map in the style of the app's own public transport routes: a line in
  * the line's colour for every ride, a dashed one for every walk, and the stops where each ride begins and ends.
- * The drawing lives only as long as the map engine; it is not saved anywhere.
+ *
+ * <p>There are two drawings. One is the connection that is followed and the other is one that is only looked at, so
+ * both can be on the map at once. The app's own routing removes every route from the map when it closes or replaces
+ * its route, and {@link #nativeRestore} puts the drawings back. They live as long as the app's process.
  *
  * <p>It also looks up the station entrances in the downloaded maps, so that following a connection can name the exit
  * to take.
  */
 public final class HvvRouteLayer
 {
+  /** The drawing of the connection that is followed. */
+  public static final int FOLLOWED = 0;
+  /** The drawing of a connection that is only looked at in route planning. */
+  public static final int PREVIEW = 1;
+
   private HvvRouteLayer() {}
 
   /**
-   * Draws a connection in place of the one drawn before and moves the map to it.
+   * Draws a connection in place of the one drawn before in the same drawing.
    *
+   * @param drawing {@link #FOLLOWED} or {@link #PREVIEW}.
    * @param latLons the latitude and longitude pairs of all legs, one leg after another.
    * @param legSizes how many of the pairs belong to each leg.
    * @param legColors each leg's line colour as "#RRGGBB", or null for a walk.
    * @param legFromNames the stop where each ride begins, or null.
    * @param legToNames the stop where each ride ends, or null.
+   * @param frame whether to move the map so that it shows the whole connection.
    * @return false if the map is not ready or the legs have no length.
    */
   @MainThread
-  public static native boolean nativeShow(@NonNull double[] latLons, @NonNull int[] legSizes,
+  public static native boolean nativeShow(int drawing, @NonNull double[] latLons, @NonNull int[] legSizes,
                                           @NonNull String[] legColors, @NonNull String[] legFromNames,
-                                          @NonNull String[] legToNames);
+                                          @NonNull String[] legToNames, boolean frame);
 
-  /** Removes the drawn connection, if there is one. */
+  /** Removes a drawing from the map if it is there and forgets it. */
   @MainThread
-  public static native void nativeClear();
+  public static native void nativeClear(int drawing);
+
+  /**
+   * Draws again what the app's own routing has removed from the map. The map doesn't move. The routing removes the
+   * transit marks on the main thread after the routes, so this belongs on the main thread's queue after the change.
+   *
+   * @return whether anything was drawn again.
+   */
+  @MainThread
+  public static native boolean nativeRestore();
+
+  /**
+   * Moves the map so that it shows the whole of a drawing and stops following the position.
+   *
+   * @return false if the drawing is empty.
+   */
+  @MainThread
+  public static native boolean nativeShowOnMap(int drawing);
+
+  /**
+   * Removes the app's own route from the map and stops any build of it. Its start and finish stay. Route planning
+   * does this when the public transport route comes from elsewhere. It removes the drawings here too, so
+   * {@link #nativeRestore} has to follow.
+   */
+  @MainThread
+  public static native void nativeDropAppRoute();
 
   /**
    * Finds the entrances of underground stations, which OpenStreetMap tags as railway=subway_entrance, in the

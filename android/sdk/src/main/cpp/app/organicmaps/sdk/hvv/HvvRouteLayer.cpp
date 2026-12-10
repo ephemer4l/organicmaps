@@ -18,6 +18,7 @@
 #include "geometry/mercator.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <memory>
 #include <optional>
@@ -36,10 +37,6 @@ float constexpr kMaxRouteWidthDp = 9.0f;
 double constexpr kSameStopMeters = 300.0;
 double constexpr kPointEps = 1e-9;
 
-// Only used on the UI thread, like the bookmark manager.
-std::optional<dp::DrapeID> g_subrouteId;
-std::vector<kml::MarkId> g_markIds;
-
 struct Leg
 {
   std::vector<m2::PointD> m_points;
@@ -48,6 +45,20 @@ struct Leg
   std::string m_fromName;
   std::string m_toName;
 };
+
+// One connection on the map. The followed one and one that is only looked at have a drawing each, so that both can
+// be on the map at once.
+struct Drawing
+{
+  // Kept to draw the connection again after the app's own routing has removed it.
+  std::vector<Leg> m_legs;
+  std::optional<dp::DrapeID> m_subrouteId;
+  std::vector<kml::MarkId> m_markIds;
+};
+
+size_t constexpr kDrawingCount = 2;
+// Only used on the UI thread like the bookmark manager.
+std::array<Drawing, kDrawingCount> g_drawings;
 
 struct StopTitle
 {
@@ -145,11 +156,17 @@ std::vector<m2::PointF> GetStopMarkerSizes(float maxRouteWidth)
   return sizes;
 }
 
-// Stop names in the line colour, placed under the stop markers like the app's own stop titles.
-void AddStopTitles(::Framework & framework, std::vector<StopTitle> const & titles, float maxRouteWidth)
+// Stop names in the line colour go under the stop markers like the app's own stop titles. The marks tell when the
+// app's own routing has removed the drawing, so a connection on foot gets an empty mark instead.
+void AddStopTitles(::Framework & framework, Drawing & drawing, std::vector<StopTitle> const & titles,
+                   m2::PointD const & start, float maxRouteWidth)
 {
   if (titles.empty())
+  {
+    auto * mark = framework.GetBookmarkManager().GetEditSession().CreateUserMark<TransitMark>(start);
+    drawing.m_markIds.push_back(mark->GetId());
     return;
+  }
 
   // An invisible circle of the stop marker's size keeps the title clear of the marker.
   auto const sizes = GetStopMarkerSizes(maxRouteWidth);
@@ -185,30 +202,59 @@ void AddStopTitles(::Framework & framework, std::vector<StopTitle> const & title
     mark->SetColoredSymbols(symbol);
     mark->SetPriority(UserMark::Priority::TransitStop);
     mark->SetMinTitleZoom(kMinStopTitleZoom);
-    g_markIds.push_back(mark->GetId());
+    drawing.m_markIds.push_back(mark->GetId());
   }
 }
 
-void Clear(::Framework & framework)
+// Takes a drawing off the map but keeps its legs.
+void Remove(::Framework & framework, Drawing & drawing)
 {
-  if (g_subrouteId)
+  if (drawing.m_subrouteId)
   {
     if (auto engine = framework.GetDrapeEngine())
-      engine->RemoveSubroute(*g_subrouteId, false /* deactivateFollowing */);
-    g_subrouteId.reset();
+      engine->RemoveSubroute(*drawing.m_subrouteId, false /* deactivateFollowing */);
+    drawing.m_subrouteId.reset();
   }
-  if (!g_markIds.empty())
+  if (!drawing.m_markIds.empty())
   {
     // Closing the app's own route removes all transit marks, so some of ours may be gone already.
+    auto const & ids = drawing.m_markIds;
     framework.GetBookmarkManager().GetEditSession().DeleteUserMarks<TransitMark>(
-        UserMark::Type::TRANSIT, [](TransitMark const * mark)
-    { return std::find(g_markIds.cbegin(), g_markIds.cend(), mark->GetId()) != g_markIds.cend(); });
-    g_markIds.clear();
+        UserMark::Type::TRANSIT, [&ids](TransitMark const * mark)
+    { return std::find(ids.cbegin(), ids.cend(), mark->GetId()) != ids.cend(); });
+    drawing.m_markIds.clear();
   }
 }
 
-bool Show(::Framework & framework, std::vector<Leg> const & legs)
+// The app's own routing removes every route on the map and every transit mark when it closes or replaces its route.
+// A drawing that lost any of its marks has been removed that way.
+bool IsRemoved(::Framework & framework, Drawing const & drawing)
 {
+  if (!drawing.m_subrouteId)
+    return true;
+  auto const & bm = framework.GetBookmarkManager();
+  return std::any_of(drawing.m_markIds.cbegin(), drawing.m_markIds.cend(),
+                     [&bm](kml::MarkId id) { return bm.GetUserMark(id) == nullptr; });
+}
+
+// Moves the map so that it shows the whole of a drawing's legs and stops following the position.
+bool Frame(::Framework & framework, Drawing const & drawing)
+{
+  m2::RectD rect;
+  for (auto const & leg : drawing.m_legs)
+    for (auto const & point : leg.m_points)
+      rect.Add(point);
+  if (!rect.IsValid())
+    return false;
+  ExpandRectForPreview(rect);
+  framework.StopLocationFollow();
+  framework.ShowRect(rect, true /* animation */, true /* useVisibleViewport */);
+  return true;
+}
+
+bool Draw(::Framework & framework, Drawing & drawing, bool frame)
+{
+  auto const & legs = drawing.m_legs;
   auto engine = framework.GetDrapeEngine();
   if (!engine)
     return false;
@@ -272,15 +318,21 @@ bool Show(::Framework & framework, std::vector<Leg> const & legs)
   subroute->m_headFakeDistance = -1.0;
   subroute->m_tailFakeDistance = polyline.GetLength() + 1.0;
 
-  auto rect = polyline.GetLimitRect();
-  Clear(framework);
-  g_subrouteId = engine->AddSubroute(std::move(subroute));
-  AddStopTitles(framework, titles, maxRouteWidth);
+  auto const start = polyline.Front();
+  Remove(framework, drawing);
+  drawing.m_subrouteId = engine->AddSubroute(std::move(subroute));
+  AddStopTitles(framework, drawing, titles, start, maxRouteWidth);
 
-  ExpandRectForPreview(rect);
-  framework.StopLocationFollow();
-  framework.ShowRect(rect, true /* animation */, true /* useVisibleViewport */);
+  if (frame)
+    Frame(framework, drawing);
   return true;
+}
+
+Drawing * GetDrawing(jint slot)
+{
+  if (slot < 0 || static_cast<size_t>(slot) >= kDrawingCount)
+    return nullptr;
+  return &g_drawings[slot];
 }
 
 std::string FormatCoordinate(double value)
@@ -312,18 +364,57 @@ std::vector<std::string> GetStationEntrances(::Framework & framework, ms::LatLon
 
 extern "C"
 {
-JNIEXPORT jboolean Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeShow(JNIEnv * env, jclass, jdoubleArray latLons,
-                                                                        jintArray legSizes, jobjectArray legColors,
+JNIEXPORT jboolean Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeShow(JNIEnv * env, jclass, jint slot,
+                                                                        jdoubleArray latLons, jintArray legSizes,
+                                                                        jobjectArray legColors,
                                                                         jobjectArray legFromNames,
-                                                                        jobjectArray legToNames)
+                                                                        jobjectArray legToNames, jboolean frame)
 {
-  auto const legs = ReadLegs(env, latLons, legSizes, legColors, legFromNames, legToNames);
-  return Show(*frm(), legs) ? JNI_TRUE : JNI_FALSE;
+  auto * drawing = GetDrawing(slot);
+  if (drawing == nullptr)
+    return JNI_FALSE;
+  auto & framework = *frm();
+  drawing->m_legs = ReadLegs(env, latLons, legSizes, legColors, legFromNames, legToNames);
+  if (Draw(framework, *drawing, frame))
+    return JNI_TRUE;
+  Remove(framework, *drawing);
+  drawing->m_legs.clear();
+  return JNI_FALSE;
 }
 
-JNIEXPORT void Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeClear(JNIEnv *, jclass)
+JNIEXPORT void Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeClear(JNIEnv *, jclass, jint slot)
 {
-  Clear(*frm());
+  auto * drawing = GetDrawing(slot);
+  if (drawing == nullptr)
+    return;
+  Remove(*frm(), *drawing);
+  drawing->m_legs.clear();
+}
+
+JNIEXPORT jboolean Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeRestore(JNIEnv *, jclass)
+{
+  auto & framework = *frm();
+  bool restored = false;
+  for (auto & drawing : g_drawings)
+  {
+    if (!drawing.m_legs.empty() && IsRemoved(framework, drawing))
+      restored |= Draw(framework, drawing, false /* frame */);
+  }
+  return restored ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeShowOnMap(JNIEnv *, jclass, jint slot)
+{
+  auto const * drawing = GetDrawing(slot);
+  if (drawing == nullptr || drawing->m_legs.empty())
+    return JNI_FALSE;
+  return Frame(*frm(), *drawing) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeDropAppRoute(JNIEnv *, jclass)
+{
+  // Keeps the route's start and finish, so that the plan stays as it is.
+  frm()->GetRoutingManager().CloseRouting(false /* removeRoutePoints */);
 }
 
 JNIEXPORT jobjectArray Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeGetStationEntrances(JNIEnv * env, jclass,

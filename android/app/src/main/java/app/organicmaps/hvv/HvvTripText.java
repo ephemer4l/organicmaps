@@ -5,6 +5,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import app.organicmaps.R;
 import java.util.List;
+import java.util.Locale;
 
 /** The words of the notifications while a connection is followed: a title that says what to do, and what comes next. */
 final class HvvTripText
@@ -28,11 +29,12 @@ final class HvvTripText
 
   private HvvTripText() {}
 
-  /** The step the user is on, for the notification that stays while following. */
+  /** The step the user is on. The notification that stays while following shows it, and so does the map button. */
   @NonNull
   static Lines describe(@NonNull Context context, @NonNull HvvTrip trip, long now)
   {
     final int ride = trip.getCurrentRide();
+    final String distance = distanceLeft(context, trip, now);
     switch (trip.getPhase(now))
     {
     case BEFORE:
@@ -43,8 +45,17 @@ final class HvvTripText
       final GtiLeg next = trip.rideLeg(0);
       final String stop = next.getFromName();
       if (trip.getLegs().get(0).isRide() || stop == null)
+        return new Lines(takeTitle(context, next), join(distance, leavesText(context, next)));
+      return new Lines(context.getString(R.string.hvv_step_walk_to, stop),
+                       join(distance, lineLeavesText(context, next)));
+    }
+    case AT_STOP:
+    {
+      final GtiLeg next = trip.rideLeg(ride);
+      final String stop = next.getFromName();
+      if (stop == null)
         return new Lines(takeTitle(context, next), leavesText(context, next));
-      return new Lines(context.getString(R.string.hvv_step_walk_to, stop), lineLeavesText(context, next));
+      return new Lines(context.getString(R.string.hvv_step_wait_at, stop), lineLeavesText(context, next));
     }
     case RIDE:
     {
@@ -58,12 +69,16 @@ final class HvvTripText
         text = join(text, context.getResources().getQuantityString(R.plurals.hvv_step_stops_left, left, left));
       return new Lines(rideTitle(context, leg), text);
     }
-    case GET_OFF: return getOffLines(context, trip, ride);
-    case CHANGE: return changeLines(context, trip, ride);
+    case GET_OFF: return getOffLines(context, trip, ride, now);
+    case CHANGE:
+    {
+      final Lines change = changeLines(context, trip, ride);
+      return distance.isEmpty() ? change : new Lines(change.mTitle, distance + "\n" + change.mText);
+    }
     case TO_DEST:
     {
       final int last = trip.getRideCount() - 1;
-      String text = last < 0 ? "" : wayOut(context, trip, last, false);
+      String text = join(distance, last < 0 ? "" : wayOut(context, trip, last, false));
       final long end = trip.getEndMillis();
       if (end != GtiLeg.UNKNOWN_TIME)
         text = join(text, context.getString(R.string.hvv_step_arrive_about, time(context, end)));
@@ -76,26 +91,65 @@ final class HvvTripText
 
   /** The words of an alert. */
   @NonNull
-  static Lines describe(@NonNull Context context, @NonNull HvvTrip trip, @NonNull HvvTrip.Event event)
+  static Lines describe(@NonNull Context context, @NonNull HvvTrip trip, @NonNull HvvTrip.Event event, long now)
   {
     switch (event.mAlert)
     {
     case LEAVE: return new Lines(context.getString(R.string.hvv_alert_leave), leaveText(context, trip));
-    case GET_OFF: return getOffLines(context, trip, event.mRide);
+    case GET_OFF: return getOffLines(context, trip, event.mRide, now);
     case CHANGE: return changeLines(context, trip, event.mRide);
     case ARRIVED: return new Lines(context.getString(R.string.hvv_arrived_title), trip.getDestName());
-    default: return problemLines(context, trip, event);
+    default: return problemLines(context, trip, event, now);
     }
   }
 
+  /** The alert for a problem after which another connection is followed: the problem, then the new first step. */
   @NonNull
-  private static Lines getOffLines(@NonNull Context context, @NonNull HvvTrip trip, int ride)
+  static Lines rerouted(@NonNull Context context, @NonNull Lines problem, @NonNull HvvTrip next, long now)
+  {
+    final Lines step = describe(context, next, now);
+    final String text = context.getString(R.string.hvv_rerouted_text) + "\n" + step.mTitle
+                      + (step.mText.isEmpty() ? "" : "\n" + step.mText);
+    return new Lines(problem.mTitle, text);
+  }
+
+  /** A distance to walk rounded as a person would say it. */
+  @NonNull
+  static String formatDistance(@NonNull Context context, double meters)
+  {
+    if (meters < 995)
+      return context.getString(R.string.hvv_distance_m, (int) (Math.round(Math.max(0, meters) / 10.0) * 10));
+    return context.getString(R.string.hvv_distance_km, String.format(Locale.getDefault(), "%.1f", meters / 1000));
+  }
+
+  @NonNull
+  private static String distanceLeft(@NonNull Context context, @NonNull HvvTrip trip, long now)
+  {
+    final double meters = trip.getDistanceLeftMeters(now);
+    return Double.isNaN(meters) ? "" : context.getString(R.string.hvv_step_distance_left,
+                                                          formatDistance(context, meters));
+  }
+
+  @NonNull
+  private static Lines getOffLines(@NonNull Context context, @NonNull HvvTrip trip, int ride, long now)
   {
     final GtiLeg leg = trip.rideLeg(ride);
     final String stop = leg.getToName();
     final String title = stop == null ? context.getString(R.string.hvv_alert_get_off)
-                                      : context.getString(R.string.hvv_step_get_off_next, stop);
-    return new Lines(title, thenText(context, trip, ride));
+                                      : context.getString(R.string.hvv_step_get_off_at_stop, stop);
+    // The alert comes as the vehicle gets to the stop before, so it says which stop that is.
+    final List<GtiLeg.Stop> stops = leg.getStops();
+    String where = "";
+    if (stops != null && !stops.isEmpty())
+    {
+      final String before = stops.get(stops.size() - 1).getName();
+      if (trip.isStopPassed(ride, stops.size() - 1, now))
+        where = context.getString(R.string.hvv_step_next_stop);
+      else if (before != null)
+        where = context.getString(R.string.hvv_step_stop_after, before);
+    }
+    final String then = thenText(context, trip, ride);
+    return new Lines(title, where.isEmpty() ? then : where + "\n" + then);
   }
 
   /** What to do after getting off a ride. */
@@ -170,7 +224,8 @@ final class HvvTripText
   }
 
   @NonNull
-  private static Lines problemLines(@NonNull Context context, @NonNull HvvTrip trip, @NonNull HvvTrip.Event event)
+  private static Lines problemLines(@NonNull Context context, @NonNull HvvTrip trip, @NonNull HvvTrip.Event event,
+                                    long now)
   {
     final GtiLeg leg = trip.rideLeg(event.mRide);
     final String line = lineOf(leg);
@@ -186,6 +241,16 @@ final class HvvTripText
       return new Lines(context.getString(R.string.hvv_problem_change, line, departure),
                        context.getString(R.string.hvv_problem_change_text, lineOf(before),
                                          time(context, before.getArrivalMillis())));
+    }
+    case TOO_LATE:
+    {
+      final double meters = trip.getDistanceLeftMeters(now);
+      final String stop = leg.getFromName();
+      final String text = Double.isNaN(meters) || stop == null
+                            ? context.getString(R.string.hvv_problem_search_again)
+                            : context.getString(R.string.hvv_problem_too_late_text, formatDistance(context, meters),
+                                                stop);
+      return new Lines(context.getString(R.string.hvv_problem_too_late, line, departure), text);
     }
     default:
       return new Lines(context.getString(R.string.hvv_problem_missed, line, departure),
@@ -252,7 +317,7 @@ final class HvvTripText
   }
 
   @NonNull
-  private static String time(@NonNull Context context, long millis)
+  static String time(@NonNull Context context, long millis)
   {
     return millis == GtiLeg.UNKNOWN_TIME ? "?" : HvvUi.formatHamburgTime(context, millis);
   }

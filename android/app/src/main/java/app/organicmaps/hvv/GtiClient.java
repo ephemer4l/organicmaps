@@ -118,6 +118,48 @@ public final class GtiClient
     return parseRoutes(call("getRoute", routeRequest(start, dest, count)), count);
   }
 
+  /**
+   * Asks departureCourse for the latest times of a ride from getRoute. {@link GtiLeg} keeps the key for it in the
+   * ride's trip name. GTI finds the trip by its number if it gave one, and otherwise by the line, the station, the time
+   * and the direction. A number that leads nowhere is tried without.
+   *
+   * @return the ride with the latest times and the stops it calls at, or null if GTI doesn't know it.
+   */
+  @WorkerThread
+  @Nullable
+  public GtiLeg getCourse(@NonNull GtiLeg ride) throws GtiException
+  {
+    final String tripId = ride.getTripId();
+    if (tripId == null)
+      return null;
+    final JSONObject key;
+    try
+    {
+      key = new JSONObject(tripId);
+    }
+    catch (JSONException e)
+    {
+      // The trip comes from another source when the login changed while following.
+      return null;
+    }
+    GtiLeg fresh = null;
+    if (key.has("serviceId"))
+    {
+      try
+      {
+        fresh = parseCourse(call("departureCourse", courseRequest(key, true)), ride);
+      }
+      catch (GtiException e)
+      {
+        if (e.getKind() != GtiException.Kind.SERVER)
+          throw e;
+      }
+    }
+    if (fresh == null)
+      fresh = parseCourse(call("departureCourse", courseRequest(key, false)), ride);
+    return fresh;
+  }
+
   /** A WGS 84 coordinate as GTI writes it, with the longitude in x and the latitude in y. */
   @NonNull
   static JSONObject coordinate(double lat, double lon) throws JSONException
@@ -229,6 +271,123 @@ public final class GtiClient
       throw new GtiException(GtiException.Kind.SERVER, "Could not build the getRoute request", e);
     }
     return request;
+  }
+
+  @VisibleForTesting
+  @NonNull
+  static JSONObject courseRequest(@NonNull JSONObject key, boolean withServiceId) throws GtiException
+  {
+    final JSONObject request = new JSONObject();
+    try
+    {
+      request.put("lineKey", key.getString("lineKey"));
+      request.put("station", key.getJSONObject("station"));
+      request.put("time", key.getString("time"));
+      final String direction = optString(key, "direction");
+      if (direction != null)
+        request.put("direction", direction);
+      if (withServiceId && key.has("serviceId"))
+        request.put("serviceId", key.getInt("serviceId"));
+      request.put("segments", "ALL");
+      request.put("showPath", false);
+      request.put("coordinateType", "EPSG_4326");
+    }
+    catch (JSONException e)
+    {
+      throw new GtiException(GtiException.Kind.SERVER, "Could not build the departureCourse request", e);
+    }
+    return request;
+  }
+
+  /**
+   * Reads a departureCourse answer into the ride it was asked for: its times and delays where it is boarded and left,
+   * the stops on the way with theirs, its platform and whether it is cancelled. Each course element is the way from
+   * one stop to the next.
+   *
+   * @return the ride, or null if the course doesn't pass the ride's stations in order.
+   */
+  @VisibleForTesting
+  @Nullable
+  static GtiLeg parseCourse(@NonNull JSONObject response, @NonNull GtiLeg ride) throws GtiException
+  {
+    final String returnCode = optString(response, "returnCode");
+    if (!"OK".equals(returnCode))
+      throw new GtiException(GtiException.Kind.SERVER, describeError(response, returnCode));
+    final JSONArray elements = response.optJSONArray("courseElements");
+    if (elements == null)
+      return null;
+
+    int board = -1;
+    for (int i = 0; i < elements.length() && board < 0; i++)
+    {
+      final JSONObject element = elements.optJSONObject(i);
+      if (element != null && isStation(element.optJSONObject("fromStation"), ride.getFromStopId(), ride.getFromName()))
+        board = i;
+    }
+    int alight = -1;
+    for (int i = Math.max(0, board); board >= 0 && i < elements.length() && alight < 0; i++)
+    {
+      final JSONObject element = elements.optJSONObject(i);
+      if (element != null && isStation(element.optJSONObject("toStation"), ride.getToStopId(), ride.getToName()))
+        alight = i;
+    }
+    if (alight < 0)
+      return null;
+
+    final JSONObject first = elements.optJSONObject(board);
+    final JSONObject last = elements.optJSONObject(alight);
+    final List<GtiLeg.Stop> stops = new ArrayList<>();
+    for (int i = board; i < alight; i++)
+    {
+      final JSONObject arriving = elements.optJSONObject(i);
+      final JSONObject leaving = elements.optJSONObject(i + 1);
+      if (arriving == null || leaving == null)
+        return null;
+      final JSONObject station = arriving.optJSONObject("toStation");
+      final JSONObject coordinate = station == null ? null : station.optJSONObject("coordinate");
+      stops.add(new GtiLeg.Stop(station == null ? null : optString(station, "name"),
+                                station == null ? null : optString(station, "id"),
+                                coordinate == null ? Double.NaN : coordinate.optDouble("y", Double.NaN),
+                                coordinate == null ? Double.NaN : coordinate.optDouble("x", Double.NaN),
+                                withDelay(GtiLeg.parseDateTime(optString(arriving, "arrTime")),
+                                          arriving.optInt("arrDelay", 0)),
+                                withDelay(GtiLeg.parseDateTime(optString(leaving, "depTime")),
+                                          leaving.optInt("depDelay", 0))));
+    }
+
+    String platform = optString(first, "fromRealtimePlatform");
+    if (platform == null)
+      platform = optString(first, "fromPlatform");
+    final boolean cancelled = response.optBoolean("cancelled", false) || first.optBoolean("fromCancelled", false)
+                           || last.optBoolean("toCancelled", false);
+    final long departure = GtiLeg.parseDateTime(optString(first, "depTime"));
+    final long arrival = GtiLeg.parseDateTime(optString(last, "arrTime"));
+    if (departure == GtiLeg.UNKNOWN_TIME || arrival == GtiLeg.UNKNOWN_TIME)
+      return null;
+    return new GtiLeg(ride.getType(), ride.getLine(), ride.getDirection(), ride.getFromName(), ride.getToName(),
+                      platform != null ? platform : ride.getPlatform(), departure, arrival,
+                      first.optInt("depDelay", 0), last.optInt("arrDelay", 0), cancelled, ride.getPath(),
+                      ride.getColor())
+        .withStops(stops)
+        .withTrip(ride.getTripId(), ride.getFromStopId(), ride.getToStopId());
+  }
+
+  /** Whether an SDName of a course is the station by GTI's id or by its name. A line passes each name only once. */
+  private static boolean isStation(@Nullable JSONObject station, @Nullable String id, @Nullable String name)
+  {
+    if (station == null)
+      return false;
+    final String stationId = optString(station, "id");
+    if (id != null && id.equals(stationId))
+      return true;
+    final String stationName = optString(station, "name");
+    return name != null && stationName != null
+        && HvvDepartures.normalize(name).equals(HvvDepartures.normalize(stationName));
+  }
+
+  private static long withDelay(long millis, int delaySeconds)
+  {
+    return millis == GtiLeg.UNKNOWN_TIME ? GtiLeg.UNKNOWN_TIME : millis + delaySeconds * 1000L;
   }
 
   @VisibleForTesting

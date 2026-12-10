@@ -3,8 +3,11 @@ package app.organicmaps.hvv;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -13,6 +16,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -29,6 +33,9 @@ public final class GtiLeg
 
   private static final ZoneId HAMBURG = ZoneId.of("Europe/Berlin");
   private static final DateTimeFormatter GTI_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT);
+  /** GTI writes a dateTime such as 2026-12-10T14:39:00.000+0100 in this pattern. */
+  private static final DateTimeFormatter GTI_DATE_TIME =
+      DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.ROOT);
 
   /** A stop that a ride calls at between the one where it is boarded and the one where it is left. */
   public static final class Stop
@@ -242,12 +249,196 @@ public final class GtiLeg
       platform = GtiClient.optString(from, "platform");
     final boolean cancelled =
         json.optBoolean("cancelled", false) || from.optBoolean("cancelled", false) || to.optBoolean("cancelled", false);
+    final long departure = parseTime(from.optJSONObject("depTime"));
     final GtiLeg leg =
         new GtiLeg(type, GtiClient.optString(line, "name"), GtiClient.optString(line, "direction"),
-                   GtiClient.optString(from, "name"), GtiClient.optString(to, "name"), platform,
-                   parseTime(from.optJSONObject("depTime")), parseTime(to.optJSONObject("arrTime")),
-                   from.optInt("depDelay", 0), to.optInt("arrDelay", 0), cancelled, readPath(json, from, to), 0);
-    return leg.withStops(readStops(json.optJSONArray("intermediateStops")));
+                   GtiClient.optString(from, "name"), GtiClient.optString(to, "name"), platform, departure,
+                   parseTime(to.optJSONObject("arrTime")), from.optInt("depDelay", 0), to.optInt("arrDelay", 0),
+                   cancelled, readPath(json, from, to), 0);
+    return leg.withStops(readStops(json.optJSONArray("intermediateStops")))
+        .withTrip(courseKey(json, line, from, departure), GtiClient.optString(from, "id"),
+                  GtiClient.optString(to, "id"));
+  }
+
+  /**
+   * What departureCourse needs to find a ride again. It goes into the trip name as JSON and holds the line's key, the
+   * station where the ride is boarded, the time it leaves there by the timetable, its direction and GTI's number for
+   * the trip if there is one.
+   *
+   * @return the key, or null for a walk or a ride that GTI gives too little about.
+   */
+  @Nullable
+  private static String courseKey(@NonNull JSONObject element, @NonNull JSONObject line, @NonNull JSONObject from,
+                                  long departure)
+  {
+    final String lineKey = GtiClient.optString(line, "id");
+    final String stationId = GtiClient.optString(from, "id");
+    final String stationName = GtiClient.optString(from, "name");
+    if (lineKey == null || stationId == null || stationName == null || departure == UNKNOWN_TIME)
+      return null;
+    try
+    {
+      final JSONObject station = new JSONObject();
+      station.put("name", stationName);
+      station.put("id", stationId);
+      station.put("type", "STATION");
+      final JSONObject key = new JSONObject();
+      key.put("lineKey", lineKey);
+      key.put("station", station);
+      key.put("time", formatDateTime(departure));
+      final String direction = GtiClient.optString(line, "direction");
+      if (direction != null)
+        key.put("direction", direction);
+      if (element.has("serviceId") && !element.isNull("serviceId"))
+        key.put("serviceId", element.optInt("serviceId"));
+      return key.toString();
+    }
+    catch (JSONException e)
+    {
+      return null;
+    }
+  }
+
+  /** Writes a time as GTI does for Hamburg: 2026-12-10T14:39:00.000+0100 for 14:39 in winter. */
+  @NonNull
+  static String formatDateTime(long millis)
+  {
+    return GTI_DATE_TIME.format(Instant.ofEpochMilli(millis).atZone(HAMBURG));
+  }
+
+  /**
+   * Reads GTI's dateTime. GTI writes the offset without a colon as "+0100". The ISO parser doesn't take that, so the
+   * colon is put in first. A time without an offset is a Hamburg time.
+   *
+   * @return the time, or {@link #UNKNOWN_TIME} if the text is not a time.
+   */
+  static long parseDateTime(@Nullable String text)
+  {
+    if (text == null)
+      return UNKNOWN_TIME;
+    String iso = text.trim();
+    final int length = iso.length();
+    if (length > 5 && (iso.charAt(length - 5) == '+' || iso.charAt(length - 5) == '-')
+        && Character.isDigit(iso.charAt(length - 4)) && Character.isDigit(iso.charAt(length - 3))
+        && Character.isDigit(iso.charAt(length - 2)) && Character.isDigit(iso.charAt(length - 1)))
+      iso = iso.substring(0, length - 2) + ':' + iso.substring(length - 2);
+    try
+    {
+      return OffsetDateTime.parse(iso).toInstant().toEpochMilli();
+    }
+    catch (DateTimeParseException e)
+    {
+      try
+      {
+        return LocalDateTime.parse(iso).atZone(HAMBURG).toInstant().toEpochMilli();
+      }
+      catch (DateTimeParseException e2)
+      {
+        return UNKNOWN_TIME;
+      }
+    }
+  }
+
+  /** Writes the leg as JSON for the file that keeps a followed connection. */
+  @NonNull
+  JSONObject toJson() throws JSONException
+  {
+    final JSONObject json = new JSONObject();
+    json.put("type", mType);
+    putIfSet(json, "line", mLine);
+    putIfSet(json, "direction", mDirection);
+    putIfSet(json, "fromName", mFromName);
+    putIfSet(json, "toName", mToName);
+    putIfSet(json, "platform", mPlatform);
+    json.put("departure", mDepartureMillis);
+    json.put("arrival", mArrivalMillis);
+    json.put("departureDelay", mDepartureDelaySeconds);
+    json.put("arrivalDelay", mArrivalDelaySeconds);
+    json.put("cancelled", mCancelled);
+    json.put("path", toArray(mPath));
+    json.put("color", mColor);
+    if (mStops != null)
+    {
+      final JSONArray stops = new JSONArray();
+      for (Stop stop : mStops)
+      {
+        final JSONObject entry = new JSONObject();
+        putIfSet(entry, "name", stop.mName);
+        putIfSet(entry, "id", stop.mId);
+        // JSON has no NaN, so a stop without a position goes without one.
+        if (stop.hasPosition())
+        {
+          entry.put("lat", stop.mLat);
+          entry.put("lon", stop.mLon);
+        }
+        entry.put("arrival", stop.mArrivalMillis);
+        entry.put("departure", stop.mDepartureMillis);
+        stops.put(entry);
+      }
+      json.put("stops", stops);
+    }
+    putIfSet(json, "tripId", mTripId);
+    putIfSet(json, "fromStopId", mFromStopId);
+    putIfSet(json, "toStopId", mToStopId);
+    putIfSet(json, "streetName", mStreetName);
+    if (mSurfacePoint != null)
+      json.put("surfacePoint", toArray(mSurfacePoint));
+    json.put("levelsKnown", mLevelsKnown);
+    return json;
+  }
+
+  /** Reads a leg that {@link #toJson} wrote. */
+  @NonNull
+  static GtiLeg fromSaved(@NonNull JSONObject json) throws JSONException
+  {
+    List<Stop> stops = null;
+    final JSONArray savedStops = json.optJSONArray("stops");
+    if (savedStops != null)
+    {
+      stops = new ArrayList<>();
+      for (int i = 0; i < savedStops.length(); i++)
+      {
+        final JSONObject stop = savedStops.getJSONObject(i);
+        stops.add(new Stop(GtiClient.optString(stop, "name"), GtiClient.optString(stop, "id"),
+                           stop.optDouble("lat", Double.NaN), stop.optDouble("lon", Double.NaN),
+                           stop.getLong("arrival"), stop.getLong("departure")));
+      }
+    }
+    final JSONArray surface = json.optJSONArray("surfacePoint");
+    return new GtiLeg(json.getString("type"), GtiClient.optString(json, "line"),
+                      GtiClient.optString(json, "direction"), GtiClient.optString(json, "fromName"),
+                      GtiClient.optString(json, "toName"), GtiClient.optString(json, "platform"),
+                      json.getLong("departure"), json.getLong("arrival"), json.optInt("departureDelay", 0),
+                      json.optInt("arrivalDelay", 0), json.optBoolean("cancelled", false),
+                      fromArray(json.getJSONArray("path")), json.optInt("color", 0), stops,
+                      GtiClient.optString(json, "tripId"), GtiClient.optString(json, "fromStopId"),
+                      GtiClient.optString(json, "toStopId"), GtiClient.optString(json, "streetName"),
+                      surface == null ? null : fromArray(surface), json.optBoolean("levelsKnown", false));
+  }
+
+  private static void putIfSet(@NonNull JSONObject json, @NonNull String key, @Nullable String value)
+      throws JSONException
+  {
+    if (value != null)
+      json.put(key, value);
+  }
+
+  @NonNull
+  private static JSONArray toArray(@NonNull double[] values) throws JSONException
+  {
+    final JSONArray array = new JSONArray();
+    for (double value : values)
+      array.put(value);
+    return array;
+  }
+
+  @NonNull
+  private static double[] fromArray(@NonNull JSONArray array) throws JSONException
+  {
+    final double[] values = new double[array.length()];
+    for (int i = 0; i < values.length; i++)
+      values[i] = array.getDouble(i);
+    return values;
   }
 
   /** Reads the stops that GTI lists for a ride when it is asked for them, or null if it lists none. */

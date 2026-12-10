@@ -224,6 +224,8 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
   {
     super.onDestroyView();
     mRoutingContainer.removeOnLayoutChangeListener(this);
+    if (mRoutingBottomMenuController != null)
+      mRoutingBottomMenuController.destroy();
   }
 
   private void updateMenuInternal()
@@ -423,6 +425,12 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
       return;
     }
 
+    if (controller.isBuiltByTransitProvider())
+    {
+      mRoutingBottomMenuController.showTransitProviderRoutes();
+      return;
+    }
+
     if (controller.isTransitType())
     {
       TransitRouteInfo info = controller.getCachedTransitInfo();
@@ -535,6 +543,15 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
   @Override
   public void onRoutingStart()
   {
+    // HVV connections are followed from wherever the user is and without navigation.
+    if (RoutingController.get().isBuiltByTransitProvider())
+    {
+      mRoutingPlanController.closeFloatingPanels();
+      mRoutingPlanController.setFullscreen(false);
+      RoutingController.get().start();
+      return;
+    }
+
     if (!mRoutingPlanController.showStartPointNotice())
     {
       mRoutingPlanController.setFullscreen(false);

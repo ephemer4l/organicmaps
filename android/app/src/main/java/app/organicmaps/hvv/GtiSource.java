@@ -75,13 +75,13 @@ final class GtiSource implements TransitSource
     return mClient.isMock();
   }
 
-  /** GTI can tell this with departureCourse, which isn't used yet, so a followed ride keeps its first times. */
+  /** Asks departureCourse. The mock's rides are made up, and GTI knows nothing of them. */
   @WorkerThread
   @Nullable
   @Override
-  public GtiLeg refreshRide(@NonNull GtiLeg ride)
+  public GtiLeg refreshRide(@NonNull GtiLeg ride) throws GtiException
   {
-    return null;
+    return mClient.isMock() ? null : mClient.getCourse(ride);
   }
 
   /** The address that GTI knows at a point, or the bare point if it knows none. */

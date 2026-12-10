@@ -1,0 +1,157 @@
+package app.organicmaps.hvv;
+
+import android.content.Context;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import app.organicmaps.R;
+import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
+import java.util.List;
+
+/**
+ * The guide to the followed connection: where to get on and off, the stops on the way with their latest times, the
+ * exits, and the step the user is at. It can show the connection on the map and stop following.
+ */
+public class HvvGuideFragment extends BottomSheetDialogFragment implements HvvTripService.Listener
+{
+  static final String TAG = "HVV_GUIDE_FRAGMENT_TAG";
+  /** How often the guide is brought up to date while nothing else changes it. */
+  private static final long TICK_MS = 30_000;
+
+  private final Handler mHandler = new Handler(Looper.getMainLooper());
+  private final Runnable mTick = new Runnable() {
+    @Override
+    public void run()
+    {
+      render();
+      mHandler.postDelayed(this, TICK_MS);
+    }
+  };
+
+  @Nullable
+  private TextView mTitle;
+  @Nullable
+  private TextView mSubtitle;
+  @Nullable
+  private LinearLayout mSteps;
+
+  @Nullable
+  @Override
+  public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+                           @Nullable Bundle savedInstanceState)
+  {
+    return inflater.inflate(R.layout.hvv_guide, container, false);
+  }
+
+  @Override
+  public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState)
+  {
+    super.onViewCreated(view, savedInstanceState);
+    mTitle = view.findViewById(R.id.hvv_guide_title);
+    mSubtitle = view.findViewById(R.id.hvv_guide_subtitle);
+    mSteps = view.findViewById(R.id.hvv_guide_steps);
+    view.findViewById(R.id.hvv_guide_show_on_map).setOnClickListener(v -> {
+      HvvTripService.showOnMap();
+      dismiss();
+    });
+    view.findViewById(R.id.hvv_guide_stop).setOnClickListener(v -> {
+      HvvTripService.stop(requireContext());
+      dismiss();
+    });
+  }
+
+  @Override
+  public void onDestroyView()
+  {
+    super.onDestroyView();
+    mTitle = null;
+    mSubtitle = null;
+    mSteps = null;
+  }
+
+  @Override
+  public void onStart()
+  {
+    super.onStart();
+    HvvTripService.addListener(this);
+    render();
+    mHandler.postDelayed(mTick, TICK_MS);
+  }
+
+  @Override
+  public void onStop()
+  {
+    super.onStop();
+    HvvTripService.removeListener(this);
+    mHandler.removeCallbacks(mTick);
+  }
+
+  @Override
+  public void onFollowingChanged()
+  {
+    render();
+  }
+
+  private void render()
+  {
+    final HvvTrip trip = HvvTripService.getTrip();
+    if (trip == null)
+    {
+      // Following has ended.
+      dismissAllowingStateLoss();
+      return;
+    }
+    if (mTitle == null || mSubtitle == null || mSteps == null)
+      return;
+    final Context context = requireContext();
+    final long now = System.currentTimeMillis();
+    mTitle.setText(getString(R.string.hvv_guide_to, trip.getDestName()));
+    String subtitle = HvvTripText.describe(context, trip, now).mTitle;
+    final long end = trip.getEndMillis();
+    if (end != GtiLeg.UNKNOWN_TIME)
+      subtitle += " · " + getString(R.string.hvv_step_arrive_about, HvvTripText.time(context, end));
+    mSubtitle.setText(subtitle);
+
+    mSteps.removeAllViews();
+    final List<GtiLeg> legs = trip.getLegs();
+    final int current = trip.getCurrentLegIndex();
+    int ride = 0;
+    for (int i = 0; i < legs.size(); i++)
+    {
+      final GtiLeg leg = legs.get(i);
+      final View row;
+      if (leg.isRide())
+      {
+        row = HvvRows.legRow(mSteps, leg, stopsPassed(trip, ride, leg, now), null);
+        ride++;
+      }
+      else
+        row = HvvRows.legRow(mSteps, leg, -1, trip.getExitAt(i));
+      if (i == current)
+        HvvRows.highlight(row);
+      mSteps.addView(row);
+    }
+  }
+
+  /** How many of a ride's stops on the way the vehicle has passed. */
+  private static int stopsPassed(@NonNull HvvTrip trip, int ride, @NonNull GtiLeg leg, long now)
+  {
+    final List<GtiLeg.Stop> stops = leg.getStops();
+    if (stops == null)
+      return 0;
+    int passed = 0;
+    for (int i = 0; i < stops.size(); i++)
+    {
+      if (trip.isStopPassed(ride, i, now))
+        passed = i + 1;
+    }
+    return passed;
+  }
+}

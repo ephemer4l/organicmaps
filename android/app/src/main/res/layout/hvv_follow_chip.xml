@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The button over the map while a connection is followed. It shows the step the user is at and opens the guide. -->
+<com.google.android.material.card.MaterialCardView
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="wrap_content"
+  android:layout_height="wrap_content"
+  android:clickable="true"
+  android:contentDescription="@string/hvv_follow_show"
+  android:focusable="true"
+  android:visibility="gone"
+  app:cardBackgroundColor="?menuBackground"
+  app:cardCornerRadius="@dimen/corner_radius_medium"
+  app:cardElevation="2dp"
+  app:strokeWidth="0dp"
+  tools:visibility="visible">
+
+  <LinearLayout
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:minHeight="40dp"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/margin_half"
+    android:paddingEnd="@dimen/margin_quarter">
+
+    <include
+      android:id="@+id/hvv_follow_chip_line"
+      layout="@layout/hvv_line_badge"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:visibility="gone"
+      tools:visibility="visible" />
+
+    <TextView
+      android:id="@+id/hvv_follow_chip_text"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="@dimen/margin_quarter"
+      android:ellipsize="end"
+      android:singleLine="true"
+      android:textAlignment="viewStart"
+      android:textAppearance="@style/MwmTextAppearance.Body2.Primary"
+      tools:text="Get off at Kellinghusenstraße" />
+
+    <ImageView
+      android:layout_width="24dp"
+      android:layout_height="24dp"
+      android:importantForAccessibility="no"
+      app:srcCompat="@drawable/ic_expand_more"
+      app:tint="?iconTint" />
+  </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

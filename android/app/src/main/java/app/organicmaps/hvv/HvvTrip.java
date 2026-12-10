@@ -11,6 +11,10 @@ import java.util.List;
  * in, and by the position wherever there is a good one. GPS doesn't reach into the U-Bahn tunnels, so there the
  * timetable decides.
  *
+ * <p>The position counts in two ways. Each ride's stops are ticked off as the user passes close to them. That works
+ * even where the source only gives a ride as a straight line. Where it gives the track, the position is also placed
+ * along it.
+ *
  * <p>It is plain Java, fed with positions and the time, so that it can be tested without a phone. Everything runs on
  * one thread.
  */
@@ -21,13 +25,13 @@ final class HvvTrip
   {
     /** Time to set off for the first stop. */
     LEAVE,
-    /** The next stop is the one to get off at. */
+    /** The vehicle is at the stop before the one to get off at. */
     GET_OFF,
     /** The user has got off and should go on to the next line. */
     CHANGE,
     /** The user has arrived. */
     ARRIVED,
-    /** A ride has been cancelled, a change won't work, or the user has missed a ride. */
+    /** A ride has been cancelled, a change won't work, or the user has missed a ride or won't catch it. */
     PROBLEM
   }
 
@@ -36,8 +40,10 @@ final class HvvTrip
     NONE,
     CANCELLED,
     CHANGE_AT_RISK,
-    /** The user is far from the ride they should be on; following ends. */
-    MISSED
+    /** The user is far from the ride they should be on; following this connection ends. */
+    MISSED,
+    /** The user is too far from the first stop to get there before the ride leaves. */
+    TOO_LATE
   }
 
   /** Where the user is in the connection, for the notification. */
@@ -45,8 +51,10 @@ final class HvvTrip
   {
     /** Not time to leave yet. */
     BEFORE,
-    /** On the way to the first stop, or waiting there. */
+    /** On the way to the first stop. */
     TO_STOP,
+    /** At the stop of the next ride, waiting for it. */
+    AT_STOP,
     RIDE,
     /** On a ride whose next stop is the one to get off at. */
     GET_OFF,
@@ -78,7 +86,7 @@ final class HvvTrip
   }
 
   /** The alert to leave comes this long before the walk to the first stop has to begin. */
-  static final long LEAVE_EARLY_MS = 60_000;
+  static final long LEAVE_EARLY_MS = 120_000;
   /** Without the stops of a ride, the alert to get off comes this long before it arrives. */
   static final long GET_OFF_BEFORE_MS = 120_000;
   /** On a ride of one stop, the alert to get off comes this long after it has left. */
@@ -87,11 +95,22 @@ final class HvvTrip
   static final long FRESH_MS = 30_000;
   /** A position this accurate can bring an alert forward or say that the user has arrived. */
   static final float USABLE_ACCURACY_M = 100;
-  /** A position this accurate can hold an alert back or say that the user missed a ride. */
+  /** A position this accurate can say that the user missed a ride or is still on it. */
   static final float GOOD_ACCURACY_M = 50;
-  /** Within this distance before the stop before the last one, the ride counts as there. */
+  /** Only a position this accurate and this recent holds back an alert that the timetable says is due. */
+  static final float HOLD_ACCURACY_M = 30;
+  static final long HOLD_FRESH_MS = 15_000;
+  /** The timetable's alert to get off waits for a late vehicle at most this long. */
+  static final long MAX_HOLD_MS = 120_000;
+  /** A vehicle that the position shows short of its stop counts as still under way at most this long. */
+  static final long MAX_LATE_ARRIVAL_MS = 10 * 60_000;
+  /** Within this distance of a stop the user is at the stop. */
+  static final double STOP_NEAR_M = 150;
+  /** Ticking off a stop well before its time by the timetable is taking it for another stop with the same place. */
+  static final long EARLY_STOP_MS = 3 * 60_000;
+  /** Within this distance of the end of a ride's track the vehicle is at the stop. */
   static final double STOP_SLACK_M = 50;
-  /** A position this far from its stop by the timetable shows a vehicle that runs late. */
+  /** A position this far short of the end of a ride's track shows a vehicle that is still under way. */
   static final double BEHIND_M = 300;
   /** A position this close to a ride's path is on it. */
   static final double ON_PATH_M = 150;
@@ -108,6 +127,15 @@ final class HvvTrip
   static final long GIVE_UP_MS = 20 * 60_000;
   /** How fast a change is walked, in metres per second. */
   static final double WALK_SPEED = 1.2;
+  /** How fast someone in a hurry gets to a stop in metres per second, and how much longer the way is than a line. */
+  static final double HURRY_SPEED = 2.0;
+  static final double DETOUR = 1.2;
+  /** A ride that is caught this long after it leaves by the timetable is still caught: vehicles wait a little. */
+  static final long CATCH_SLACK_MS = 60_000;
+  /** Positions jump, so being too late takes this long to be sure of. */
+  static final long LATE_FOR_MS = 30_000;
+  /** A position for searching another connection from may be this old. */
+  static final long SEARCH_FIX_MS = 120_000;
 
   @NonNull
   private final List<GtiLeg> mLegs;
@@ -123,6 +151,12 @@ final class HvvTrip
   /** How far along each ride's path the user was last seen. */
   @NonNull
   private final double[] mSeenAlong;
+  /**
+   * The furthest point of each ride that the user has been seen at, or -1 before any. The stop where the ride is
+   * boarded counts as 0, the stops on the way count from 1, and the stop where it is left comes last.
+   */
+  @NonNull
+  private final int[] mReached;
   @NonNull
   private final String[] mExits;
   private final double mDestLat;
@@ -140,11 +174,13 @@ final class HvvTrip
   private final boolean[] mCancelGiven;
   private final boolean[] mChangeRiskGiven;
   private boolean mLeaveGiven;
+  private boolean mTooLateGiven;
   private boolean mArrived;
   private boolean mEnded;
   @NonNull
   private Problem mEndProblem = Problem.NONE;
   private long mOffPathSince;
+  private long mLateSince;
 
   private boolean mHasFix;
   private double mFixLat;
@@ -174,11 +210,13 @@ final class HvvTrip
     mRidePaths = new HvvGeo.Path[mRides.length];
     mPenultimateAlong = new double[mRides.length];
     mSeenAlong = new double[mRides.length];
+    mReached = new int[mRides.length];
     for (int k = 0; k < mRides.length; k++)
     {
       final double[] path = rideLeg(k).getPath();
       // Two points are just the ends of the ride, and a train can run far from the straight line between them.
       mRidePaths[k] = path.length >= 6 ? new HvvGeo.Path(path) : null;
+      mReached[k] = -1;
       updatePenultimate(k);
     }
     mExits = new String[mLegs.size()];
@@ -247,13 +285,22 @@ final class HvvTrip
     if (!mLeaveGiven && mRides.length > 0 && !mOnBoard)
     {
       final long leaveAt = getLeaveMillis();
-      if (leaveAt != GtiLeg.UNKNOWN_TIME && now >= leaveAt - LEAVE_EARLY_MS)
+      if (isAtStop(0, now))
+        // Whoever is at the stop already needs no telling to leave.
+        mLeaveGiven = true;
+      else if (leaveAt != GtiLeg.UNKNOWN_TIME && now >= leaveAt - LEAVE_EARLY_MS)
       {
         mLeaveGiven = true;
         // Whoever starts following later has seen the connection leave "now" already.
         if (mStartedAt < leaveAt - LEAVE_EARLY_MS)
           events.add(new Event(Alert.LEAVE, 0, Problem.NONE));
       }
+    }
+
+    if (isTooLate(now))
+    {
+      mTooLateGiven = true;
+      events.add(new Event(Alert.PROBLEM, 0, Problem.TOO_LATE));
     }
 
     while (mRide < mRides.length)
@@ -268,6 +315,7 @@ final class HvvTrip
         mOffPathSince = 0;
       }
 
+      observeStops(mRide, now);
       final Projection seen = seenOnRide(mRide, now);
       if (!mGetOffGiven[mRide] && isGetOffDue(mRide, seen, now))
       {
@@ -323,6 +371,8 @@ final class HvvTrip
       return Phase.TO_DEST;
     if (mOnBoard)
       return mGetOffGiven[mRide] ? Phase.GET_OFF : Phase.RIDE;
+    if (isAtStop(mRide, now))
+      return Phase.AT_STOP;
     if (mRide > 0)
       return Phase.CHANGE;
     final long leaveAt = getLeaveMillis();
@@ -354,6 +404,12 @@ final class HvvTrip
     return mRide;
   }
 
+  /** Whether the user is on the current ride. */
+  boolean isOnBoard()
+  {
+    return mOnBoard;
+  }
+
   @NonNull
   GtiLeg rideLeg(int ride)
   {
@@ -364,6 +420,25 @@ final class HvvTrip
   int legIndexOf(int ride)
   {
     return mRides[ride];
+  }
+
+  /** The index among the legs of the step the user is at: the leg they are on or walking, or -1 once arrived. */
+  int getCurrentLegIndex()
+  {
+    if (mArrived || mEnded)
+      return -1;
+    if (mRides.length == 0)
+      return 0;
+    if (mRide >= mRides.length)
+    {
+      final int after = mRides[mRides.length - 1] + 1;
+      return after < mLegs.size() ? after : -1;
+    }
+    if (mOnBoard)
+      return mRides[mRide];
+    // The walk before the ride, or the ride itself when there is none.
+    final int before = mRide == 0 ? 0 : mRides[mRide - 1] + 1;
+    return before < mRides[mRide] ? before : mRides[mRide];
   }
 
   /** The legs between a ride and the next one, or after the last ride; walks and changes of platform. */
@@ -390,6 +465,13 @@ final class HvvTrip
   {
     final int index = mRides[ride] + 1;
     return index < mExits.length ? mExits[index] : null;
+  }
+
+  /** The exit that the walk at a leg index leaves its station by, or null. */
+  @Nullable
+  String getExitAt(int legIndex)
+  {
+    return legIndex >= 0 && legIndex < mExits.length ? mExits[legIndex] : null;
   }
 
   /** The index among the legs of the walk after a ride, or -1. */
@@ -439,6 +521,86 @@ final class HvvTrip
   }
 
   /**
+   * When the next thing happens for a countdown: the moment to leave, the next ride's departure, the alert to get off,
+   * the arrival at the stop to get off at or the arrival at the destination. It is {@link GtiLeg#UNKNOWN_TIME} if the
+   * timetable doesn't say.
+   */
+  long getNextEventMillis(long now)
+  {
+    switch (getPhase(now))
+    {
+    case BEFORE: return getLeaveMillis();
+    case TO_STOP:
+    case AT_STOP:
+    case CHANGE: return rideLeg(mRide).getDepartureMillis();
+    case RIDE:
+    {
+      final long getOff = getGetOffMillis(mRide);
+      return getOff != GtiLeg.UNKNOWN_TIME && getOff > now ? getOff : rideLeg(mRide).getArrivalMillis();
+    }
+    case GET_OFF: return rideLeg(mRide).getArrivalMillis();
+    case TO_DEST: return getEndMillis();
+    default: return GtiLeg.UNKNOWN_TIME;
+    }
+  }
+
+  /**
+   * The next moment after now at which the timetable alone may bring an alert, or {@link GtiLeg#UNKNOWN_TIME}. In a
+   * tunnel without positions the trip has to be moved on right then for the alert to come on time.
+   */
+  long getNextAlertMillis(long now)
+  {
+    long next = Long.MAX_VALUE;
+    if (mEnded)
+      return GtiLeg.UNKNOWN_TIME;
+    if (!mLeaveGiven && mRides.length > 0)
+    {
+      final long leave = getLeaveMillis();
+      next = earliest(next, leave == GtiLeg.UNKNOWN_TIME ? leave : leave - LEAVE_EARLY_MS, now);
+    }
+    if (mRide < mRides.length)
+    {
+      final GtiLeg ride = rideLeg(mRide);
+      if (!mOnBoard)
+        next = earliest(next, ride.getDepartureMillis(), now);
+      if (!mGetOffGiven[mRide])
+        next = earliest(next, getGetOffMillis(mRide), now);
+      next = earliest(next, ride.getArrivalMillis(), now);
+    }
+    else if (!mUsesPosition)
+      next = earliest(next, getEndMillis(), now);
+    return next == Long.MAX_VALUE ? GtiLeg.UNKNOWN_TIME : next;
+  }
+
+  private static long earliest(long current, long candidate, long now)
+  {
+    return candidate != GtiLeg.UNKNOWN_TIME && candidate > now && candidate < current ? candidate : current;
+  }
+
+  /**
+   * How far the user still has to walk in a straight line to the next stop or to the destination. It is NaN while
+   * riding or without a recent position.
+   */
+  double getDistanceLeftMeters(long now)
+  {
+    if (!hasFix(now, USABLE_ACCURACY_M) || mOnBoard || mEnded || mArrived)
+      return Double.NaN;
+    if (mRide >= mRides.length)
+      return HvvDepartures.distanceMeters(mFixLat, mFixLon, mDestLat, mDestLon);
+    final double[] stop = boardingPoint(mRide);
+    return stop == null ? Double.NaN : HvvDepartures.distanceMeters(mFixLat, mFixLon, stop[0], stop[1]);
+  }
+
+  /** The latest position if it is recent and good enough to search another connection from, or null. */
+  @Nullable
+  double[] getSearchPosition(long now)
+  {
+    if (!mHasFix || now - mFixTime > SEARCH_FIX_MS || mFixAccuracy > USABLE_ACCURACY_M)
+      return null;
+    return new double[] {mFixLat, mFixLon};
+  }
+
+  /**
    * How many stops a ride has left up to the one to get off at, counting that one, or -1 if the source doesn't list
    * its stops.
    */
@@ -450,8 +612,12 @@ final class HvvTrip
     final Projection seen = seenOnRide(ride, now);
     final HvvGeo.Path path = mRidePaths[ride];
     int left = 1;
-    for (GtiLeg.Stop stop : stops)
+    for (int i = 0; i < stops.size(); i++)
     {
+      final GtiLeg.Stop stop = stops.get(i);
+      // The stops on the way count from 1 among the points of the ride.
+      if (i + 1 <= mReached[ride])
+        continue;
       if (seen != null && path != null && stop.hasPosition())
       {
         final HvvGeo.Projection at = path.project(stop.getLat(), stop.getLon(), 0);
@@ -462,6 +628,25 @@ final class HvvTrip
         left++;
     }
     return left;
+  }
+
+  /**
+   * Whether the vehicle of a ride has passed one of its stops on the way. The position tells where there was one, and
+   * the timetable tells otherwise.
+   */
+  boolean isStopPassed(int ride, int stop, long now)
+  {
+    if (ride < mRide)
+      return true;
+    if (ride > mRide)
+      return false;
+    if (stop + 1 <= mReached[ride])
+      return true;
+    final List<GtiLeg.Stop> stops = rideLeg(ride).getStops();
+    if (stops == null || stop >= stops.size())
+      return false;
+    final long leave = stops.get(stop).getLeaveMillis();
+    return mOnBoard && leave != GtiLeg.UNKNOWN_TIME && leave < now;
   }
 
   /** How long the change from a ride to the next one leaves, after walking, or {@link Long#MAX_VALUE}. */
@@ -503,7 +688,10 @@ final class HvvTrip
     }
   }
 
-  /** The timetable's moment to get off at the next stop, or {@link GtiLeg#UNKNOWN_TIME}. */
+  /**
+   * The timetable's moment for the alert to get off, or {@link GtiLeg#UNKNOWN_TIME}. It is when the vehicle gets to
+   * the stop before the one to get off at, so that the stay there and the way on leave time to get ready.
+   */
   long getGetOffMillis(int ride)
   {
     final GtiLeg leg = rideLeg(ride);
@@ -511,9 +699,10 @@ final class HvvTrip
     final List<GtiLeg.Stop> stops = leg.getStops();
     if (stops != null && !stops.isEmpty())
     {
-      final long leave = stops.get(stops.size() - 1).getLeaveMillis();
-      if (leave != GtiLeg.UNKNOWN_TIME)
-        return leave;
+      final GtiLeg.Stop stop = stops.get(stops.size() - 1);
+      final long at = stop.getArrivalMillis() != GtiLeg.UNKNOWN_TIME ? stop.getArrivalMillis() : stop.getLeaveMillis();
+      if (at != GtiLeg.UNKNOWN_TIME)
+        return at;
     }
     else if (stops != null && departure != GtiLeg.UNKNOWN_TIME)
       return departure + ONE_STOP_DELAY_MS;
@@ -527,26 +716,59 @@ final class HvvTrip
 
   private boolean isGetOffDue(int ride, @Nullable Projection seen, long now)
   {
-    final double penultimate = mPenultimateAlong[ride];
-    final boolean timeSays = getGetOffMillis(ride) != GtiLeg.UNKNOWN_TIME && now >= getGetOffMillis(ride);
-    if (seen == null || Double.isNaN(penultimate))
-      return timeSays;
-    if (seen.mAlong >= penultimate - STOP_SLACK_M)
+    // The position shows the vehicle at the stop before or past it.
+    final int penultimate = penultimatePoint(ride);
+    if (penultimate >= 0 && mReached[ride] >= penultimate)
       return true;
-    // A vehicle well short of the stop by a good position runs late, whatever the timetable says.
-    return timeSays && !(seen.mGood && seen.mAlong < penultimate - BEHIND_M);
+    final double penultimateAlong = mPenultimateAlong[ride];
+    if (seen != null && !Double.isNaN(penultimateAlong) && seen.mAlong >= penultimateAlong - STOP_NEAR_M)
+      return true;
+
+    final long at = getGetOffMillis(ride);
+    if (at == GtiLeg.UNKNOWN_TIME || now < at)
+      return false;
+    // A vehicle that a good position shows two stops or more behind the timetable runs late. The alert waits for it,
+    // but a position can be wrong too, so it doesn't wait for long.
+    return now - at >= MAX_HOLD_MS || !isWellBehind(ride, penultimate, now);
+  }
+
+  /** Whether a good, recent position shows the vehicle short of the stop before the stop before the last one. */
+  private boolean isWellBehind(int ride, int penultimate, long now)
+  {
+    if (penultimate < 1 || !mHasFix || now - mFixTime > HOLD_FRESH_MS || mFixAccuracy > HOLD_ACCURACY_M)
+      return false;
+    final double[][] points = pointsOf(ride);
+    final double[] before = points[penultimate - 1];
+    final HvvGeo.Path path = mRidePaths[ride];
+    if (path != null && before != null)
+    {
+      final HvvGeo.Projection fix = path.project(mFixLat, mFixLon, 0);
+      final HvvGeo.Projection stop = path.project(before[0], before[1], 0);
+      if (fix != null && stop != null && fix.mDistance <= ON_PATH_M + mFixAccuracy)
+        return fix.mAlong < stop.mAlong - STOP_SLACK_M;
+    }
+    // Without the track: at a stop two or more before the one before the last.
+    for (int i = 0; i <= penultimate - 2; i++)
+    {
+      if (isNear(points, ride, i, now))
+        return true;
+    }
+    return false;
   }
 
   private boolean hasLeft(int ride, @Nullable Projection seen, long now)
   {
     final HvvGeo.Path path = mRidePaths[ride];
     final long arrival = rideLeg(ride).getArrivalMillis();
+    // Arriving at the stop to get off at, once the alert has come, counts as having left the ride.
+    if (mGetOffGiven[ride] && mReached[ride] >= pointsOf(ride).length - 1)
+      return true;
+    final boolean late = arrival != GtiLeg.UNKNOWN_TIME && now - arrival >= MAX_LATE_ARRIVAL_MS;
     if (seen != null && path != null)
     {
-      // Arriving at the stop to get off at, once the alert has come, counts as having left the ride.
       if (mGetOffGiven[ride] && seen.mAlong >= path.length() - STOP_SLACK_M)
         return true;
-      if (seen.mGood && seen.mAlong < path.length() - BEHIND_M)
+      if (seen.mGood && seen.mAlong < path.length() - BEHIND_M && !late)
         return false;
     }
     return arrival != GtiLeg.UNKNOWN_TIME && now >= arrival;
@@ -572,6 +794,62 @@ final class HvvTrip
     if (mOffPathSince == 0)
       mOffPathSince = mFixTime;
     return mFixTime - mOffPathSince >= OFF_PATH_FOR_MS;
+  }
+
+  /**
+   * Whether the user can't get to the first stop before the ride leaves even in a hurry. Someone already on the line
+   * is not late: an earlier vehicle may have taken them along, or they wait at another of its stops.
+   */
+  private boolean isTooLate(long now)
+  {
+    if (mTooLateGiven || mRide != 0 || mOnBoard || mRides.length == 0)
+      return false;
+    final long departure = rideLeg(0).getDepartureMillis();
+    final double[] stop = boardingPoint(0);
+    if (departure == GtiLeg.UNKNOWN_TIME || stop == null || !hasFix(now, USABLE_ACCURACY_M) || isOnLine(0, now))
+    {
+      mLateSince = 0;
+      return false;
+    }
+    final double distance = HvvDepartures.distanceMeters(mFixLat, mFixLon, stop[0], stop[1]) - mFixAccuracy;
+    final long needed = (long) (Math.max(0, distance) * DETOUR / HURRY_SPEED * 1000);
+    if (distance <= STOP_NEAR_M || mFixTime + needed <= departure + CATCH_SLACK_MS)
+    {
+      mLateSince = 0;
+      return false;
+    }
+    if (mLateSince == 0)
+      mLateSince = mFixTime;
+    return mFixTime - mLateSince >= LATE_FOR_MS;
+  }
+
+  /** Whether the position lies on a ride's line beyond where it is boarded: on its track or at one of its stops. */
+  private boolean isOnLine(int ride, long now)
+  {
+    final HvvGeo.Path path = mRidePaths[ride];
+    if (path != null)
+    {
+      final HvvGeo.Projection projection = path.project(mFixLat, mFixLon, 0);
+      if (projection != null && projection.mDistance <= ON_PATH_M + mFixAccuracy && projection.mAlong > STOP_NEAR_M)
+        return true;
+    }
+    final double[][] points = pointsOf(ride);
+    for (int i = 1; i < points.length; i++)
+    {
+      if (isNear(points, ride, i, now))
+        return true;
+    }
+    return false;
+  }
+
+  /** Whether a recent position shows the user at the stop where a ride is boarded. */
+  private boolean isAtStop(int ride, long now)
+  {
+    if (ride >= mRides.length || !hasFix(now, USABLE_ACCURACY_M))
+      return false;
+    final double[] stop = boardingPoint(ride);
+    return stop != null && HvvDepartures.distanceMeters(mFixLat, mFixLon, stop[0], stop[1])
+                               <= STOP_NEAR_M + Math.min(mFixAccuracy, GOOD_ACCURACY_M);
   }
 
   private boolean isNearDestination(long now)
@@ -620,6 +898,97 @@ final class HvvTrip
     return new Projection(projection.mAlong, mFixAccuracy <= GOOD_ACCURACY_M);
   }
 
+  /** Ticks off the points of a ride that a recent position lies close to. */
+  private void observeStops(int ride, long now)
+  {
+    if (!hasFix(now, USABLE_ACCURACY_M))
+      return;
+    final double[][] points = pointsOf(ride);
+    for (int i = points.length - 1; i > mReached[ride]; i--)
+    {
+      if (isNear(points, ride, i, now))
+      {
+        mReached[ride] = i;
+        return;
+      }
+    }
+  }
+
+  /**
+   * Whether the position is close to a point of a ride. A line may pass the same place again later as a ring line
+   * does, so a point whose time lies well ahead is not taken. Being at the stop to get off at means changing or
+   * walking on, and town stops lie close together, so that stop has to be closer than the others.
+   */
+  private boolean isNear(@NonNull double[][] points, int ride, int index, long now)
+  {
+    final double[] point = points[index];
+    if (point == null || !hasFix(now, USABLE_ACCURACY_M))
+      return false;
+    final int last = points.length - 1;
+    final long time = timeOfPoint(ride, index, last);
+    if (time != GtiLeg.UNKNOWN_TIME && time > now + EARLY_STOP_MS)
+      return false;
+    final double radius = index == last ? STOP_SLACK_M : STOP_NEAR_M;
+    return HvvDepartures.distanceMeters(mFixLat, mFixLon, point[0], point[1])
+        <= radius + Math.min(mFixAccuracy, GOOD_ACCURACY_M);
+  }
+
+  /**
+   * When the vehicle is at a point of a ride by the timetable, or {@link GtiLeg#UNKNOWN_TIME}.
+   *
+   * @param last the index of the stop where the ride is left.
+   */
+  private long timeOfPoint(int ride, int index, int last)
+  {
+    final GtiLeg leg = rideLeg(ride);
+    final List<GtiLeg.Stop> stops = leg.getStops();
+    if (index == 0)
+      return leg.getDepartureMillis();
+    if (index == last)
+      return leg.getArrivalMillis();
+    if (stops == null || index - 1 >= stops.size())
+      return GtiLeg.UNKNOWN_TIME;
+    final GtiLeg.Stop stop = stops.get(index - 1);
+    return stop.getArrivalMillis() != GtiLeg.UNKNOWN_TIME ? stop.getArrivalMillis() : stop.getLeaveMillis();
+  }
+
+  /**
+   * The points of a ride in order: where it is boarded, the stops on the way, and where it is left. A point without
+   * a position is null.
+   */
+  @NonNull
+  private double[][] pointsOf(int ride)
+  {
+    final GtiLeg leg = rideLeg(ride);
+    final List<GtiLeg.Stop> stops = leg.getStops();
+    final int count = stops == null ? 0 : stops.size();
+    final double[][] points = new double[count + 2][];
+    points[0] = boardingPoint(ride);
+    for (int i = 0; i < count; i++)
+    {
+      final GtiLeg.Stop stop = stops.get(i);
+      points[i + 1] = stop.hasPosition() ? new double[] {stop.getLat(), stop.getLon()} : null;
+    }
+    final double[] path = leg.getPath();
+    points[count + 1] = path.length >= 2 ? new double[] {path[path.length - 2], path[path.length - 1]} : null;
+    return points;
+  }
+
+  /** The index among a ride's points of the stop before the one to get off at, or -1 if the stops are unknown. */
+  private int penultimatePoint(int ride)
+  {
+    final List<GtiLeg.Stop> stops = rideLeg(ride).getStops();
+    return stops == null ? -1 : stops.size();
+  }
+
+  /** Where a ride is boarded, or null. */
+  @Nullable
+  private double[] boardingPoint(int ride)
+  {
+    final double[] path = rideLeg(ride).getPath();
+    return path.length >= 2 ? new double[] {path[0], path[1]} : null;
+  }
+
   private void updatePenultimate(int ride)
   {
     mPenultimateAlong[ride] = Double.NaN;
@@ -648,7 +1017,7 @@ final class HvvTrip
   private static final class Projection
   {
     final double mAlong;
-    /** Whether the position is accurate enough to hold an alert back. */
+    /** Whether the position is accurate enough to say that the vehicle is still under way. */
     final boolean mGood;
 
     Projection(double along, boolean good)

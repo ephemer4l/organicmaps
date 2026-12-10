@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 import app.organicmaps.MwmActivity;
 import app.organicmaps.R;
+import app.organicmaps.hvv.HvvRoutingPanel;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.bookmarks.data.DistanceAndAzimut;
 import app.organicmaps.sdk.routing.FollowTrackResult;
@@ -99,6 +100,9 @@ final class RoutingBottomMenuController
   private final View mManageRoutePanel;
   @Nullable
   private ManageRouteController mManageRouteController;
+  // The HVV connections take the place of the public transport route inside the HVV area.
+  @NonNull
+  private final HvvRoutingPanel mHvvPanel;
 
   @NonNull
   private final RoutingBottomMenuListener mListener;
@@ -231,6 +235,7 @@ final class RoutingBottomMenuController
     // Clickable only for public transport; ruler routes reuse the tile without per-leg details.
     mTransitTime.setOnClickListener(v -> TransitDetailsActivity.start(mContext));
     mTransitTime.setClickable(false);
+    mHvvPanel = new HvvRoutingPanel(altitudeChartFrame.findViewById(R.id.hvv_routing_panel), this::onHvvPanelChanged);
   }
 
   private void openSearchForRoutePick()
@@ -266,8 +271,9 @@ final class RoutingBottomMenuController
   void updateSaveButton()
   {
     // A followed track is already a saved track: don't offer saving it as another one (the core
-    // guards SaveRoute anyway).
-    UiUtils.showIf(!RoutingController.get().isFollowingTrack(), mSaveButton);
+    // guards SaveRoute anyway). HVV connections are no route of the core's to save.
+    final RoutingController controller = RoutingController.get();
+    UiUtils.showIf(!controller.isFollowingTrack() && !controller.isBuiltByTransitProvider(), mSaveButton);
     setSaveButtonEnabled(RoutingController.get().isBuilt() && !RoutingController.get().isRouteSaved());
   }
 
@@ -287,7 +293,31 @@ final class RoutingBottomMenuController
   void hideAltitudeChartAndRoutingDetails()
   {
     UiUtils.hide(mAltitudeChart, mTimeVehicle, mTimeElevationLine, mTransitTime, mTimeRuler, mTransitRecyclerView);
+    mHvvPanel.hide();
     notifyVisibilityChanged();
+  }
+
+  // Shows the HVV connections that the transit provider found in place of the core's public transport route.
+  void showTransitProviderRoutes()
+  {
+    refreshManageRoute();
+    hideAltitudeChartAndRoutingDetails();
+    UiUtils.hide(mError);
+    mHvvPanel.show();
+    UiUtils.show(mAltitudeChartFrame);
+    onHvvPanelChanged();
+  }
+
+  private void onHvvPanelChanged()
+  {
+    if (RoutingController.get().isBuiltByTransitProvider() && RoutingController.get().isBuilt())
+      setStartState(mHvvPanel.canStart() ? StartState.ENABLED : StartState.DISABLED);
+    notifyVisibilityChanged();
+  }
+
+  void destroy()
+  {
+    mHvvPanel.hide();
   }
 
   @SuppressLint("SetTextI18n")
@@ -399,7 +429,12 @@ final class RoutingBottomMenuController
   {
     if (state.getBoolean(STATE_ALTITUDE_CHART_SHOWN))
     {
-      if (RoutingController.get().isTransitType())
+      if (RoutingController.get().isBuiltByTransitProvider())
+      {
+        if (RoutingController.get().isBuilt())
+          showTransitProviderRoutes();
+      }
+      else if (RoutingController.get().isTransitType())
       {
         TransitRouteInfo info = RoutingController.get().getCachedTransitInfo();
         if (info != null)
