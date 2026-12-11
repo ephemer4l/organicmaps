@@ -4,12 +4,17 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
   <string name="hvv_departures_title">Departures</string>
   <string name="hvv_departures_loading">Loading live departures…</string>
+  <string name="hvv_departures_loading_offline">Reading the timetable…</string>
+  <!-- %1$s is the station. The departures come from the timetable in the app and have no live times. -->
+  <string name="hvv_departures_offline">%1$s · offline</string>
   <string name="hvv_departures_empty">No departures in the next two hours</string>
   <!-- %1$s is the station name, %2$s the time of the last successful update. -->
   <string name="hvv_departures_stale">%1$s · not updated since %2$s</string>
+  <string name="hvv_departures_stale_offline">%1$s · not updated since %2$s. Tap to see the timetable.</string>
   <string name="hvv_departures_error_auth">HVV didn\'t accept your Geofox credentials. Tap to change them.</string>
   <string name="hvv_departures_error_rate">Too many requests. The board will try again in two minutes.</string>
   <string name="hvv_departures_error_network">The server can\'t be reached. Tap to try again.</string>
+  <string name="hvv_departures_error_offline">The server can\'t be reached. Tap to see the timetable.</string>
   <!-- %1$s is the error text from GTI or Transitous. -->
   <string name="hvv_departures_error_server">The server reported an error: %1$s. Tap to try again.</string>
   <string name="hvv_departures_now">now</string>

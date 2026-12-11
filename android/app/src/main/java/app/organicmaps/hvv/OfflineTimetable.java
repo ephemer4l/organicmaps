@@ -136,14 +136,16 @@ final class OfflineTimetable
   final int[] mFootTo;
   private final short[] mFootSecs;
 
-  // Built after reading: the patterns through each stop with the stop's position in them, and the footpaths into each
-  // stop.
+  // Built after reading: the patterns through each stop with the stop's position in them, the footpaths into each
+  // stop, and the stops of each station.
   final int[] mStopPatternStart;
   final int[] mStopPatterns;
   final int[] mStopPatternPos;
   final int[] mFootInStart;
   final int[] mFootInFrom;
   private final short[] mFootInSecs;
+  final int[] mStationStopStart;
+  final int[] mStationStops;
 
   @Nullable
   private DayView mDayView;
@@ -344,6 +346,17 @@ final class OfflineTimetable
         mFootInSecs[at] = mFootSecs[f];
       }
     }
+
+    // The stops of each station, for the departure boards.
+    mStationStopStart = new int[stations + 1];
+    for (int station : mStopStation)
+      mStationStopStart[station + 1]++;
+    for (int t = 0; t < stations; t++)
+      mStationStopStart[t + 1] += mStationStopStart[t];
+    mStationStops = new int[stops];
+    final int[] fillStation = Arrays.copyOf(mStationStopStart, stations);
+    for (int s = 0; s < stops; s++)
+      mStationStops[fillStation[mStopStation[s]]++] = s;
   }
 
   @NonNull
@@ -393,6 +406,21 @@ final class OfflineTimetable
   double stopLon(int stop)
   {
     return mStopLon[stop] / 1e6;
+  }
+
+  int stationCount()
+  {
+    return mStationName.length;
+  }
+
+  double stationLat(int station)
+  {
+    return mStationLat[station] / 1e6;
+  }
+
+  double stationLon(int station)
+  {
+    return mStationLon[station] / 1e6;
   }
 
   int patternCount()

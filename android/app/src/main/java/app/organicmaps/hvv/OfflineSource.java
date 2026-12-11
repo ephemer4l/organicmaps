@@ -12,7 +12,8 @@ import java.util.List;
 
 /**
  * Plans connections inside the HVV area without internet, on the timetable that the build put into the app. Nothing
- * here is live, so a followed connection goes by the timetable alone. Departure boards keep asking the live sources.
+ * here is live, so a followed connection goes by the timetable alone. A departure board can show the timetable too
+ * when the live sources can't be reached.
  *
  * <p>HVV publishes the timetable under the Datenlizenz Deutschland. The license asks for HVV to be named with a link
  * to the dataset, and the credit under the connections does both.
@@ -33,7 +34,10 @@ final class OfflineSource implements TransitSource
   /** The license, for the credit when the timetable names no page. */
   private static final String LICENSE_URL = "https://www.govdata.de/dl-de/by-2-0";
   private static final String STOP_PREFIX = "o";
+  private static final String STATION_PREFIX = "t";
   static final String TRIP_PREFIX = "offline:";
+  /** The live boards keep a vehicle this long after it has left, and the timetable's board does the same. */
+  private static final int DEPARTED_SLACK_S = 60;
 
   @NonNull
   private final Context mContext;
@@ -45,6 +49,12 @@ final class OfflineSource implements TransitSource
   {
     mContext = context.getApplicationContext();
     mLanguage = language;
+  }
+
+  /** Whether the timetable can show the departures at a place now: it lies in the HVV area, and today is covered. */
+  static boolean hasDepartures(@NonNull Context context, double lat, double lon)
+  {
+    return canPlan(context, lat, lon, lat, lon, 0);
   }
 
   /**
@@ -69,19 +79,22 @@ final class OfflineSource implements TransitSource
     return ID;
   }
 
-  /** The boards keep asking the live sources, so this source knows no station. */
+  @WorkerThread
   @Nullable
   @Override
-  public GtiStation findStation(double lat, double lon, @NonNull String stopName)
+  public GtiStation findStation(double lat, double lon, @NonNull String stopName) throws GtiException
   {
-    return null;
+    return findStation(load(), lat, lon, stopName);
   }
 
+  @WorkerThread
   @NonNull
   @Override
   public List<GtiDeparture> getDepartures(@NonNull GtiStation station, int maxDepartures, int lookAheadMinutes)
+      throws GtiException
   {
-    return Collections.emptyList();
+    return departures(load(), station.getId(), maxDepartures, lookAheadMinutes, System.currentTimeMillis(),
+                      mLanguage);
   }
 
   @WorkerThread
@@ -90,10 +103,125 @@ final class OfflineSource implements TransitSource
   public List<GtiRoute> getRoutes(@NonNull Start from, @NonNull Destination to, int count, @NonNull Options options)
       throws GtiException
   {
+    return plan(load(), from, to, count, options, System.currentTimeMillis(), mLanguage);
+  }
+
+  @WorkerThread
+  @NonNull
+  private OfflineTimetable load() throws GtiException
+  {
     final OfflineTimetable table = OfflineTimetable.get(mContext);
     if (table == null)
       throw new GtiException(GtiException.Kind.SERVER, "The timetable on the phone can't be read");
-    return plan(table, from, to, count, options, System.currentTimeMillis(), mLanguage);
+    return table;
+  }
+
+  /**
+   * The station that belongs to a stop on the map. A station's distance is that of its nearest platform, so a big
+   * station whose middle lies far away still counts.
+   */
+  @VisibleForTesting
+  @Nullable
+  static GtiStation findStation(@NonNull OfflineTimetable table, double lat, double lon, @NonNull String stopName)
+  {
+    final List<GtiStation> near = new ArrayList<>();
+    for (int t = 0; t < table.stationCount(); t++)
+    {
+      double distance = HvvDepartures.distanceMeters(lat, lon, table.stationLat(t), table.stationLon(t));
+      for (int i = table.mStationStopStart[t]; i < table.mStationStopStart[t + 1]; i++)
+      {
+        final int stop = table.mStationStops[i];
+        distance = Math.min(distance, HvvDepartures.distanceMeters(lat, lon, table.stopLat(stop), table.stopLon(stop)));
+      }
+      if (distance <= HvvDepartures.MAX_STATION_DISTANCE_M)
+      {
+        final String name = table.string(table.mStationName[t]);
+        near.add(new GtiStation(STATION_PREFIX + t, name != null ? name : "", null, null, table.stationLat(t),
+                                table.stationLon(t), (int) Math.round(distance)));
+      }
+    }
+    return HvvDepartures.pickStation(near, stopName);
+  }
+
+  /**
+   * The departures from all platforms of a station in the order they leave, from a minute ago up to a number of
+   * minutes ahead. A ride that ends at the station doesn't leave from it.
+   */
+  @VisibleForTesting
+  @NonNull
+  static List<GtiDeparture> departures(@NonNull OfflineTimetable table, @NonNull String stationId, int maxDepartures,
+                                       int lookAheadMinutes, long nowMillis, @NonNull String language)
+  {
+    final int station = indexOf(stationId, STATION_PREFIX, table.stationCount());
+    if (station < 0 || !table.covers(nowMillis))
+      return Collections.emptyList();
+    final OfflineTimetable.DayView view = table.dayView(OfflineTimetable.dayOf(nowMillis));
+    final int now = (int) (Math.floorDiv(nowMillis, 1000L) - view.mBase);
+    final int from = now - DEPARTED_SLACK_S;
+    // A departure counts while its offset in whole minutes is within the look-ahead.
+    final int until = now + (lookAheadMinutes + 1) * 60;
+
+    // Each departure as its time and where to find it: the platform, the pattern, the position and the trip.
+    final List<int[]> found = new ArrayList<>();
+    for (int i = table.mStationStopStart[station]; i < table.mStationStopStart[station + 1]; i++)
+    {
+      final int stop = table.mStationStops[i];
+      for (int at = table.mStopPatternStart[stop]; at < table.mStopPatternStart[stop + 1]; at++)
+      {
+        final int pattern = table.mStopPatterns[at];
+        final int position = table.mStopPatternPos[at];
+        if (position == table.patternLength(pattern) - 1
+            || (table.patternFlags(pattern, position) & OfflineTimetable.NO_PICKUP) != 0)
+          continue;
+        final int end = view.mPatternStart[pattern + 1];
+        for (int instance = firstLeaving(table, view, pattern, position, from); instance < end; instance++)
+        {
+          final int departure = table.departure(view, instance, position);
+          if (departure >= until)
+            break;
+          found.add(new int[] {departure, stop, pattern, position, instance});
+        }
+      }
+    }
+    Collections.sort(found, (a, b) -> Integer.compare(a[0], b[0]));
+
+    final List<GtiDeparture> departures = new ArrayList<>();
+    for (int[] departure : found)
+    {
+      if (departures.size() == maxDepartures)
+        break;
+      final int pattern = departure[2];
+      final int route = table.mPatternRoute[pattern];
+      final String type = simpleType(table.mRouteType[route]);
+      final int color = table.mRouteColor[route];
+      final long offset = Math.floorDiv(millis(view, departure[0]) - nowMillis, 60_000L);
+      departures.add(new GtiDeparture(lineName(table, route), direction(table, pattern, view.mTrip[departure[4]]),
+                                      type, (int) offset, 0, false,
+                                      TransitousSource.platform(table.string(table.mStopPlatform[departure[1]]), type,
+                                                                language),
+                                      null, color < 0 ? 0 : 0xFF000000 | color));
+    }
+    return departures;
+  }
+
+  /**
+   * The first trip of a pattern in a day view that leaves a position at a time or later, or the end of the pattern's
+   * trips. No trip of a pattern overtakes another, so their times at each position are in order.
+   */
+  private static int firstLeaving(@NonNull OfflineTimetable table, @NonNull OfflineTimetable.DayView view, int pattern,
+                                  int position, int time)
+  {
+    int lo = view.mPatternStart[pattern];
+    int hi = view.mPatternStart[pattern + 1];
+    while (lo < hi)
+    {
+      final int mid = (lo + hi) >>> 1;
+      if (table.departure(view, mid, position) < time)
+        lo = mid + 1;
+      else
+        hi = mid;
+    }
+    return lo;
   }
 
   /** The timetable has no live times. */
@@ -264,23 +392,29 @@ final class OfflineSource implements TransitSource
   @VisibleForTesting
   static int stopOf(@NonNull OfflineTimetable table, @Nullable String id, double lat, double lon)
   {
-    if (id == null || !id.startsWith(STOP_PREFIX))
-      return -1;
-    final int stop;
-    try
-    {
-      stop = Integer.parseInt(id.substring(STOP_PREFIX.length()));
-    }
-    catch (NumberFormatException e)
-    {
-      return -1;
-    }
-    if (stop < 0 || stop >= table.stopCount())
+    final int stop = indexOf(id, STOP_PREFIX, table.stopCount());
+    if (stop < 0)
       return -1;
     if (!Double.isNaN(lat) && !Double.isNaN(lon)
         && HvvDepartures.distanceMeters(lat, lon, table.stopLat(stop), table.stopLon(stop)) > SAME_STOP_M)
       return -1;
     return stop;
+  }
+
+  /** The number in an id such as "o12" with the given prefix, or -1 if the id has another form or is out of range. */
+  private static int indexOf(@Nullable String id, @NonNull String prefix, int count)
+  {
+    if (id == null || !id.startsWith(prefix))
+      return -1;
+    try
+    {
+      final int index = Integer.parseInt(id.substring(prefix.length()));
+      return index >= 0 && index < count ? index : -1;
+    }
+    catch (NumberFormatException e)
+    {
+      return -1;
+    }
   }
 
   /** The stops that can be walked to from a point, with the seconds that takes. */
@@ -415,12 +549,6 @@ final class OfflineSource implements TransitSource
     final int trip = view.mTrip[part.mInstance];
     final int route = table.mPatternRoute[pattern];
     final String type = simpleType(table.mRouteType[route]);
-    String line = table.string(table.mRouteShort[route]);
-    if (line == null)
-      line = table.string(table.mRouteLong[route]);
-    String direction = table.string(table.mTripHeadsign[trip]);
-    if (direction == null)
-      direction = table.string(table.mStopName[table.patternStop(pattern, table.patternLength(pattern) - 1)]);
 
     final int stops = part.mAlight - part.mBoard + 1;
     final double[] path = new double[stops * 2];
@@ -442,14 +570,34 @@ final class OfflineSource implements TransitSource
     // In this timetable, the trip's number and the moment it sets off tell this vehicle apart from all others.
     final String tripId = TRIP_PREFIX + Long.toString(table.mHeader.mPackedAtMillis / 1000, 36) + ':' + trip + ':'
                         + (view.mBase + view.mStart[part.mInstance]);
-    return new GtiLeg(type, line != null ? line : "?", direction, table.string(table.mStopName[part.mFrom]),
-                      table.string(table.mStopName[part.mTo]),
+    return new GtiLeg(type, lineName(table, route), direction(table, pattern, trip),
+                      table.string(table.mStopName[part.mFrom]), table.string(table.mStopName[part.mTo]),
                       TransitousSource.platform(table.string(table.mStopPlatform[part.mFrom]), type, language),
                       millis(view, table.departure(view, part.mInstance, part.mBoard)),
                       millis(view, table.arrival(view, part.mInstance, part.mAlight)), 0, 0, false, path,
                       color < 0 ? 0 : 0xFF000000 | color)
         .withStops(between)
         .withTrip(tripId, STOP_PREFIX + part.mFrom, STOP_PREFIX + part.mTo);
+  }
+
+  /** The line's short name as HVV writes it on the vehicles, or its long name for a line without one. */
+  @NonNull
+  private static String lineName(@NonNull OfflineTimetable table, int route)
+  {
+    String line = table.string(table.mRouteShort[route]);
+    if (line == null)
+      line = table.string(table.mRouteLong[route]);
+    return line != null ? line : "?";
+  }
+
+  /** Where a trip goes: its headsign, or else the last stop of its pattern. */
+  @Nullable
+  private static String direction(@NonNull OfflineTimetable table, int pattern, int trip)
+  {
+    final String headsign = table.string(table.mTripHeadsign[trip]);
+    if (headsign != null)
+      return headsign;
+    return table.string(table.mStopName[table.patternStop(pattern, table.patternLength(pattern) - 1)]);
   }
 
   /** GTI's coarse vehicle type for a GTFS route type, with HVV's extended types among them. */

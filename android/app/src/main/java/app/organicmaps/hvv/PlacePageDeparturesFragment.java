@@ -40,6 +40,9 @@ import java.util.Map;
  * within a few hundred metres of the stop, lists the next departures with their delays and refreshes them while it
  * is on screen. Where the source has no station it stays hidden. Tapping the header expands the list, retries after
  * an error or asks for new credentials when GTI rejects them; a long press always opens the credentials dialog.
+ *
+ * <p>When the server can't be reached at a stop in the HVV area, tapping the header shows the departures from the
+ * timetable in the app instead. They stay until the place page shows another stop.
  */
 public class PlacePageDeparturesFragment extends Fragment implements Observer<MapObject>
 {
@@ -331,8 +334,40 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
       mExpanded = !mExpanded;
       render();
     }
+    else if (canShowTimetable())
+      showTimetable();
     else if (!mLoading)
       load();
+  }
+
+  /** Whether the board shows the timetable in the app. */
+  private boolean isOffline()
+  {
+    return mSource != null && OfflineSource.ID.equals(mSource.getId());
+  }
+
+  /** Whether the server couldn't be reached at a stop where the timetable in the app has the departures. */
+  private boolean canShowTimetable()
+  {
+    return mStop != null && mError != null && mError.getKind() == GtiException.Kind.NETWORK && !isOffline()
+        && OfflineSource.hasDepartures(requireContext(), mStop.getLat(), mStop.getLon());
+  }
+
+  /** Shows the departures from the timetable in the app. The search for the station starts over in it. */
+  private void showTimetable()
+  {
+    mHandler.removeCallbacks(mRefreshTask);
+    mGeneration++;
+    mSource = TransitSource.offline(requireContext());
+    mStation = null;
+    mStationSearched = false;
+    mDepartures = null;
+    mUpdatedAtMillis = 0;
+    mError = null;
+    mLoading = false;
+    mExpanded = false;
+    load();
+    render();
   }
 
   private void render()
@@ -360,20 +395,25 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     if (mDepartures == null)
     {
       if (mError != null)
-        setSubtitle(HvvUi.errorText(requireContext(), mError), true);
+        setSubtitle(canShowTimetable() ? getString(R.string.hvv_departures_error_offline)
+                                       : HvvUi.errorText(requireContext(), mError), true);
+      else if (mStation == null)
+        setSubtitle(getString(isOffline() ? R.string.hvv_departures_loading_offline : R.string.hvv_departures_loading),
+                    false);
       else
-        setSubtitle(mStation == null ? getString(R.string.hvv_departures_loading) : mStation.getName(), false);
+        setSubtitle(stationText(), false);
       return;
     }
 
-    final String stationName = mStation == null ? "" : mStation.getName();
     if (mError == null)
-      setSubtitle(stationName, false);
+      setSubtitle(stationText(), false);
     else
     {
       // Keep the last board on screen, but say how old it is.
+      final String stationName = mStation == null ? "" : mStation.getName();
       final String time = DateFormat.getTimeFormat(requireContext()).format(new Date(mUpdatedAtMillis));
-      setSubtitle(getString(R.string.hvv_departures_stale, stationName, time), true);
+      setSubtitle(getString(canShowTimetable() ? R.string.hvv_departures_stale_offline : R.string.hvv_departures_stale,
+                            stationName, time), true);
     }
 
     if (mDepartures.isEmpty())
@@ -392,6 +432,14 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
       mIvExpand.setImageResource(mExpanded ? R.drawable.ic_expand_less : R.drawable.ic_expand_more);
       UiUtils.show(mIvExpand);
     }
+  }
+
+  /** The station's name, marked when the departures come from the timetable in the app. */
+  @NonNull
+  private String stationText()
+  {
+    final String name = mStation == null ? "" : mStation.getName();
+    return isOffline() ? getString(R.string.hvv_departures_offline, name) : name;
   }
 
   private void setSubtitle(@NonNull String text, boolean isError)
