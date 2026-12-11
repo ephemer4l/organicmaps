@@ -136,6 +136,8 @@ final class HvvTrip
   static final long LATE_FOR_MS = 30_000;
   /** A position for searching another connection from may be this old. */
   static final long SEARCH_FIX_MS = 120_000;
+  /** Being told to get off at a stop gives the user at least this long before the vehicle is there. */
+  static final long REACT_MS = 60_000;
 
   @NonNull
   private final List<GtiLeg> mLegs;
@@ -270,6 +272,54 @@ final class HvvTrip
     mFixLon = lon;
     mFixAccuracy = accuracy;
     mFixTime = now;
+  }
+
+  /** Takes the last position of the trip that this one replaces, so that it knows at once where the user is. */
+  void copyPositionFrom(@NonNull HvvTrip other)
+  {
+    if (other.mHasFix)
+      onLocation(other.mFixLat, other.mFixLon, other.mFixAccuracy, other.mFixTime);
+  }
+
+  /**
+   * Where a search for the rest of the connection begins while the user is on a ride: the next stop of the ride that
+   * the vehicle gets to late enough for the user to get off there, or else the stop where the ride is left.
+   *
+   * @return the stop, or null if the user is not on a ride.
+   */
+  @Nullable
+  HvvReplan.Board findBoard(long now)
+  {
+    if (mRide >= mRides.length || !mOnBoard)
+      return null;
+    final GtiLeg leg = rideLeg(mRide);
+    final List<GtiLeg.Stop> stops = leg.getStops();
+    final int count = stops == null ? 0 : stops.size();
+    for (int i = 0; i < count; i++)
+    {
+      final GtiLeg.Stop stop = stops.get(i);
+      final long arrival = stop.getArrivalMillis() != GtiLeg.UNKNOWN_TIME ? stop.getArrivalMillis()
+                                                                         : stop.getLeaveMillis();
+      if (isStopPassed(mRide, i, now) || arrival == GtiLeg.UNKNOWN_TIME || arrival < now + REACT_MS)
+        continue;
+      return new HvvReplan.Board(mRide, i, stop, arrival, stop.getDepartureMillis());
+    }
+    final double[] end = endPoint(mRide);
+    final long arrival = leg.getArrivalMillis();
+    final GtiLeg.Stop last = new GtiLeg.Stop(leg.getToName(), leg.getToStopId(), end == null ? Double.NaN : end[0],
+                                             end == null ? Double.NaN : end[1], arrival, GtiLeg.UNKNOWN_TIME);
+    return new HvvReplan.Board(mRide, count, last, arrival == GtiLeg.UNKNOWN_TIME ? now : Math.max(arrival, now),
+                               GtiLeg.UNKNOWN_TIME);
+  }
+
+  /** The rides from the one the user is on or heading for to the last. */
+  @NonNull
+  List<GtiLeg> getRidesLeft()
+  {
+    final List<GtiLeg> rides = new ArrayList<>();
+    for (int k = mRide; k < mRides.length; k++)
+      rides.add(rideLeg(k));
+    return rides;
   }
 
   /** Moves the trip on to the given time and returns the alerts that have become due, in order. */
@@ -987,6 +1037,15 @@ final class HvvTrip
   {
     final double[] path = rideLeg(ride).getPath();
     return path.length >= 2 ? new double[] {path[0], path[1]} : null;
+  }
+
+  /** Where a ride is left, or null. */
+  @Nullable
+  private double[] endPoint(int ride)
+  {
+    final double[] path = rideLeg(ride).getPath();
+    final int n = path.length;
+    return n >= 2 ? new double[] {path[n - 2], path[n - 1]} : null;
   }
 
   private void updatePenultimate(int ride)

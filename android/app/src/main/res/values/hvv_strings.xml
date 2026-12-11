@@ -20,7 +20,7 @@
   <!-- %1$s is who the data comes from, such as HVV or Transitous. -->
   <string name="hvv_data_credit">Data: %1$s</string>
   <string name="hvv_credentials_title">Geofox API access</string>
-  <string name="hvv_credentials_message">Enter the username and password that Hochbahn sent you. They stay on this phone, and the password is stored encrypted. To change them later, long-press the departures header or the data credit under the connections in route planning. Without a login, the app uses data from Transitous. With the username \"mock\" and any password, it shows made-up data.</string>
+  <string name="hvv_credentials_message">Enter the username and password that Hochbahn sent you. They stay on this phone, and the password is stored encrypted. To change them later, long-press the departures header or the data credit under the connections in route planning. Without a login, the app uses data from Transitous, and outside the HVV area it always does. With the username \"mock\" and any password, it shows made-up data.</string>
   <string name="hvv_credentials_user">Username</string>
   <string name="hvv_credentials_missing">Enter both the username and the password.</string>
   <string name="hvv_credentials_not_saved">The password could not be stored securely.</string>
@@ -43,6 +43,17 @@
   <string name="hvv_leg_change_same_platform">Change at the same platform</string>
   <!-- %1$s is a stop or an address. -->
   <string name="hvv_leg_to">to %1$s</string>
+  <!-- The time the connections are searched for. %1$s is a time, with the day in front unless it is today. -->
+  <string name="hvv_time_now">Leave now</string>
+  <string name="hvv_time_leave_at">Leave at %1$s</string>
+  <string name="hvv_time_arrive_by">Arrive by %1$s</string>
+  <string name="hvv_time_title">When do you want to travel?</string>
+  <string name="hvv_time_choose_leave">Leave at a time…</string>
+  <string name="hvv_time_choose_arrive">Arrive by a time…</string>
+  <!-- %1$s is a day such as "Sat, 12 Dec", %2$s a time. -->
+  <string name="hvv_day_and_time">%1$s, %2$s</string>
+  <!-- Leaves out ICE, IC, EC and the other long-distance trains. The Deutschlandticket doesn't cover them. -->
+  <string name="hvv_regional_only">Deutschlandticket only</string>
 
   <string name="hvv_follow_stop">Stop following</string>
   <string name="hvv_follow_show">Show the connection you follow</string>
@@ -50,7 +61,7 @@
   <!-- %1$s is the destination. -->
   <string name="hvv_guide_to">To %1$s</string>
   <string name="hvv_follow_channel">Following a connection</string>
-  <string name="hvv_follow_channel_description">Shows the next step for as long as you follow an HVV connection.</string>
+  <string name="hvv_follow_channel_description">Shows the next step for as long as you follow a connection.</string>
   <!-- The alerts while following. Each name says what to do, and each description how its alert sounds and feels. -->
   <string name="hvv_alert_leave">Leave now</string>
   <string name="hvv_alert_leave_description">One long buzz and two rising notes.</string>
@@ -134,4 +145,8 @@
   <!-- %1$s is a distance and %2$s a stop. -->
   <string name="hvv_problem_too_late_text">You are %1$s from %2$s.</string>
   <string name="hvv_rerouted_text">Now following another connection:</string>
+  <!-- %1$s is a line, %2$s the stop to get off at. -->
+  <string name="hvv_step_stay_on">Stay on the %1$s to %2$s</string>
+  <!-- %1$d is minutes. -->
+  <string name="hvv_replan_later">%1$d min later than planned</string>
 </resources>

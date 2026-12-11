@@ -3,14 +3,31 @@ package app.organicmaps.hvv;
 import androidx.annotation.NonNull;
 
 /**
- * Distances along a line of latitude and longitude pairs. A connection stays within a city, so the line is laid flat
- * on a plane that touches the earth at its first point.
+ * Distances along a line of latitude and longitude pairs. The line is laid flat on a plane that touches the earth at
+ * its first point. Within a city that is exact enough. On a train across the country the distances far from its start
+ * come out up to a tenth off, and only distances of a few hundred metres are compared there.
  */
 final class HvvGeo
 {
   private static final double M_PER_DEGREE = 111_320;
+  /** Two points closer than this, in degrees, are the same point. */
+  private static final double SAME_POINT_DEG = 1e-6;
 
   private HvvGeo() {}
+
+  /** One path followed by another that begins where the first one ends. The shared point comes once. */
+  @NonNull
+  static double[] join(@NonNull double[] first, @NonNull double[] second)
+  {
+    final int n = first.length;
+    final boolean shared = n >= 2 && second.length >= 2 && Math.abs(first[n - 2] - second[0]) < SAME_POINT_DEG
+                        && Math.abs(first[n - 1] - second[1]) < SAME_POINT_DEG;
+    final int skip = shared ? 2 : 0;
+    final double[] joined = new double[n + second.length - skip];
+    System.arraycopy(first, 0, joined, 0, n);
+    System.arraycopy(second, skip, joined, n, second.length - skip);
+    return joined;
+  }
 
   /** Where a position comes closest to a path. */
   static final class Projection
@@ -40,10 +57,13 @@ final class HvvGeo
     /** The distance along the path to each of its points. */
     @NonNull
     private final double[] mAlong;
+    @NonNull
+    private final double[] mLatLons;
 
     /** @param latLons latitude and longitude pairs; a path without any has no length and projects nothing. */
     Path(@NonNull double[] latLons)
     {
+      mLatLons = latLons;
       final int n = latLons.length / 2;
       mRefLat = n > 0 ? latLons[0] : 0;
       mRefLon = n > 0 ? latLons[1] : 0;
@@ -104,6 +124,45 @@ final class HvvGeo
           best = new Projection(distance, mAlong[i] + t * segment);
       }
       return best;
+    }
+
+    /**
+     * The part of the path from its start to the point that comes closest to a position, ending at that point. A
+     * path of fewer than two points is returned whole.
+     */
+    @NonNull
+    double[] upTo(double lat, double lon)
+    {
+      final int n = mX.length;
+      if (n < 2)
+        return mLatLons.clone();
+      final double px = x(lon);
+      final double py = y(lat);
+      int bestSegment = 0;
+      double bestT = 0;
+      double bestDistance = Double.MAX_VALUE;
+      for (int i = 0; i + 1 < n; i++)
+      {
+        final double dx = mX[i + 1] - mX[i];
+        final double dy = mY[i + 1] - mY[i];
+        final double squared = dx * dx + dy * dy;
+        final double along = squared == 0 ? 0 : ((px - mX[i]) * dx + (py - mY[i]) * dy) / squared;
+        final double t = Math.max(0, Math.min(1, along));
+        final double distance = Math.hypot(px - (mX[i] + t * dx), py - (mY[i] + t * dy));
+        if (distance < bestDistance)
+        {
+          bestDistance = distance;
+          bestSegment = i;
+          bestT = t;
+        }
+      }
+      // The flat plane is a linear map of latitude and longitude, so the point is found the same way in degrees.
+      final double[] result = new double[(bestSegment + 2) * 2];
+      System.arraycopy(mLatLons, 0, result, 0, (bestSegment + 1) * 2);
+      final int a = 2 * bestSegment;
+      result[a + 2] = mLatLons[a] + bestT * (mLatLons[a + 2] - mLatLons[a]);
+      result[a + 3] = mLatLons[a + 1] + bestT * (mLatLons[a + 3] - mLatLons[a + 1]);
+      return result;
     }
 
     private double x(double lon)

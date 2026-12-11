@@ -9,6 +9,7 @@ import org.json.JSONException;
 /** Hochbahn's GTI for a user with a Geofox login, or its mock for the username "mock". */
 final class GtiSource implements TransitSource
 {
+  static final String ID = "gti";
   private static final int MAX_STATION_RESULTS = 10;
   private static final long REFRESH_INTERVAL_MS = 30_000;
 
@@ -24,7 +25,7 @@ final class GtiSource implements TransitSource
   @Override
   public String getId()
   {
-    return "gti";
+    return ID;
   }
 
   @WorkerThread
@@ -46,22 +47,25 @@ final class GtiSource implements TransitSource
   }
 
   /**
-   * GTI wants both ends as it knows them, so the position becomes the nearest address that checkName finds, and a
-   * stop becomes its station.
+   * GTI wants both ends as it knows them, so a position becomes the nearest address that checkName finds, and a stop
+   * becomes its station. A stop of one of GTI's own rides is passed on as the station it is.
    */
   @WorkerThread
   @NonNull
   @Override
-  public List<GtiRoute> getRoutes(double fromLat, double fromLon, @NonNull Destination to, int count)
+  public List<GtiRoute> getRoutes(@NonNull Start from, @NonNull Destination to, int count, @NonNull Options options)
       throws GtiException
   {
     try
     {
-      final GtiPlace start = placeAt(fromLat, fromLon);
+      final GtiPlace start = from.mStopId != null && from.mStopName != null
+                               ? GtiPlace.fromStation(new GtiStation(from.mStopId, from.mStopName, null, null,
+                                                                     from.mLat, from.mLon, 0))
+                               : placeAt(from.mLat, from.mLon);
       final GtiStation station =
           to.mIsStop ? HvvDepartures.findStation(this, to.mKey, to.mLat, to.mLon, to.mName) : null;
       final GtiPlace dest = station != null ? GtiPlace.fromStation(station) : placeAt(to.mLat, to.mLon);
-      return mClient.getRoutes(start, dest, count);
+      return mClient.getRoutes(start, dest, count, options);
     }
     catch (JSONException e)
     {

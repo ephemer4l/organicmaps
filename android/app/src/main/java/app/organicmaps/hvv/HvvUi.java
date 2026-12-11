@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.text.format.DateFormat;
+import android.text.format.DateUtils;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -12,7 +13,6 @@ import app.organicmaps.R;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.TimeZone;
 
 /** Line colours, line badges and texts that the HVV sections of the place page share. */
 final class HvvUi
@@ -86,13 +86,32 @@ final class HvvUi
     badge.setText(line);
   }
 
-  /** A clock time in the user's 12- or 24-hour format. GTI's times are Hamburg times, so they are shown as such. */
+  /**
+   * A clock time in the user's 12- or 24-hour format and in the phone's time zone. At home that is Hamburg's, and on
+   * a journey the phone takes on the local zone by itself.
+   */
   @NonNull
-  static String formatHamburgTime(@NonNull Context context, long millis)
+  static String formatTime(@NonNull Context context, long millis)
   {
-    final java.text.DateFormat format = DateFormat.getTimeFormat(context);
-    format.setTimeZone(TimeZone.getTimeZone("Europe/Berlin"));
-    return format.format(new Date(millis));
+    return DateFormat.getTimeFormat(context).format(new Date(millis));
+  }
+
+  /** A day such as "Sat, 12 Dec" in the user's format. */
+  @NonNull
+  static String formatDay(@NonNull Context context, long millis)
+  {
+    return DateUtils.formatDateTime(context, millis, DateUtils.FORMAT_SHOW_WEEKDAY | DateUtils.FORMAT_ABBREV_WEEKDAY
+                                                         | DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_MONTH
+                                                         | DateUtils.FORMAT_NO_YEAR);
+  }
+
+  /** A time with its day in front unless it is today, such as "14:30" or "Sat, 12 Dec, 14:30". */
+  @NonNull
+  static String formatTimeAndDay(@NonNull Context context, long millis)
+  {
+    final String time = formatTime(context, millis);
+    return DateUtils.isToday(millis) ? time : context.getString(R.string.hvv_day_and_time, formatDay(context, millis),
+                                                                  time);
   }
 
   @NonNull

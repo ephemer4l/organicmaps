@@ -9,7 +9,7 @@ import java.util.List;
 
 /**
  * Where the HVV sections get their data: Hochbahn's GTI for a user with a Geofox login, and Transitous for everyone
- * else. Both answer in the same model classes.
+ * else. Outside the HVV area Transitous is the only source. Both answer in the same model classes.
  */
 interface TransitSource
 {
@@ -36,15 +36,122 @@ interface TransitSource
     }
   }
 
+  /**
+   * Where a search for connections begins: a point, or a stop that the source named itself. A search from a stop
+   * starts right at its platforms, so it can also keep the user on the vehicle that brings them there.
+   */
+  final class Start
+  {
+    final double mLat;
+    final double mLon;
+    /** The source's id for the stop, or null for a point. */
+    @Nullable
+    final String mStopId;
+    @Nullable
+    final String mStopName;
+
+    private Start(double lat, double lon, @Nullable String stopId, @Nullable String stopName)
+    {
+      mLat = lat;
+      mLon = lon;
+      mStopId = stopId;
+      mStopName = stopName;
+    }
+
+    @NonNull
+    static Start atPoint(double lat, double lon)
+    {
+      return new Start(lat, lon, null, null);
+    }
+
+    /** A stop of a ride from this source. Without an id it is the point where it lies. */
+    @NonNull
+    static Start atStop(@NonNull GtiLeg.Stop stop)
+    {
+      return new Start(stop.getLat(), stop.getLon(), stop.getId(), stop.getName());
+    }
+  }
+
+  /** When to travel and on what. */
+  final class Options
+  {
+    static final Options NOW = new Options(0, false, false);
+
+    /** The moment to leave at, or to arrive by, or 0 for leaving now. */
+    final long mTimeMillis;
+    final boolean mArriveBy;
+    /** Whether only the trains that the Deutschlandticket covers count. That leaves out the long-distance ones. */
+    final boolean mRegionalOnly;
+
+    Options(long timeMillis, boolean arriveBy, boolean regionalOnly)
+    {
+      mTimeMillis = timeMillis;
+      mArriveBy = arriveBy && timeMillis != 0;
+      mRegionalOnly = regionalOnly;
+    }
+
+    /** The same options for leaving at the given moment. */
+    @NonNull
+    Options leavingAt(long timeMillis)
+    {
+      return new Options(timeMillis, false, mRegionalOnly);
+    }
+  }
+
   /** The source that the saved credentials call for: GTI with a login, Transitous without one. */
   @NonNull
   static TransitSource current(@NonNull Context context)
   {
-    final String language = HvvDepartures.gtiLanguage();
     final GtiCredentials credentials = GtiCredentials.load(context);
     if (credentials == null)
-      return new TransitousSource(BuildConfig.VERSION_NAME, language);
-    return new GtiSource(new GtiClient(credentials.getUser(), credentials.getPassword(), language));
+      return transitous();
+    return new GtiSource(new GtiClient(credentials.getUser(), credentials.getPassword(), HvvDepartures.gtiLanguage()));
+  }
+
+  @NonNull
+  static TransitSource transitous()
+  {
+    return new TransitousSource(BuildConfig.VERSION_NAME, HvvDepartures.gtiLanguage());
+  }
+
+  /** The source for a stop: the current one inside the HVV area, and Transitous elsewhere. */
+  @NonNull
+  static TransitSource forPlace(@NonNull Context context, double lat, double lon)
+  {
+    return HvvDepartures.isInArea(lat, lon) ? current(context) : transitous();
+  }
+
+  /** The source for a search: the current one when both ends lie in the HVV area, and Transitous otherwise. */
+  @NonNull
+  static TransitSource forTrip(@NonNull Context context, double fromLat, double fromLon, double toLat, double toLon)
+  {
+    return HvvDepartures.isInArea(fromLat, fromLon) && HvvDepartures.isInArea(toLat, toLon) ? current(context)
+                                                                                            : transitous();
+  }
+
+  /**
+   * The source with the given id, so that a followed connection keeps asking the source that found it.
+   *
+   * @return the source, or null if it can't be had any more. GTI can't be had once the login is removed.
+   */
+  @Nullable
+  static TransitSource byId(@NonNull Context context, @NonNull String id)
+  {
+    if (id.equals(TransitousSource.ID))
+      return transitous();
+    if (id.equals(GtiSource.ID))
+    {
+      final TransitSource current = current(context);
+      return current.getId().equals(id) ? current : null;
+    }
+    return null;
+  }
+
+  /** The source to ask when this one finds no connection. GTI only knows the HVV area, so Transitous comes after it. */
+  @Nullable
+  static TransitSource fallbackFor(@NonNull TransitSource source)
+  {
+    return source.getId().equals(GtiSource.ID) && !source.isMadeUp() ? transitous() : null;
   }
 
   /** Tells the sources apart in caches. */
@@ -65,10 +172,14 @@ interface TransitSource
   List<GtiDeparture> getDepartures(@NonNull GtiStation station, int maxDepartures, int lookAheadMinutes)
       throws GtiException;
 
-  /** The next connections from a position to a place, in the order they leave. */
+  /**
+   * The connections to a place, in the order they leave. They leave from now on, or from the time the options name,
+   * or arrive by that time.
+   */
   @WorkerThread
   @NonNull
-  List<GtiRoute> getRoutes(double fromLat, double fromLon, @NonNull Destination to, int count) throws GtiException;
+  List<GtiRoute> getRoutes(@NonNull Start from, @NonNull Destination to, int count, @NonNull Options options)
+      throws GtiException;
 
   /**
    * Asks again about a ride of a connection that this source found, for its live times while the connection is

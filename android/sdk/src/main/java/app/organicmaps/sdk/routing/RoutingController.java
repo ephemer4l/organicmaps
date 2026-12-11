@@ -157,6 +157,9 @@ public class RoutingController
      * provider may draw its own again.
      */
     void onAppRouteChanged();
+
+    /** Route planning or navigation has closed, so choices made for this planning can be forgotten. */
+    default void onPlanningClosed() {}
   }
 
   private static final RoutingController sInstance = new RoutingController();
@@ -1144,6 +1147,7 @@ public class RoutingController
       if (mBuiltByTransitProvider)
         mTransitProvider.cancel();
       mTransitProvider.onAppRouteChanged();
+      mTransitProvider.onPlanningClosed();
     }
     mBuiltByTransitProvider = false;
   }

@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -33,6 +34,7 @@ public final class GtiLeg
 
   private static final ZoneId HAMBURG = ZoneId.of("Europe/Berlin");
   private static final DateTimeFormatter GTI_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT);
+  private static final DateTimeFormatter GTI_CLOCK = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT);
   /** GTI writes a dateTime such as 2026-12-10T14:39:00.000+0100 in this pattern. */
   private static final DateTimeFormatter GTI_DATE_TIME =
       DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.ROOT);
@@ -297,6 +299,71 @@ public final class GtiLeg
     {
       return null;
     }
+  }
+
+  /**
+   * A GTITime for a request: the moment as a date and a time in Hamburg, or GTI's words for now. GTI counts in whole
+   * minutes, so the seconds are dropped.
+   *
+   * @param millis the moment, or 0 for now.
+   */
+  @NonNull
+  static JSONObject gtiTime(long millis) throws JSONException
+  {
+    final JSONObject time = new JSONObject();
+    if (millis == 0)
+    {
+      // GTI understands these two words as the current date and time.
+      time.put("date", "heute");
+      time.put("time", "jetzt");
+      return time;
+    }
+    final ZonedDateTime at = Instant.ofEpochMilli(millis).atZone(HAMBURG);
+    time.put("date", GTI_DATE.format(at));
+    time.put("time", GTI_CLOCK.format(at));
+    return time;
+  }
+
+  /**
+   * The same ride left at one of its stops on the way. The part of its path after that stop is dropped, and the time
+   * it gets there counts as its timetable's.
+   *
+   * @param stop the index of the stop among the stops on the way. An index past them keeps the ride as it is.
+   */
+  @NonNull
+  GtiLeg endingAt(int stop)
+  {
+    if (mStops == null || stop < 0 || stop >= mStops.size())
+      return this;
+    final Stop end = mStops.get(stop);
+    final long arrival = end.getArrivalMillis() != UNKNOWN_TIME ? end.getArrivalMillis() : end.getLeaveMillis();
+    final double[] path = end.hasPosition() ? new HvvGeo.Path(mPath).upTo(end.getLat(), end.getLon()) : mPath;
+    return new GtiLeg(mType, mLine, mDirection, mFromName, end.getName(), mPlatform, mDepartureMillis, arrival,
+                      mDepartureDelaySeconds, 0, mCancelled, path, mColor, mStops.subList(0, stop), mTripId,
+                      mFromStopId, end.getId(), null, null, false);
+  }
+
+  /**
+   * The ride carried on by the next part of the same trip. Another search found that part from the stop where this
+   * ride is left, and the stop becomes one on the way.
+   */
+  @NonNull
+  GtiLeg joinedWith(@NonNull GtiLeg next)
+  {
+    final int n = mPath.length;
+    final double jointLat = n >= 2 ? mPath[n - 2] : next.mPath.length >= 2 ? next.mPath[0] : Double.NaN;
+    final double jointLon = n >= 2 ? mPath[n - 1] : next.mPath.length >= 2 ? next.mPath[1] : Double.NaN;
+    final List<Stop> stops = new ArrayList<>();
+    if (mStops != null)
+      stops.addAll(mStops);
+    stops.add(new Stop(mToName, mToStopId, jointLat, jointLon, getArrivalMillis(), next.getDepartureMillis()));
+    if (next.mStops != null)
+      stops.addAll(next.mStops);
+    return new GtiLeg(mType, mLine, mDirection != null ? mDirection : next.mDirection, mFromName, next.mToName,
+                      mPlatform, mDepartureMillis, next.mArrivalMillis, mDepartureDelaySeconds,
+                      next.mArrivalDelaySeconds, mCancelled || next.mCancelled, HvvGeo.join(mPath, next.mPath),
+                      mColor != 0 ? mColor : next.mColor, stops, mTripId, mFromStopId, next.mToStopId, null, null,
+                      false);
   }
 
   /** Writes a time as GTI does for Hamburg: 2026-12-10T14:39:00.000+0100 for 14:39 in winter. */

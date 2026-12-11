@@ -14,18 +14,18 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Connects stops on the map with the data sources. It decides where the HVV sections apply, finds the station that
+ * Connects stops on the map with the data sources. It decides where GTI's data applies, finds the station that
  * belongs to a stop, and runs all requests one after another on a single background thread, which also keeps us far
  * below GTI's limit of one call per second.
  */
 public final class HvvDepartures
 {
-  // A generous box around the HVV network. GTI itself decides what it covers; the box only keeps the section and
-  // its requests away from stops elsewhere in the world.
-  private static final double MIN_LAT = 52.9;
-  private static final double MAX_LAT = 54.3;
-  private static final double MIN_LON = 8.4;
-  private static final double MAX_LON = 11.2;
+  // A box around Hamburg and the eight districts that are wholly in HVV. The parts of it where GTI knows only the
+  // regional trains and not the local buses are cut out below.
+  private static final double MIN_LAT = 53.10;
+  private static final double MAX_LAT = 54.15;
+  private static final double MIN_LON = 9.0;
+  private static final double MAX_LON = 11.0;
 
   /** A station further away than this from the tapped stop is not the same place. */
   static final int MAX_STATION_DISTANCE_M = 400;
@@ -48,9 +48,25 @@ public final class HvvDepartures
 
   private HvvDepartures() {}
 
+  /**
+   * Whether a place lies in the HVV area. GTI knows every bus and train there, and elsewhere Transitous has the data.
+   * The border is rough, and a search that GTI can't answer goes to Transitous as well.
+   */
   public static boolean isInArea(double lat, double lon)
   {
-    return lat >= MIN_LAT && lat <= MAX_LAT && lon >= MIN_LON && lon <= MAX_LON;
+    if (lat < MIN_LAT || lat > MAX_LAT || lon < MIN_LON || lon > MAX_LON)
+      return false;
+    // Cuxhaven to the west of Stade, and Dithmarschen to the west of Steinburg.
+    if (lon < 9.15 || (lon < 9.28 && lat >= 53.84))
+      return false;
+    // Neumünster.
+    if (lat >= 54.02 && lon >= 9.90 && lon <= 10.06)
+      return false;
+    // Lübeck and Ostholstein.
+    if (lat >= 53.80 && lon >= 10.55)
+      return false;
+    // Rotenburg (Wümme).
+    return !(lat < 53.36 && lon < 9.58);
   }
 
   /** Identifies a stop by its position, which stays the same when the place page is refreshed. */

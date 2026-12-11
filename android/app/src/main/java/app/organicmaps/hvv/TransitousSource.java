@@ -12,8 +12,10 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -23,9 +25,10 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Transitous, a public transport routing service that volunteers run for open-source apps, used until there is a
- * Geofox login. It speaks the MOTIS API and covers HVV through Germany's national timetable and real-time data. Its
- * walks are routed on OpenStreetMap, so they follow the streets.
+ * Transitous, a public transport routing service that volunteers run for open-source apps. It is used without a
+ * Geofox login, and everywhere outside the HVV area. It speaks the MOTIS API and covers much of Europe. For Germany it
+ * has the national timetable and its real-time data, and both take in the long-distance trains. Its walks are routed
+ * on OpenStreetMap, so they follow the streets.
  *
  * <p>Its terms ask every request to name the app and a contact, ask the app to credit it with a link to the sources of
  * its data, and ask apps to stay light. Departure boards from here are refreshed once a minute, and routes are only
@@ -33,6 +36,7 @@ import org.json.JSONObject;
  */
 final class TransitousSource implements TransitSource
 {
+  static final String ID = "transitous";
   private static final String BASE_URL = "https://api.transitous.org/api/";
   private static final String CONTACT = "https://github.com/ephemer4l/organicmaps";
   private static final String CREDIT_URL = "https://transitous.org/sources/";
@@ -43,6 +47,9 @@ final class TransitousSource implements TransitSource
   private static final long REFRESH_INTERVAL_MS = 60_000;
   /** A departure that left longer ago than this is no longer on the board. */
   private static final long DEPARTED_SLACK_MS = 60_000;
+  /** What the Deutschlandticket covers: everything but long-distance trains, coaches, planes and taxis on demand. */
+  private static final String REGIONAL_MODES =
+      "TRAM,SUBWAY,FERRY,BUS,REGIONAL_RAIL,SUBURBAN,FUNICULAR,AERIAL_LIFT,OTHER";
 
   @NonNull
   private final String mUserAgent;
@@ -60,7 +67,7 @@ final class TransitousSource implements TransitSource
   @Override
   public String getId()
   {
-    return "transitous";
+    return ID;
   }
 
   @WorkerThread
@@ -99,20 +106,40 @@ final class TransitousSource implements TransitSource
   @WorkerThread
   @NonNull
   @Override
-  public List<GtiRoute> getRoutes(double fromLat, double fromLon, @NonNull Destination to, int count)
+  public List<GtiRoute> getRoutes(@NonNull Start from, @NonNull Destination to, int count, @NonNull Options options)
       throws GtiException
   {
-    // Routed transfers make the walks between two stops follow the paths as well.
-    final String query = "v6/plan?fromPlace=" + latLon(fromLat, fromLon) + "&toPlace=" + latLon(to.mLat, to.mLon)
-                       + "&numItineraries=" + count + "&detailedTransfers=true&useRoutedTransfers=true";
     try
     {
-      return parseRoutes(new JSONObject(get(query)), count, to.mName, mLanguage);
+      return parseRoutes(new JSONObject(get(planQuery(from, to, count, options))), count, to.mName, mLanguage);
     }
     catch (JSONException e)
     {
       throw unreadable(e);
     }
+  }
+
+  /** The plan request for a search. Routed transfers make the walks between two stops follow the paths as well. */
+  @VisibleForTesting
+  @NonNull
+  static String planQuery(@NonNull Start from, @NonNull Destination to, int count, @NonNull Options options)
+      throws GtiException
+  {
+    final StringBuilder query = new StringBuilder("v6/plan?fromPlace=");
+    query.append(from.mStopId != null ? encode(from.mStopId) : latLon(from.mLat, from.mLon));
+    query.append("&toPlace=").append(latLon(to.mLat, to.mLon));
+    query.append("&numItineraries=").append(count).append("&detailedTransfers=true&useRoutedTransfers=true");
+    if (options.mTimeMillis != 0)
+    {
+      final String time = Instant.ofEpochMilli(options.mTimeMillis).truncatedTo(ChronoUnit.SECONDS).toString();
+      query.append("&time=").append(encode(time));
+      if (options.mArriveBy)
+        query.append("&arriveBy=true");
+    }
+    // MOTIS splits the list at its commas, so they stay as they are.
+    if (options.mRegionalOnly)
+      query.append("&transitModes=").append(REGIONAL_MODES);
+    return query.toString();
   }
 
   @WorkerThread
@@ -604,11 +631,21 @@ final class TransitousSource implements TransitSource
     }
   }
 
-  /** The line as riders know it, such as "U3" or "25". */
+  /**
+   * The line as riders know it, such as "U3" or "25". Long-distance trains go by their number instead. The national
+   * timetable gives them only the number of their route, so "ICE 1003" comes from the name of the trip.
+   */
+  @VisibleForTesting
   @Nullable
-  private static String lineName(@NonNull JSONObject trip)
+  static String lineName(@NonNull JSONObject trip)
   {
-    for (String key : new String[] {"routeShortName", "displayName", "tripShortName", "routeLongName"})
+    final String mode = GtiClient.optString(trip, "mode");
+    final boolean longDistance =
+        "HIGHSPEED_RAIL".equals(mode) || "LONG_DISTANCE".equals(mode) || "NIGHT_RAIL".equals(mode);
+    final String[] keys = longDistance
+                            ? new String[] {"displayName", "tripShortName", "routeShortName", "routeLongName"}
+                            : new String[] {"routeShortName", "displayName", "tripShortName", "routeLongName"};
+    for (String key : keys)
     {
       final String name = GtiClient.optString(trip, key);
       if (name != null)

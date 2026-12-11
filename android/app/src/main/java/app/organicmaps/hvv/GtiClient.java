@@ -115,7 +115,16 @@ public final class GtiClient
   @NonNull
   public List<GtiRoute> getRoutes(@NonNull GtiPlace start, @NonNull GtiPlace dest, int count) throws GtiException
   {
-    return parseRoutes(call("getRoute", routeRequest(start, dest, count)), count);
+    return getRoutes(start, dest, count, TransitSource.Options.NOW);
+  }
+
+  /** Asks getRoute as {@link #getRoutes(GtiPlace, GtiPlace, int)} does, for the time that the options name. */
+  @WorkerThread
+  @NonNull
+  List<GtiRoute> getRoutes(@NonNull GtiPlace start, @NonNull GtiPlace dest, int count,
+                           @NonNull TransitSource.Options options) throws GtiException
+  {
+    return parseRoutes(call("getRoute", routeRequest(start, dest, count, options)), count);
   }
 
   /**
@@ -244,19 +253,25 @@ public final class GtiClient
   @NonNull
   static JSONObject routeRequest(@NonNull GtiPlace start, @NonNull GtiPlace dest, int count) throws GtiException
   {
+    return routeRequest(start, dest, count, TransitSource.Options.NOW);
+  }
+
+  @VisibleForTesting
+  @NonNull
+  static JSONObject routeRequest(@NonNull GtiPlace start, @NonNull GtiPlace dest, int count,
+                                 @NonNull TransitSource.Options options) throws GtiException
+  {
     final JSONObject request = new JSONObject();
     try
     {
-      final JSONObject time = new JSONObject();
-      time.put("date", "heute");
-      time.put("time", "jetzt");
       request.put("start", start.toSdName());
       request.put("dest", dest.toSdName());
-      request.put("time", time);
-      request.put("timeIsDeparture", true);
-      // The first connection that leaves now, and the ones after it.
-      request.put("schedulesBefore", 0);
-      request.put("schedulesAfter", Math.max(0, count - 1));
+      request.put("time", GtiLeg.gtiTime(options.mTimeMillis));
+      request.put("timeIsDeparture", !options.mArriveBy);
+      // The connection that leaves first from the time on, and the ones after it. When arriving by the time, the
+      // one that arrives last before it, and the ones before it.
+      request.put("schedulesBefore", options.mArriveBy ? Math.max(0, count - 1) : 0);
+      request.put("schedulesAfter", options.mArriveBy ? 0 : Math.max(0, count - 1));
       request.put("realtime", "REALTIME");
       request.put("withPaths", true);
       // Following a connection uses them to warn at the stop before the one to get off at.

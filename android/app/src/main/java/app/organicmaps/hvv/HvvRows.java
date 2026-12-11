@@ -5,6 +5,7 @@ import android.graphics.Paint;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.format.DateUtils;
 import android.text.style.ForegroundColorSpan;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -27,6 +28,8 @@ final class HvvRows
   private static final int MAX_BADGES = 5;
   /** A connection that left longer ago than this gets no "in … min". */
   private static final long DEPARTED_SLACK_MS = 60_000;
+  /** A connection that leaves later than this gets its time alone. */
+  private static final long MAX_LEAVE_IN_MINUTES = 60;
   private static final String SEPARATOR = " · ";
   /** How strongly the row of the current step or the picked connection is tinted with the accent colour. */
   private static final int HIGHLIGHT_ALPHA = 0x2E;
@@ -161,8 +164,8 @@ final class HvvRows
     final long end = route.getEndMillis();
     if (start != GtiLeg.UNKNOWN_TIME && end != GtiLeg.UNKNOWN_TIME)
     {
-      parts.add(context.getString(R.string.hvv_connections_times, HvvUi.formatHamburgTime(context, start),
-                                  HvvUi.formatHamburgTime(context, end)));
+      parts.add(context.getString(R.string.hvv_connections_times, HvvUi.formatTime(context, start),
+                                  HvvUi.formatTime(context, end)));
     }
     final int duration = route.getDurationMinutes();
     if (duration >= 0)
@@ -177,7 +180,10 @@ final class HvvRows
     return TextUtils.join(SEPARATOR, parts);
   }
 
-  /** How soon to set off, such as "in 4 min", or nothing for a connection that has already left. */
+  /**
+   * How soon to set off, such as "in 4 min", or the day for a connection on another day. A connection that has
+   * already left, or leaves later today than the next hour, gets nothing: its time says enough.
+   */
   @NonNull
   private static String leaveText(@NonNull Context context, long startMillis)
   {
@@ -186,7 +192,11 @@ final class HvvRows
     final long untilStart = startMillis - System.currentTimeMillis();
     if (untilStart < -DEPARTED_SLACK_MS)
       return "";
+    if (!DateUtils.isToday(startMillis))
+      return HvvUi.formatDay(context, startMillis);
     final long minutes = untilStart / 60_000;
+    if (minutes > MAX_LEAVE_IN_MINUTES)
+      return "";
     return minutes <= 0 ? context.getString(R.string.hvv_departures_now)
                         : context.getString(R.string.hvv_connections_leave_in, (int) minutes);
   }
@@ -213,7 +223,7 @@ final class HvvRows
         final long time = stop.getArrivalMillis() != GtiLeg.UNKNOWN_TIME ? stop.getArrivalMillis()
                                                                           : stop.getLeaveMillis();
         if (time != GtiLeg.UNKNOWN_TIME)
-          text.append(HvvUi.formatHamburgTime(context, time)).append(' ');
+          text.append(HvvUi.formatTime(context, time)).append(' ');
         text.append(stop.getName() == null ? "?" : stop.getName());
         if (i < stopsPassed)
           text.setSpan(new ForegroundColorSpan(dimmedColor), start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -234,7 +244,7 @@ final class HvvRows
   {
     if (millis != GtiLeg.UNKNOWN_TIME)
     {
-      text.append(HvvUi.formatHamburgTime(context, millis));
+      text.append(HvvUi.formatTime(context, millis));
       if (delayMinutes > 0)
       {
         text.append(' ');

@@ -103,14 +103,45 @@ final class HvvTripText
     }
   }
 
-  /** The alert for a problem after which another connection is followed: the problem, then the new first step. */
+  /**
+   * The alert for a problem after which another connection is followed: the problem, the new first step, and when
+   * the new connection arrives.
+   *
+   * @param stayOn whether the new connection keeps the user on the vehicle they are on.
+   * @param plannedEnd when the connection given up was to arrive, or {@link GtiLeg#UNKNOWN_TIME}.
+   */
   @NonNull
-  static Lines rerouted(@NonNull Context context, @NonNull Lines problem, @NonNull HvvTrip next, long now)
+  static Lines replanned(@NonNull Context context, @NonNull Lines problem, @NonNull HvvTrip next, boolean stayOn,
+                         long plannedEnd, long now)
   {
-    final Lines step = describe(context, next, now);
-    final String text = context.getString(R.string.hvv_rerouted_text) + "\n" + step.mTitle
-                      + (step.mText.isEmpty() ? "" : "\n" + step.mText);
-    return new Lines(problem.mTitle, text);
+    final Lines step = stayOn && next.getCurrentRide() < next.getRideCount() ? stayOnLines(context, next)
+                                                                             : describe(context, next, now);
+    final StringBuilder text = new StringBuilder(context.getString(R.string.hvv_rerouted_text));
+    text.append('\n').append(step.mTitle);
+    if (!step.mText.isEmpty())
+      text.append('\n').append(step.mText);
+    final long end = next.getEndMillis();
+    if (end != GtiLeg.UNKNOWN_TIME)
+    {
+      String arrive = context.getString(R.string.hvv_step_arrive_about, time(context, end));
+      final long later = plannedEnd == GtiLeg.UNKNOWN_TIME ? 0 : (end - plannedEnd) / 60_000;
+      if (later > 0)
+        arrive = join(arrive, context.getString(R.string.hvv_replan_later, (int) later));
+      text.append('\n').append(arrive);
+    }
+    return new Lines(problem.mTitle, text.toString());
+  }
+
+  /** Staying on the vehicle the user is on: up to which stop, and what to do there. */
+  @NonNull
+  private static Lines stayOnLines(@NonNull Context context, @NonNull HvvTrip trip)
+  {
+    final int ride = trip.getCurrentRide();
+    final GtiLeg leg = trip.rideLeg(ride);
+    final String stop = leg.getToName();
+    final String title = stop == null ? rideTitle(context, leg)
+                                      : context.getString(R.string.hvv_step_stay_on, lineOf(leg), stop);
+    return new Lines(title, thenText(context, trip, ride));
   }
 
   /** A distance to walk rounded as a person would say it. */
@@ -319,7 +350,7 @@ final class HvvTripText
   @NonNull
   static String time(@NonNull Context context, long millis)
   {
-    return millis == GtiLeg.UNKNOWN_TIME ? "?" : HvvUi.formatHamburgTime(context, millis);
+    return millis == GtiLeg.UNKNOWN_TIME ? "?" : HvvUi.formatTime(context, millis);
   }
 
   @NonNull

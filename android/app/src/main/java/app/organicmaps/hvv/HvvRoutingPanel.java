@@ -1,10 +1,14 @@
 package app.organicmaps.hvv;
 
+import android.app.DatePickerDialog;
+import android.app.TimePickerDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.format.DateFormat;
 import android.view.View;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
@@ -14,16 +18,22 @@ import app.organicmaps.R;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.util.UiUtils;
 import app.organicmaps.util.Utils;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import java.util.Calendar;
 import java.util.List;
 
 /**
- * The HVV connections in the public transport tab of route planning. They take the place of the app's own public
+ * The connections in the public transport tab of route planning. They take the place of the app's own public
  * transport route. Tapping a connection draws it on the map, and tapping it again lists its legs. Start follows it.
+ * Above them sit the time to travel at and a switch that leaves out the trains the Deutschlandticket doesn't cover.
+ * The switch only shows when Transitous answers.
  */
 public final class HvvRoutingPanel implements HvvConnections.Listener
 {
   /** How often the "in 4 min" figures are brought up to date while the panel is on screen. */
   private static final long TICK_MS = 30_000;
+  /** Following can start this long before the connection leaves. */
+  private static final long MAX_START_AHEAD_MS = 60 * 60_000L;
 
   @NonNull
   private final View mFrame;
@@ -35,6 +45,10 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
   private final LinearLayout mRows;
   @NonNull
   private final TextView mCredit;
+  @NonNull
+  private final TextView mTime;
+  @NonNull
+  private final CheckBox mRegional;
   /** Runs whenever the panel has changed its contents, so that its host can resize and update Start. */
   @NonNull
   private final Runnable mOnChanged;
@@ -57,6 +71,13 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     mStatusColors = mStatus.getTextColors();
     mRows = frame.findViewById(R.id.hvv_routing_rows);
     mCredit = frame.findViewById(R.id.hvv_routing_credit);
+    mTime = frame.findViewById(R.id.hvv_routing_time);
+    mRegional = frame.findViewById(R.id.hvv_routing_regional);
+    mTime.setOnClickListener(v -> chooseTime());
+    mRegional.setOnClickListener(v -> {
+      HvvConnections.setRegionalOnly(v.getContext(), mRegional.isChecked());
+      searchAgain();
+    });
     mStatus.setOnClickListener(v -> onStatusClicked());
     mCredit.setOnClickListener(v -> {
       final String url = HvvConnections.getCreditUrl();
@@ -94,11 +115,17 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     UiUtils.hide(mFrame);
   }
 
-  /** Whether there is a connection to start following. */
+  /**
+   * Whether there is a connection to start following. One that leaves more than an hour from now is only for looking
+   * at, since following it would keep the position on for all that time.
+   */
   public boolean canStart()
   {
     final GtiRoute route = HvvConnections.getSelectedRoute();
-    return route != null && !HvvConnections.isLoading();
+    if (route == null || HvvConnections.isLoading())
+      return false;
+    final long start = route.getStartMillis();
+    return start == GtiLeg.UNKNOWN_TIME || start - System.currentTimeMillis() <= MAX_START_AHEAD_MS;
   }
 
   @Override
@@ -118,6 +145,50 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
       searchAgain();
   }
 
+  /** Asks whether to leave now, to leave at a time or to arrive by one, and then for the day and the time. */
+  private void chooseTime()
+  {
+    final Context context = mFrame.getContext();
+    final CharSequence[] items = {context.getString(R.string.hvv_time_now),
+                                  context.getString(R.string.hvv_time_choose_leave),
+                                  context.getString(R.string.hvv_time_choose_arrive)};
+    new MaterialAlertDialogBuilder(context, R.style.MwmTheme_AlertDialog)
+        .setTitle(R.string.hvv_time_title)
+        .setItems(items, (dialog, which) -> {
+          if (which == 0)
+          {
+            HvvConnections.setTime(0, false);
+            searchAgain();
+          }
+          else
+            chooseDayAndTime(context, which == 2);
+        })
+        .show();
+  }
+
+  /** Asks for the day, then for the time, starting from the time chosen before or from now. */
+  private static void chooseDayAndTime(@NonNull Context context, boolean arriveBy)
+  {
+    final long chosen = HvvConnections.getTimeMillis();
+    final Calendar calendar = Calendar.getInstance();
+    if (chosen != 0)
+      calendar.setTimeInMillis(chosen);
+    final DatePickerDialog days = new DatePickerDialog(context, (view, year, month, day) -> {
+      calendar.set(year, month, day);
+      new TimePickerDialog(context, (timeView, hour, minute) -> {
+        calendar.set(Calendar.HOUR_OF_DAY, hour);
+        calendar.set(Calendar.MINUTE, minute);
+        calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
+        HvvConnections.setTime(calendar.getTimeInMillis(), arriveBy);
+        searchAgain();
+      }, calendar.get(Calendar.HOUR_OF_DAY), calendar.get(Calendar.MINUTE), DateFormat.is24HourFormat(context)).show();
+    }, calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH));
+    // Connections that have left are of no use, and the sources keep no timetable from long ago.
+    days.getDatePicker().setMinDate(System.currentTimeMillis() - 1000);
+    days.show();
+  }
+
   /** Plans the route again. That searches the connections again. */
   private static void searchAgain()
   {
@@ -133,6 +204,9 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     final Context context = mFrame.getContext();
     mRows.removeAllViews();
     UiUtils.hide(mCredit);
+    mTime.setText(timeText(context));
+    mRegional.setChecked(HvvConnections.isRegionalOnly(context));
+    UiUtils.showIf(HvvConnections.canLeaveOutLongDistance(), mRegional);
 
     final List<GtiRoute> routes = HvvConnections.getRoutes();
     final GtiException error = HvvConnections.getError();
@@ -169,6 +243,18 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     if (creditName != null && !HvvConnections.isLoading())
       UiUtils.setTextAndShow(mCredit, context.getString(R.string.hvv_data_credit, creditName));
     mOnChanged.run();
+  }
+
+  /** For example "Leave now", "Leave at 14:30" or "Arrive by Sat, 12 Dec, 9:00". */
+  @NonNull
+  private static String timeText(@NonNull Context context)
+  {
+    final long time = HvvConnections.getTimeMillis();
+    if (time == 0)
+      return context.getString(R.string.hvv_time_now);
+    final String when = HvvUi.formatTimeAndDay(context, time);
+    return context.getString(HvvConnections.isArriveBy() ? R.string.hvv_time_arrive_by : R.string.hvv_time_leave_at,
+                             when);
   }
 
   private void setStatus(@NonNull String text, boolean isError)

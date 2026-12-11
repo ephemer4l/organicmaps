@@ -1,10 +1,12 @@
 package app.organicmaps.hvv;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
+import androidx.annotation.WorkerThread;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.hvv.HvvRouteLayer;
 import app.organicmaps.sdk.location.LocationState;
@@ -15,9 +17,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The HVV connections of route planning: the last search, the connection picked among its answers, and its drawing
- * on the map. They stay as they are while the planning sheet is closed and opened again, and a new search replaces
- * them.
+ * The public transport connections of route planning: the last search, the connection picked among its answers, and
+ * its drawing on the map. They stay as they are while the planning sheet is closed and opened again, and a new search
+ * replaces them. The time to search for and the choice of trains are kept here too.
  *
  * <p>The picked connection can be followed. That starts a trip of its own, and the trip goes on whatever is searched
  * or picked here afterwards.
@@ -35,6 +37,12 @@ public final class HvvConnections
   public static final int MAX_CONNECTIONS = 4;
   /** A connection that left longer ago than this is not picked on its own. */
   private static final long PICK_SLACK_MS = 60_000;
+  private static final String PREFS_NAME = "hvv_connections";
+  private static final String PREF_REGIONAL_ONLY = "regional_only";
+
+  /** The time the connections are searched for, or 0 for now, and whether it is the time to arrive by. */
+  private static long sTimeMillis;
+  private static boolean sArriveBy;
 
   private static final List<Listener> sListeners = new ArrayList<>();
   @Nullable
@@ -120,16 +128,67 @@ public final class HvvConnections
     return sRoutes == null || sSelected < 0 || sSelected >= sRoutes.size() ? null : sRoutes.get(sSelected);
   }
 
+  /** The time the connections are searched for, or 0 for now. */
+  public static long getTimeMillis()
+  {
+    return sTimeMillis;
+  }
+
+  /** Whether the time is the one to arrive by rather than to leave at. */
+  public static boolean isArriveBy()
+  {
+    return sArriveBy;
+  }
+
+  /** Sets the time for the next search: a moment to leave at or to arrive by, or 0 for leaving now. */
+  @MainThread
+  public static void setTime(long millis, boolean arriveBy)
+  {
+    sTimeMillis = millis;
+    sArriveBy = arriveBy && millis != 0;
+  }
+
+  /** Whether only the trains that the Deutschlandticket covers count. The choice is kept. */
+  public static boolean isRegionalOnly(@NonNull Context context)
+  {
+    return prefs(context).getBoolean(PREF_REGIONAL_ONLY, false);
+  }
+
+  public static void setRegionalOnly(@NonNull Context context, boolean regionalOnly)
+  {
+    prefs(context).edit().putBoolean(PREF_REGIONAL_ONLY, regionalOnly).apply();
+  }
+
+  /** The options for a search now: the chosen time, and the choice of trains. */
+  @NonNull
+  static TransitSource.Options options(@NonNull Context context)
+  {
+    return new TransitSource.Options(sTimeMillis, sArriveBy, isRegionalOnly(context));
+  }
+
+  /** Whether the connections come from Transitous. Only Transitous can leave out the long-distance trains. */
+  public static boolean canLeaveOutLongDistance()
+  {
+    return sSource != null && sSource.getId().equals(TransitousSource.ID);
+  }
+
+  @NonNull
+  private static SharedPreferences prefs(@NonNull Context context)
+  {
+    return context.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+  }
+
   /**
    * Starts a search for the connections from a position to a place. It replaces any earlier search and removes the
-   * connection drawn for that one.
+   * connection drawn for that one. GTI only knows the HVV area, so when it finds no connection, Transitous is asked
+   * instead.
    *
    * @param onDone runs on the main thread once the answer or an error is in. It doesn't run for a search that another
    *     one or {@link #reset} replaced.
    */
   @MainThread
   public static void search(@NonNull TransitSource source, @NonNull TransitSource.Destination to, double fromLat,
-                            double fromLon, @Nullable Runnable onDone)
+                            double fromLon, @NonNull TransitSource.Options options, @Nullable Runnable onDone)
   {
     clearRoute();
     sRoutes = null;
@@ -144,37 +203,95 @@ public final class HvvConnections
     notifyListeners();
 
     HvvDepartures.execute(() -> {
-      List<GtiRoute> routes = null;
-      GtiException error = null;
-      try
-      {
-        routes = source.getRoutes(fromLat, fromLon, to, MAX_CONNECTIONS);
-      }
-      catch (GtiException e)
-      {
-        error = e;
-      }
-      catch (RuntimeException e)
-      {
-        // An answer that the parsers didn't expect must not take the app down.
-        Logger.e(TAG, "The connection search failed", e);
-        error = new GtiException(GtiException.Kind.SERVER, String.valueOf(e.getMessage()), e);
-      }
-      final List<GtiRoute> foundRoutes = routes;
-      final GtiException foundError = error;
-      UiThread.run(() -> onSearched(generation, foundRoutes, foundError, onDone));
+      final Found found = find(source, TransitSource.Start.atPoint(fromLat, fromLon), to, options);
+      UiThread.run(() -> onSearched(generation, found, onDone));
     });
   }
 
+  /** The connections that a search found, the error it ended with, and the source that answered it. */
+  static final class Found
+  {
+    @Nullable
+    final List<GtiRoute> mRoutes;
+    @Nullable
+    final GtiException mError;
+    @NonNull
+    final TransitSource mSource;
+
+    Found(@Nullable List<GtiRoute> routes, @Nullable GtiException error, @NonNull TransitSource source)
+    {
+      mRoutes = routes;
+      mError = error;
+      mSource = source;
+    }
+  }
+
+  /** Searches with the source, and with Transitous after GTI when GTI finds nothing or fails on its side. */
+  @WorkerThread
+  @NonNull
+  static Found find(@NonNull TransitSource source, @NonNull TransitSource.Start from,
+                    @NonNull TransitSource.Destination to, @NonNull TransitSource.Options options)
+  {
+    return find(source, TransitSource.fallbackFor(source), from, to, options);
+  }
+
+  /**
+   * Searches with the source, and with the fallback if there is one and the source finds nothing or fails on its
+   * side. A rejected login is shown as it is, so that it can be fixed, and without a network the fallback can't
+   * answer either.
+   */
+  @VisibleForTesting
+  @WorkerThread
+  @NonNull
+  static Found find(@NonNull TransitSource source, @Nullable TransitSource fallback,
+                    @NonNull TransitSource.Start from, @NonNull TransitSource.Destination to,
+                    @NonNull TransitSource.Options options)
+  {
+    final Found first = findWith(source, from, to, options);
+    final GtiException error = first.mError;
+    final boolean fallBack = first.mRoutes != null ? first.mRoutes.isEmpty()
+                                                   : error != null && error.getKind() != GtiException.Kind.AUTH
+                                                         && error.getKind() != GtiException.Kind.NETWORK;
+    if (fallback == null || !fallBack)
+      return first;
+    // GTI's stops mean nothing to Transitous, so it starts from where the stop lies.
+    final TransitSource.Start point = TransitSource.Start.atPoint(from.mLat, from.mLon);
+    return findWith(fallback, from.mStopId == null ? from : point, to, options);
+  }
+
+  @WorkerThread
+  @NonNull
+  private static Found findWith(@NonNull TransitSource source, @NonNull TransitSource.Start from,
+                                @NonNull TransitSource.Destination to, @NonNull TransitSource.Options options)
+  {
+    try
+    {
+      return new Found(source.getRoutes(from, to, MAX_CONNECTIONS, options), null, source);
+    }
+    catch (GtiException e)
+    {
+      return new Found(null, e, source);
+    }
+    catch (RuntimeException e)
+    {
+      // An answer that the parsers didn't expect must not take the app down.
+      Logger.e(TAG, "The connection search failed", e);
+      return new Found(null, new GtiException(GtiException.Kind.SERVER, String.valueOf(e.getMessage()), e), source);
+    }
+  }
+
   @MainThread
-  private static void onSearched(int generation, @Nullable List<GtiRoute> routes, @Nullable GtiException error,
-                                 @Nullable Runnable onDone)
+  private static void onSearched(int generation, @NonNull Found found, @Nullable Runnable onDone)
   {
     if (generation != sGeneration)
       return;
+    final List<GtiRoute> routes = found.mRoutes;
     sLoading = false;
     sRoutes = routes;
-    sError = error;
+    sError = found.mError;
+    sSource = found.mSource;
+    sCreditName = found.mSource.getCreditName();
+    sCreditUrl = found.mSource.getCreditUrl();
     if (routes != null)
     {
       final int pick = pickFirst(routes, System.currentTimeMillis());

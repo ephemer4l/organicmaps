@@ -33,8 +33,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Live HVV departures for the stop shown in the place page, taken from Hochbahn's Geofox GTI with a login and from
- * Transitous without one.
+ * Live departures for the stop shown in the place page. In the HVV area they come from Hochbahn's Geofox GTI with a
+ * login and from Transitous without one, and elsewhere from Transitous.
  *
  * <p>The section sits in the place page preview, right under the lines that serve the stop. It looks for the station
  * within a few hundred metres of the stop, lists the next departures with their delays and refreshes them while it
@@ -94,8 +94,7 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
   /** Whether the place page should carry this section for the given object at all. */
   public static boolean isShownFor(@Nullable MapObject mapObject)
   {
-    return mapObject != null && mapObject.isPublicTransportStop()
-        && HvvDepartures.isInArea(mapObject.getLat(), mapObject.getLon());
+    return mapObject != null && mapObject.isPublicTransportStop();
   }
 
   @Nullable
@@ -244,7 +243,7 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
       return;
 
     if (mSource == null)
-      mSource = TransitSource.current(requireContext());
+      mSource = TransitSource.forPlace(requireContext(), mStop.getLat(), mStop.getLon());
     mLoading = true;
     render();
 
