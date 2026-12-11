@@ -40,6 +40,8 @@ android {
     }
 
     release {
+      // This fork's releases install next to the official app as app.organicmaps.hvv.
+      applicationIdSuffix '.hvv'
       // Without the release keys, releases are signed with the debug key.
       signingConfig = securityPropertiesFileExists ? signingConfigs.release : signingConfigs.debug
     }
