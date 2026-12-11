@@ -9,7 +9,8 @@ import java.util.List;
 
 /**
  * Where the HVV sections get their data: Hochbahn's GTI for a user with a Geofox login, and Transitous for everyone
- * else. Outside the HVV area Transitous is the only source. Both answer in the same model classes.
+ * else. Outside the HVV area Transitous is the only source. Without internet, HVV's timetable in the app plans
+ * connections inside the area. They all answer in the same model classes.
  */
 interface TransitSource
 {
@@ -114,6 +115,13 @@ interface TransitSource
     return new TransitousSource(BuildConfig.VERSION_NAME, HvvDepartures.gtiLanguage());
   }
 
+  /** The timetable in the app, for planning without internet. */
+  @NonNull
+  static TransitSource offline(@NonNull Context context)
+  {
+    return new OfflineSource(context, HvvDepartures.gtiLanguage());
+  }
+
   /** The source for a stop: the current one inside the HVV area, and Transitous elsewhere. */
   @NonNull
   static TransitSource forPlace(@NonNull Context context, double lat, double lon)
@@ -132,13 +140,16 @@ interface TransitSource
   /**
    * The source with the given id, so that a followed connection keeps asking the source that found it.
    *
-   * @return the source, or null if it can't be had any more. GTI can't be had once the login is removed.
+   * @return the source, or null if it can't be had any more. GTI can't be had once the login is removed, and the
+   *     timetable can't be had in a build without one.
    */
   @Nullable
   static TransitSource byId(@NonNull Context context, @NonNull String id)
   {
     if (id.equals(TransitousSource.ID))
       return transitous();
+    if (id.equals(OfflineSource.ID))
+      return OfflineTimetable.isAvailable(context) ? offline(context) : null;
     if (id.equals(GtiSource.ID))
     {
       final TransitSource current = current(context);

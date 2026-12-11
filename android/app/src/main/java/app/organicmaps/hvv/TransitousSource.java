@@ -656,7 +656,7 @@ final class TransitousSource implements TransitSource
 
   /** GTFS gives the track alone, so it gets the word for it in front, as GTI's platforms have. */
   @Nullable
-  private static String platform(@Nullable String track, @NonNull String type, @NonNull String language)
+  static String platform(@Nullable String track, @NonNull String type, @NonNull String language)
   {
     if (track == null)
       return null;

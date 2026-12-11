@@ -27,6 +27,7 @@
   <string name="hvv_connections_loading">Looking for connections…</string>
   <string name="hvv_connections_none">No connection to this place was found. Tap to search again.</string>
   <string name="hvv_connections_error_rate">Too many requests. Try again in a minute.</string>
+  <string name="hvv_connections_error_offline">The server can\'t be reached. Tap to plan offline.</string>
   <!-- %1$s is when the connection leaves, %2$s when it arrives. -->
   <string name="hvv_connections_times">%1$s – %2$s</string>
   <string name="hvv_connections_direct">direct</string>
@@ -50,6 +51,12 @@
   <string name="hvv_time_title">When do you want to travel?</string>
   <string name="hvv_time_choose_leave">Leave at a time…</string>
   <string name="hvv_time_choose_arrive">Arrive by a time…</string>
+  <!-- Offline, the connections come from the timetable in the app inside the HVV area and from the app's own routing
+       elsewhere. Neither has live times. -->
+  <string name="hvv_time_plan_offline">Plan offline</string>
+  <string name="hvv_time_plan_live">Plan with live data</string>
+  <!-- %1$s is the time the connections are searched for, such as "Leave now". -->
+  <string name="hvv_time_offline">%1$s · offline</string>
   <!-- %1$s is a day such as "Sat, 12 Dec", %2$s a time. -->
   <string name="hvv_day_and_time">%1$s, %2$s</string>
   <!-- Leaves out ICE, IC, EC and the other long-distance trains. The Deutschlandticket doesn't cover them. -->

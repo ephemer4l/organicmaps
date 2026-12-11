@@ -1,0 +1,647 @@
+package app.organicmaps.hvv;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * Plans connections on the offline timetable with RAPTOR. A search goes round by round. The first round reaches every
+ * stop that one ride from the stops near the start gets to, the next one every stop that a change and a second ride
+ * get to, and so on. A round keeps a stop only where it gets there earlier than any round before.
+ *
+ * <p>A search forwards finds the earliest arrival from a time on. A connection shouldn't have the user wait at a stop
+ * for nothing, so the same search then goes backwards from that arrival and finds the latest departure that still
+ * makes it. Arriving by a time goes the other way round.
+ *
+ * <p>Times count in seconds from the base of a {@link OfflineTimetable.DayView}.
+ */
+final class OfflineRouter
+{
+  /** Rides in one connection at most. */
+  static final int MAX_RIDES = 8;
+  /** Changing at the same stop takes this long. */
+  static final int CHANGE_S = 60;
+  /** A change counts as this much travel time. A connection with fewer changes then wins a close race. */
+  static final int CHANGE_PENALTY_S = 120;
+  /** A search looks this far past its time. */
+  static final int HORIZON_S = 8 * 60 * 60;
+
+  private static final int INF = Integer.MAX_VALUE;
+  private static final int NEG = Integer.MIN_VALUE;
+
+  /** The stops near one end of a connection, and how many seconds walking between them and that end takes. */
+  static final class Ends
+  {
+    final int[] mStops;
+    final int[] mSeconds;
+
+    Ends(@NonNull int[] stops, @NonNull int[] seconds)
+    {
+      mStops = stops;
+      mSeconds = seconds;
+    }
+  }
+
+  /** One step of a connection. */
+  static final class Part
+  {
+    static final int ACCESS = 0;
+    static final int RIDE = 1;
+    static final int FOOT = 2;
+    static final int EGRESS = 3;
+
+    final int mKind;
+    /** The stop that a ride or a footpath starts at, or the stop that the walk to the destination leaves. */
+    final int mFrom;
+    /** The stop that a ride or a footpath ends at, or the stop that the walk from the start goes to. */
+    final int mTo;
+    final int mPattern;
+    /** The trip of a ride, as its index in the day view. */
+    final int mInstance;
+    final int mBoard;
+    final int mAlight;
+    /** How long a walk takes. */
+    final int mSeconds;
+
+    Part(int kind, int from, int to, int pattern, int instance, int board, int alight, int seconds)
+    {
+      mKind = kind;
+      mFrom = from;
+      mTo = to;
+      mPattern = pattern;
+      mInstance = instance;
+      mBoard = board;
+      mAlight = alight;
+      mSeconds = seconds;
+    }
+  }
+
+  /** A connection: when it leaves the start, when it gets to the destination, and its steps in order. */
+  static final class Journey
+  {
+    final int mDeparture;
+    final int mArrival;
+    @NonNull
+    final List<Part> mParts;
+
+    Journey(int departure, int arrival, @NonNull List<Part> parts)
+    {
+      mDeparture = departure;
+      mArrival = arrival;
+      mParts = parts;
+    }
+  }
+
+  @NonNull
+  private final OfflineTimetable mTable;
+  @NonNull
+  private final OfflineTimetable.DayView mView;
+  private final int mStops;
+
+  // The labels of each round and stop. One is the time a ride gets there, with what the ride was and whether it was
+  // boarded after a footpath. The other is the time a footpath from another stop gets there, and that stop. In round 0
+  // the second one is the walk from the start, with its seconds in place of the stop. A backward search keeps the
+  // latest times instead: when a ride leaves, and when to set off on a footpath to it.
+  private final int[][] mRide;
+  private final int[][] mRidePattern;
+  private final int[][] mRideInstance;
+  private final int[][] mRideBoard;
+  private final int[][] mRideAlight;
+  private final boolean[][] mRideViaFoot;
+  private final int[][] mFoot;
+  private final int[][] mFootOther;
+  // The best label of each kind at a stop over all rounds so far. Footpaths go on from rides alone, so a ride label
+  // can be beaten only by an earlier ride. A footpath label is beaten by an earlier footpath, and by a ride that leaves
+  // time to change after it. Going backwards, the latest labels are the best.
+  private final int[] mBestRide;
+  private final int[] mBestFoot;
+  private final boolean[] mMarked;
+  private final boolean[] mMarkedNext;
+  private final int[] mFirstPosition;
+  private final int[] mPatternQueue;
+
+  OfflineRouter(@NonNull OfflineTimetable table, @NonNull OfflineTimetable.DayView view)
+  {
+    mTable = table;
+    mView = view;
+    mStops = table.stopCount();
+    final int rounds = MAX_RIDES + 1;
+    mRide = new int[rounds][mStops];
+    mRidePattern = new int[rounds][mStops];
+    mRideInstance = new int[rounds][mStops];
+    mRideBoard = new int[rounds][mStops];
+    mRideAlight = new int[rounds][mStops];
+    mRideViaFoot = new boolean[rounds][mStops];
+    mFoot = new int[rounds][mStops];
+    mFootOther = new int[rounds][mStops];
+    mBestRide = new int[mStops];
+    mBestFoot = new int[mStops];
+    mMarked = new boolean[mStops];
+    mMarkedNext = new boolean[mStops];
+    mFirstPosition = new int[table.patternCount()];
+    mPatternQueue = new int[table.patternCount()];
+  }
+
+  /**
+   * Connections that leave from a time on, in the order they leave. Each arrives as early as it can for its departure,
+   * and leaves as late as it can for its arrival.
+   */
+  @NonNull
+  List<Journey> leavingAt(@NonNull Ends start, @NonNull Ends destination, int time, int count)
+  {
+    final List<Journey> journeys = new ArrayList<>();
+    int cursor = time;
+    while (journeys.size() < count)
+    {
+      Journey journey = forward(start, destination, cursor, cursor + HORIZON_S);
+      if (journey == null)
+        break;
+      final Journey later = backward(start, destination, journey.mArrival, journey.mDeparture);
+      if (later != null)
+        journey = later;
+      journeys.add(journey);
+      cursor = journey.mDeparture + 60;
+    }
+    return journeys;
+  }
+
+  /**
+   * Connections that arrive by a time, in the order they leave. Each leaves as late as it can for its arrival, and
+   * arrives as early as it can for its departure.
+   */
+  @NonNull
+  List<Journey> arrivingBy(@NonNull Ends start, @NonNull Ends destination, int time, int count)
+  {
+    final List<Journey> journeys = new ArrayList<>();
+    int cursor = time;
+    while (journeys.size() < count)
+    {
+      Journey journey = backward(start, destination, cursor, cursor - HORIZON_S);
+      if (journey == null)
+        break;
+      final Journey earlier = forward(start, destination, journey.mDeparture, journey.mArrival);
+      if (earlier != null)
+        journey = earlier;
+      journeys.add(journey);
+      cursor = journey.mArrival - 60;
+    }
+    // A connection with more changes can leave later and arrive earlier than one found before it.
+    Collections.sort(journeys, (a, b) -> Integer.compare(a.mDeparture, b.mDeparture));
+    return journeys;
+  }
+
+  /**
+   * The connection that arrives first when leaving at a time. Of two that arrive close together, the one with fewer
+   * changes wins.
+   *
+   * @param limit the latest arrival that counts.
+   * @return the connection, or null if none arrives by the limit.
+   */
+  @Nullable
+  Journey forward(@NonNull Ends start, @NonNull Ends destination, int time, int limit)
+  {
+    reset(INF);
+    final int[] egress = new int[mStops];
+    Arrays.fill(egress, -1);
+    for (int i = 0; i < destination.mStops.length; i++)
+      egress[destination.mStops[i]] = destination.mSeconds[i];
+    // Nothing that gets anywhere after this can arrive in time.
+    int target = limit == INF ? INF : limit + 1;
+
+    // The walks from the start are the footpath labels of round 0.
+    for (int i = 0; i < start.mStops.length; i++)
+    {
+      final int s = start.mStops[i];
+      final int t = time + start.mSeconds[i];
+      if (t < mFoot[0][s] && t < target)
+      {
+        mFoot[0][s] = t;
+        mFootOther[0][s] = start.mSeconds[i];
+        mBestFoot[s] = t;
+        mMarked[s] = true;
+      }
+    }
+
+    // The best arrival of each round, and the stop that the walk to the destination begins at.
+    final int[] roundArrival = new int[MAX_RIDES + 1];
+    final int[] roundStop = new int[MAX_RIDES + 1];
+    Arrays.fill(roundArrival, INF);
+    for (int k = 1; k <= MAX_RIDES; k++)
+    {
+      final int queued = queuePatterns(true);
+      if (queued == 0)
+        break;
+      Arrays.fill(mMarkedNext, false);
+      for (int q = 0; q < queued; q++)
+      {
+        final int p = mPatternQueue[q];
+        final int length = mTable.patternLength(p);
+        final int first = mView.mPatternStart[p];
+        final int end = mView.mPatternStart[p + 1];
+        int instance = -1;
+        int board = -1;
+        boolean viaFoot = false;
+        for (int i = mFirstPosition[p]; i < length; i++)
+        {
+          final int s = mTable.patternStop(p, i);
+          final int flags = mTable.patternFlags(p, i);
+          if (instance >= 0 && (flags & OfflineTimetable.NO_DROP_OFF) == 0)
+          {
+            final int arrival = mTable.arrival(mView, instance, i);
+            if (arrival < mBestRide[s] && arrival < target)
+            {
+              mRide[k][s] = arrival;
+              mRidePattern[k][s] = p;
+              mRideInstance[k][s] = instance;
+              mRideBoard[k][s] = board;
+              mRideAlight[k][s] = i;
+              mRideViaFoot[k][s] = viaFoot;
+              mBestRide[s] = arrival;
+              mMarkedNext[s] = true;
+              // A connection of more rides only counts if it arrives earlier than all with fewer.
+              if (egress[s] >= 0 && arrival + egress[s] < target)
+              {
+                roundArrival[k] = arrival + egress[s];
+                roundStop[k] = s;
+                target = roundArrival[k];
+              }
+            }
+          }
+          if ((flags & OfflineTimetable.NO_PICKUP) != 0)
+            continue;
+          // When the round before has the user here: off a ride and ready for the next, or off a walk.
+          final int afterRide = mRide[k - 1][s] == INF ? INF : mRide[k - 1][s] + CHANGE_S;
+          final int afterFoot = mFoot[k - 1][s];
+          final int ready = Math.min(afterRide, afterFoot);
+          if (ready == INF)
+            continue;
+          // A trip caught here leaves no earlier than the one held, unless the one held has left already.
+          if (instance >= 0 && mTable.departure(mView, instance, i) < ready)
+            continue;
+          final int earliest = firstLeaving(i, ready, first, end);
+          if (earliest < 0)
+            continue;
+          final int departure = mTable.departure(mView, earliest, i);
+          if (instance < 0 || departure < mTable.departure(mView, instance, i))
+          {
+            instance = earliest;
+            board = i;
+            // Staying at the stop after a ride is less walking than coming on foot. It wins whenever it makes the trip.
+            viaFoot = afterRide > departure;
+          }
+        }
+      }
+      // Footpaths from the stops that this round's rides got to. They don't lead on to more footpaths.
+      for (int s = 0; s < mStops; s++)
+      {
+        if (!mMarkedNext[s] || mRide[k][s] == INF)
+          continue;
+        for (int f = mTable.mFootStart[s]; f < mTable.mFootStart[s + 1]; f++)
+        {
+          final int to = mTable.mFootTo[f];
+          final int t = mRide[k][s] + mTable.footSeconds(f);
+          final int afterRide = mBestRide[to] == INF ? INF : mBestRide[to] + CHANGE_S;
+          if (t < mBestFoot[to] && t < afterRide && t < target)
+          {
+            mFoot[k][to] = t;
+            mFootOther[k][to] = s;
+            mBestFoot[to] = t;
+            mMarkedNext[to] = true;
+          }
+        }
+      }
+      System.arraycopy(mMarkedNext, 0, mMarked, 0, mStops);
+    }
+
+    int bestRound = -1;
+    long bestScore = Long.MAX_VALUE;
+    for (int k = 1; k <= MAX_RIDES; k++)
+    {
+      if (roundArrival[k] == INF)
+        continue;
+      final long score = roundArrival[k] + (long) (k - 1) * CHANGE_PENALTY_S;
+      if (score < bestScore)
+      {
+        bestScore = score;
+        bestRound = k;
+      }
+    }
+    if (bestRound < 0)
+      return null;
+    return forwardJourney(bestRound, roundStop[bestRound], egress[roundStop[bestRound]]);
+  }
+
+  /**
+   * The connection that leaves last and still arrives by a time. Of two that leave close together, the one with fewer
+   * changes wins.
+   *
+   * @param limit the earliest departure that counts.
+   * @return the connection, or null if none leaves at the limit or later.
+   */
+  @Nullable
+  Journey backward(@NonNull Ends start, @NonNull Ends destination, int time, int limit)
+  {
+    reset(NEG);
+    final int[] access = new int[mStops];
+    Arrays.fill(access, -1);
+    for (int i = 0; i < start.mStops.length; i++)
+      access[start.mStops[i]] = start.mSeconds[i];
+    // Nothing that leaves anywhere before this can leave the start in time.
+    int bound = limit == NEG ? NEG : limit - 1;
+
+    // The walks to the destination are the footpath labels of round 0.
+    for (int i = 0; i < destination.mStops.length; i++)
+    {
+      final int s = destination.mStops[i];
+      final int t = time - destination.mSeconds[i];
+      if (t > mFoot[0][s] && t > bound)
+      {
+        mFoot[0][s] = t;
+        mFootOther[0][s] = destination.mSeconds[i];
+        mBestFoot[s] = t;
+        mMarked[s] = true;
+      }
+    }
+
+    final int[] roundDeparture = new int[MAX_RIDES + 1];
+    final int[] roundStop = new int[MAX_RIDES + 1];
+    Arrays.fill(roundDeparture, NEG);
+    for (int k = 1; k <= MAX_RIDES; k++)
+    {
+      final int queued = queuePatterns(false);
+      if (queued == 0)
+        break;
+      Arrays.fill(mMarkedNext, false);
+      for (int q = 0; q < queued; q++)
+      {
+        final int p = mPatternQueue[q];
+        final int first = mView.mPatternStart[p];
+        final int end = mView.mPatternStart[p + 1];
+        int instance = -1;
+        int alight = -1;
+        boolean viaFoot = false;
+        for (int i = mFirstPosition[p]; i >= 0; i--)
+        {
+          final int s = mTable.patternStop(p, i);
+          final int flags = mTable.patternFlags(p, i);
+          if (instance >= 0 && (flags & OfflineTimetable.NO_PICKUP) == 0)
+          {
+            final int departure = mTable.departure(mView, instance, i);
+            if (departure > mBestRide[s] && departure > bound)
+            {
+              mRide[k][s] = departure;
+              mRidePattern[k][s] = p;
+              mRideInstance[k][s] = instance;
+              mRideBoard[k][s] = i;
+              mRideAlight[k][s] = alight;
+              mRideViaFoot[k][s] = viaFoot;
+              mBestRide[s] = departure;
+              mMarkedNext[s] = true;
+              // A connection of more rides only counts if it leaves later than all with fewer.
+              if (access[s] >= 0 && departure - access[s] > bound)
+              {
+                roundDeparture[k] = departure - access[s];
+                roundStop[k] = s;
+                bound = roundDeparture[k];
+              }
+            }
+          }
+          if ((flags & OfflineTimetable.NO_DROP_OFF) != 0)
+            continue;
+          // The latest the user may be here for the round before: getting on its ride after a change, or setting off.
+          final int beforeRide = mRide[k - 1][s] == NEG ? NEG : mRide[k - 1][s] - CHANGE_S;
+          final int beforeFoot = mFoot[k - 1][s];
+          final int ready = Math.max(beforeRide, beforeFoot);
+          if (ready == NEG)
+            continue;
+          // A trip left here arrives no later than the one held, unless the one held arrives too late.
+          if (instance >= 0 && mTable.arrival(mView, instance, i) > ready)
+            continue;
+          final int latest = lastArriving(i, ready, first, end);
+          if (latest < 0)
+            continue;
+          final int arrival = mTable.arrival(mView, latest, i);
+          if (instance < 0 || arrival > mTable.arrival(mView, instance, i))
+          {
+            instance = latest;
+            alight = i;
+            // As going forwards, staying at the stop for the next ride wins over a footpath whenever it works.
+            viaFoot = beforeRide < arrival;
+          }
+        }
+      }
+      // Footpaths to the stops where this round's rides leave from.
+      for (int s = 0; s < mStops; s++)
+      {
+        if (!mMarkedNext[s] || mRide[k][s] == NEG)
+          continue;
+        for (int f = mTable.mFootInStart[s]; f < mTable.mFootInStart[s + 1]; f++)
+        {
+          final int from = mTable.mFootInFrom[f];
+          final int t = mRide[k][s] - mTable.footInSeconds(f);
+          final int beforeRide = mBestRide[from] == NEG ? NEG : mBestRide[from] - CHANGE_S;
+          if (t > mBestFoot[from] && t > beforeRide && t > bound)
+          {
+            mFoot[k][from] = t;
+            mFootOther[k][from] = s;
+            mBestFoot[from] = t;
+            mMarkedNext[from] = true;
+          }
+        }
+      }
+      System.arraycopy(mMarkedNext, 0, mMarked, 0, mStops);
+    }
+
+    int bestRound = -1;
+    long bestScore = Long.MIN_VALUE;
+    for (int k = 1; k <= MAX_RIDES; k++)
+    {
+      if (roundDeparture[k] == NEG)
+        continue;
+      final long score = roundDeparture[k] - (long) (k - 1) * CHANGE_PENALTY_S;
+      if (score > bestScore)
+      {
+        bestScore = score;
+        bestRound = k;
+      }
+    }
+    if (bestRound < 0)
+      return null;
+    return backwardJourney(bestRound, roundStop[bestRound], access[roundStop[bestRound]]);
+  }
+
+  private void reset(int empty)
+  {
+    for (int k = 0; k <= MAX_RIDES; k++)
+    {
+      Arrays.fill(mRide[k], empty);
+      Arrays.fill(mFoot[k], empty);
+    }
+    Arrays.fill(mBestRide, empty);
+    Arrays.fill(mBestFoot, empty);
+    Arrays.fill(mMarked, false);
+  }
+
+  /**
+   * Puts the patterns through the marked stops into the queue, each with the position to scan it from. That is the
+   * first marked stop going forwards and the last one going backwards.
+   *
+   * @return how many patterns are queued.
+   */
+  private int queuePatterns(boolean forward)
+  {
+    int queued = 0;
+    Arrays.fill(mFirstPosition, -1);
+    for (int s = 0; s < mStops; s++)
+    {
+      if (!mMarked[s])
+        continue;
+      for (int at = mTable.mStopPatternStart[s]; at < mTable.mStopPatternStart[s + 1]; at++)
+      {
+        final int p = mTable.mStopPatterns[at];
+        final int position = mTable.mStopPatternPos[at];
+        if (mView.mPatternStart[p] == mView.mPatternStart[p + 1])
+          continue;
+        if (mFirstPosition[p] < 0)
+        {
+          mFirstPosition[p] = position;
+          mPatternQueue[queued++] = p;
+        }
+        else if (forward ? position < mFirstPosition[p] : position > mFirstPosition[p])
+          mFirstPosition[p] = position;
+      }
+    }
+    return queued;
+  }
+
+  /**
+   * The first trip of a pattern in the day view that leaves a position at a time or later, or -1. No trip of a
+   * pattern overtakes another, so their times at each position are in order.
+   */
+  private int firstLeaving(int position, int time, int first, int end)
+  {
+    int lo = first;
+    int hi = end;
+    while (lo < hi)
+    {
+      final int mid = (lo + hi) >>> 1;
+      if (mTable.departure(mView, mid, position) < time)
+        lo = mid + 1;
+      else
+        hi = mid;
+    }
+    return lo < end ? lo : -1;
+  }
+
+  /** The last trip of a pattern in the day view that gets to a position at a time or earlier, or -1. */
+  private int lastArriving(int position, int time, int first, int end)
+  {
+    int lo = first;
+    int hi = end;
+    while (lo < hi)
+    {
+      final int mid = (lo + hi) >>> 1;
+      if (mTable.arrival(mView, mid, position) <= time)
+        lo = mid + 1;
+      else
+        hi = mid;
+    }
+    return lo > first ? lo - 1 : -1;
+  }
+
+  /** Follows the labels back from the stop where the walk to the destination begins. */
+  @NonNull
+  private Journey forwardJourney(int round, int stop, int egressSeconds)
+  {
+    final List<Part> parts = new ArrayList<>();
+    parts.add(new Part(Part.EGRESS, stop, -1, -1, -1, -1, -1, egressSeconds));
+    int k = round;
+    int s = stop;
+    boolean viaFoot = false;
+    while (true)
+    {
+      if (k == 0)
+      {
+        parts.add(new Part(Part.ACCESS, -1, s, -1, -1, -1, -1, mFootOther[0][s]));
+        break;
+      }
+      if (viaFoot)
+      {
+        final int from = mFootOther[k][s];
+        parts.add(new Part(Part.FOOT, from, s, -1, -1, -1, -1, mFoot[k][s] - mRide[k][from]));
+        s = from;
+        viaFoot = false;
+        continue;
+      }
+      final int p = mRidePattern[k][s];
+      final int board = mRideBoard[k][s];
+      final int boardStop = mTable.patternStop(p, board);
+      parts.add(new Part(Part.RIDE, boardStop, s, p, mRideInstance[k][s], board, mRideAlight[k][s], 0));
+      viaFoot = mRideViaFoot[k][s];
+      s = boardStop;
+      k--;
+    }
+    Collections.reverse(parts);
+    return timed(parts);
+  }
+
+  /** Follows the labels on from the stop where the walk from the start ends. */
+  @NonNull
+  private Journey backwardJourney(int round, int stop, int accessSeconds)
+  {
+    final List<Part> parts = new ArrayList<>();
+    parts.add(new Part(Part.ACCESS, -1, stop, -1, -1, -1, -1, accessSeconds));
+    int k = round;
+    int s = stop;
+    boolean viaFoot = false;
+    while (true)
+    {
+      if (k == 0)
+      {
+        parts.add(new Part(Part.EGRESS, s, -1, -1, -1, -1, -1, mFootOther[0][s]));
+        break;
+      }
+      if (viaFoot)
+      {
+        final int to = mFootOther[k][s];
+        parts.add(new Part(Part.FOOT, s, to, -1, -1, -1, -1, mRide[k][to] - mFoot[k][s]));
+        s = to;
+        viaFoot = false;
+        continue;
+      }
+      final int p = mRidePattern[k][s];
+      final int alight = mRideAlight[k][s];
+      final int alightStop = mTable.patternStop(p, alight);
+      parts.add(new Part(Part.RIDE, s, alightStop, p, mRideInstance[k][s], mRideBoard[k][s], alight, 0));
+      viaFoot = mRideViaFoot[k][s];
+      s = alightStop;
+      k--;
+    }
+    return timed(parts);
+  }
+
+  /**
+   * The connection's times. It leaves when the walk to its first ride has to begin, and it arrives when the walk
+   * after its last ride ends. Every connection that a search finds has a ride.
+   */
+  @NonNull
+  private Journey timed(@NonNull List<Part> parts)
+  {
+    int first = 0;
+    while (parts.get(first).mKind != Part.RIDE)
+      first++;
+    int last = parts.size() - 1;
+    while (parts.get(last).mKind != Part.RIDE)
+      last--;
+    int departure = mTable.departure(mView, parts.get(first).mInstance, parts.get(first).mBoard);
+    for (int i = 0; i < first; i++)
+      departure -= parts.get(i).mSeconds;
+    int arrival = mTable.arrival(mView, parts.get(last).mInstance, parts.get(last).mAlight);
+    for (int i = last + 1; i < parts.size(); i++)
+      arrival += parts.get(i).mSeconds;
+    return new Journey(departure, arrival, parts);
+  }
+}

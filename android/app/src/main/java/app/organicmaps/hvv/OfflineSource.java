@@ -1,0 +1,473 @@
+package app.organicmaps.hvv;
+
+import android.content.Context;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
+import androidx.annotation.WorkerThread;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * Plans connections inside the HVV area without internet, on the timetable that the build put into the app. Nothing
+ * here is live, so a followed connection goes by the timetable alone. Departure boards keep asking the live sources.
+ *
+ * <p>HVV publishes the timetable under the Datenlizenz Deutschland. The license asks for HVV to be named with a link
+ * to the dataset, and the credit under the connections does both.
+ */
+final class OfflineSource implements TransitSource
+{
+  static final String ID = "offline";
+  /** Stops up to this many metres from a point can be walked to. */
+  static final double NEAR_M = 1000;
+  /** A point without a stop that near walks to its nearest few stops up to this far. */
+  static final double FAR_M = 3000;
+  static final int FAR_STOPS = 3;
+  /** Walking all the way is offered when it takes this long at most. */
+  static final int MAX_WALK_S = 30 * 60;
+  /** A stop id from a ride names its stop only if the stop lies this close to where the ride had it. */
+  private static final double SAME_STOP_M = 50;
+  private static final String CREDIT_NAME = "hvv (dl-de/by-2-0)";
+  /** The license, for the credit when the timetable names no page. */
+  private static final String LICENSE_URL = "https://www.govdata.de/dl-de/by-2-0";
+  private static final String STOP_PREFIX = "o";
+  static final String TRIP_PREFIX = "offline:";
+
+  @NonNull
+  private final Context mContext;
+  /** "de" or "en", for the names of platforms. */
+  @NonNull
+  private final String mLanguage;
+
+  OfflineSource(@NonNull Context context, @NonNull String language)
+  {
+    mContext = context.getApplicationContext();
+    mLanguage = language;
+  }
+
+  /**
+   * Whether the timetable can plan between two points at a time. Both have to lie in the HVV area, and the timetable
+   * has to cover the day.
+   *
+   * @param timeMillis the time to leave at or to arrive by, or 0 for now.
+   */
+  static boolean canPlan(@NonNull Context context, double fromLat, double fromLon, double toLat, double toLon,
+                         long timeMillis)
+  {
+    if (!HvvDepartures.isInArea(fromLat, fromLon) || !HvvDepartures.isInArea(toLat, toLon))
+      return false;
+    final OfflineTimetable.Header header = OfflineTimetable.header(context);
+    return header != null && header.covers(timeMillis != 0 ? timeMillis : System.currentTimeMillis());
+  }
+
+  @NonNull
+  @Override
+  public String getId()
+  {
+    return ID;
+  }
+
+  /** The boards keep asking the live sources, so this source knows no station. */
+  @Nullable
+  @Override
+  public GtiStation findStation(double lat, double lon, @NonNull String stopName)
+  {
+    return null;
+  }
+
+  @NonNull
+  @Override
+  public List<GtiDeparture> getDepartures(@NonNull GtiStation station, int maxDepartures, int lookAheadMinutes)
+  {
+    return Collections.emptyList();
+  }
+
+  @WorkerThread
+  @NonNull
+  @Override
+  public List<GtiRoute> getRoutes(@NonNull Start from, @NonNull Destination to, int count, @NonNull Options options)
+      throws GtiException
+  {
+    final OfflineTimetable table = OfflineTimetable.get(mContext);
+    if (table == null)
+      throw new GtiException(GtiException.Kind.SERVER, "The timetable on the phone can't be read");
+    return plan(table, from, to, count, options, System.currentTimeMillis(), mLanguage);
+  }
+
+  /** The timetable has no live times. */
+  @Nullable
+  @Override
+  public GtiLeg refreshRide(@NonNull GtiLeg ride)
+  {
+    return null;
+  }
+
+  @Override
+  public long getRefreshIntervalMs()
+  {
+    return 60_000;
+  }
+
+  @NonNull
+  @Override
+  public String getCreditName()
+  {
+    return CREDIT_NAME;
+  }
+
+  @NonNull
+  @Override
+  public String getCreditUrl()
+  {
+    final OfflineTimetable.Header header = OfflineTimetable.header(mContext);
+    return header != null && !header.mPage.isEmpty() ? header.mPage : LICENSE_URL;
+  }
+
+  /**
+   * Plans the connections on a timetable. A walk all the way is offered too when it is as good as the best connection,
+   * and a connection that takes longer than that walk is left out.
+   *
+   * @param nowMillis the time to leave at when the options name none.
+   */
+  @VisibleForTesting
+  @NonNull
+  static List<GtiRoute> plan(@NonNull OfflineTimetable table, @NonNull Start from, @NonNull Destination to, int count,
+                             @NonNull Options options, long nowMillis, @NonNull String language) throws GtiException
+  {
+    final long timeMillis = options.mTimeMillis != 0 ? options.mTimeMillis : nowMillis;
+    if (!table.covers(timeMillis))
+      throw new GtiException(GtiException.Kind.NO_ROUTE, "The timetable on the phone has no trips that day");
+    final OfflineTimetable.DayView view = table.dayView(OfflineTimetable.dayOf(timeMillis));
+    final int time = (int) (Math.floorDiv(timeMillis, 1000L) - view.mBase);
+
+    final OfflineRouter.Ends start = startEnds(table, from);
+    final OfflineRouter.Ends end = destinationEnds(table, to.mLat, to.mLon);
+    List<OfflineRouter.Journey> journeys = Collections.emptyList();
+    if (start.mStops.length > 0 && end.mStops.length > 0)
+    {
+      final OfflineRouter router = new OfflineRouter(table, view);
+      journeys = options.mArriveBy ? router.arrivingBy(start, end, time, count)
+                                   : router.leavingAt(start, end, time, count);
+    }
+
+    // A stop that comes without a position has no walk from it.
+    final double distance = HvvDepartures.distanceMeters(from.mLat, from.mLon, to.mLat, to.mLon);
+    final int walk = Double.isNaN(distance) ? Integer.MAX_VALUE : walkSeconds(distance);
+    final boolean canWalk = walk <= MAX_WALK_S;
+    final List<GtiRoute> routes = new ArrayList<>();
+    int earliestArrival = Integer.MAX_VALUE;
+    int latestDeparture = Integer.MIN_VALUE;
+    for (OfflineRouter.Journey journey : journeys)
+    {
+      if (canWalk && journey.mArrival - journey.mDeparture >= walk)
+        continue;
+      routes.add(toRoute(table, view, journey, from, to, language));
+      earliestArrival = Math.min(earliestArrival, journey.mArrival);
+      latestDeparture = Math.max(latestDeparture, journey.mDeparture);
+    }
+    // Nothing leaves earlier than the walk when leaving at a time, so it goes first in the list. Arriving by a time,
+    // nothing leaves later than the walk, so it goes last. There the connections that leave last are the ones to keep.
+    if (canWalk)
+    {
+      final int walkStart = options.mArriveBy ? time - walk : time;
+      final boolean asGood = options.mArriveBy ? walkStart >= latestDeparture : walkStart + walk <= earliestArrival;
+      if (asGood)
+      {
+        final List<GtiLeg> legs = new ArrayList<>();
+        legs.add(walkLeg("FOOTPATH", from.mStopName, to.mName, view, walkStart, walk, from.mLat, from.mLon, to.mLat,
+                         to.mLon));
+        routes.add(options.mArriveBy ? routes.size() : 0, new GtiRoute(legs, walk / 60));
+      }
+    }
+    while (routes.size() > count)
+      routes.remove(options.mArriveBy ? 0 : routes.size() - 1);
+    return routes;
+  }
+
+  /**
+   * The stops where a search begins, with the seconds the walk to each takes. A stop of this source's own begins right
+   * at its platform, and anything else is a point. The walk may go on along a footpath to the next platform.
+   */
+  @VisibleForTesting
+  @NonNull
+  static OfflineRouter.Ends startEnds(@NonNull OfflineTimetable table, @NonNull Start from)
+  {
+    final int stop = stopOf(table, from.mStopId, from.mLat, from.mLon);
+    final OfflineRouter.Ends near =
+        stop >= 0 ? new OfflineRouter.Ends(new int[] {stop}, new int[] {0}) : pointEnds(table, from.mLat, from.mLon);
+    return withFootpaths(table, near, true);
+  }
+
+  /**
+   * The stops where the walk to a point can begin, with the seconds it takes. It may begin with a footpath from the
+   * platform next to a stop near the point.
+   */
+  @VisibleForTesting
+  @NonNull
+  static OfflineRouter.Ends destinationEnds(@NonNull OfflineTimetable table, double lat, double lon)
+  {
+    return withFootpaths(table, pointEnds(table, lat, lon), false);
+  }
+
+  /**
+   * The stops and the ones a footpath leads to from them, or from which a footpath leads to them. Each keeps its
+   * shortest walk.
+   *
+   * @param outwards true at the start, where the walk may go on from the stops, and false at the destination, where
+   *     it may come to them.
+   */
+  @NonNull
+  private static OfflineRouter.Ends withFootpaths(@NonNull OfflineTimetable table, @NonNull OfflineRouter.Ends ends,
+                                                  boolean outwards)
+  {
+    final int[] best = new int[table.stopCount()];
+    Arrays.fill(best, Integer.MAX_VALUE);
+    for (int i = 0; i < ends.mStops.length; i++)
+      best[ends.mStops[i]] = Math.min(best[ends.mStops[i]], ends.mSeconds[i]);
+    for (int i = 0; i < ends.mStops.length; i++)
+    {
+      final int stop = ends.mStops[i];
+      final int[] start = outwards ? table.mFootStart : table.mFootInStart;
+      for (int f = start[stop]; f < start[stop + 1]; f++)
+      {
+        final int other = outwards ? table.mFootTo[f] : table.mFootInFrom[f];
+        final int seconds = ends.mSeconds[i] + (outwards ? table.footSeconds(f) : table.footInSeconds(f));
+        best[other] = Math.min(best[other], seconds);
+      }
+    }
+    int count = 0;
+    for (int seconds : best)
+    {
+      if (seconds != Integer.MAX_VALUE)
+        count++;
+    }
+    final int[] stops = new int[count];
+    final int[] seconds = new int[count];
+    int n = 0;
+    for (int s = 0; s < best.length; s++)
+    {
+      if (best[s] != Integer.MAX_VALUE)
+      {
+        stops[n] = s;
+        seconds[n++] = best[s];
+      }
+    }
+    return new OfflineRouter.Ends(stops, seconds);
+  }
+
+  /**
+   * The stop that an id from a ride of this source names, or -1. An id from an older timetable may name another stop,
+   * so the stop has to lie where the ride had it.
+   */
+  @VisibleForTesting
+  static int stopOf(@NonNull OfflineTimetable table, @Nullable String id, double lat, double lon)
+  {
+    if (id == null || !id.startsWith(STOP_PREFIX))
+      return -1;
+    final int stop;
+    try
+    {
+      stop = Integer.parseInt(id.substring(STOP_PREFIX.length()));
+    }
+    catch (NumberFormatException e)
+    {
+      return -1;
+    }
+    if (stop < 0 || stop >= table.stopCount())
+      return -1;
+    if (!Double.isNaN(lat) && !Double.isNaN(lon)
+        && HvvDepartures.distanceMeters(lat, lon, table.stopLat(stop), table.stopLon(stop)) > SAME_STOP_M)
+      return -1;
+    return stop;
+  }
+
+  /** The stops that can be walked to from a point, with the seconds that takes. */
+  @NonNull
+  private static OfflineRouter.Ends pointEnds(@NonNull OfflineTimetable table, double lat, double lon)
+  {
+    if (Double.isNaN(lat) || Double.isNaN(lon))
+      return new OfflineRouter.Ends(new int[0], new int[0]);
+    final int count = table.stopCount();
+    final double[] distances = new double[count];
+    int near = 0;
+    for (int s = 0; s < count; s++)
+    {
+      distances[s] = HvvDepartures.distanceMeters(lat, lon, table.stopLat(s), table.stopLon(s));
+      if (distances[s] <= NEAR_M)
+        near++;
+    }
+    final int[] stops;
+    if (near > 0)
+    {
+      stops = new int[near];
+      int i = 0;
+      for (int s = 0; s < count; s++)
+      {
+        if (distances[s] <= NEAR_M)
+          stops[i++] = s;
+      }
+    }
+    else
+    {
+      // Far out, the nearest few stops will do.
+      final List<Integer> far = new ArrayList<>();
+      for (int s = 0; s < count; s++)
+      {
+        if (distances[s] <= FAR_M)
+          far.add(s);
+      }
+      Collections.sort(far, (a, b) -> Double.compare(distances[a], distances[b]));
+      stops = new int[Math.min(FAR_STOPS, far.size())];
+      for (int i = 0; i < stops.length; i++)
+        stops[i] = far.get(i);
+    }
+    final int[] seconds = new int[stops.length];
+    for (int i = 0; i < stops.length; i++)
+      seconds[i] = walkSeconds(distances[stops[i]]);
+    return new OfflineRouter.Ends(stops, seconds);
+  }
+
+  /** How long a walk takes, with the same pace and detour that following a connection reckons with. */
+  static int walkSeconds(double meters)
+  {
+    return (int) Math.round(meters * HvvTrip.DETOUR / HvvTrip.WALK_SPEED);
+  }
+
+  /** A connection that the router found, as the sections show connections. */
+  @NonNull
+  private static GtiRoute toRoute(@NonNull OfflineTimetable table, @NonNull OfflineTimetable.DayView view,
+                                  @NonNull OfflineRouter.Journey journey, @NonNull Start from,
+                                  @NonNull Destination to, @NonNull String language)
+  {
+    final List<GtiLeg> legs = new ArrayList<>();
+    // When the step before ends. A change begins then.
+    int lastArrival = journey.mDeparture;
+    int lastStop = -1;
+    for (OfflineRouter.Part part : journey.mParts)
+    {
+      switch (part.mKind)
+      {
+      case OfflineRouter.Part.ACCESS:
+      {
+        // A search from a stop of a ride begins right there.
+        if (part.mSeconds == 0)
+          break;
+        final int stop = part.mTo;
+        legs.add(walkLeg("FOOTPATH", from.mStopName, table.string(table.mStopName[stop]), view, journey.mDeparture,
+                         part.mSeconds, from.mLat, from.mLon, table.stopLat(stop), table.stopLon(stop)));
+        break;
+      }
+      case OfflineRouter.Part.RIDE:
+      {
+        // Two rides from the same stop leave from the same platform.
+        if (part.mFrom == lastStop)
+        {
+          final double lat = table.stopLat(lastStop);
+          final double lon = table.stopLon(lastStop);
+          final String name = table.string(table.mStopName[lastStop]);
+          legs.add(walkLeg("CHANGE_SAME_PLATFORM", name, name, view, lastArrival, 0, lat, lon, lat, lon));
+        }
+        legs.add(rideLeg(table, view, part, language));
+        lastArrival = table.arrival(view, part.mInstance, part.mAlight);
+        lastStop = part.mTo;
+        break;
+      }
+      case OfflineRouter.Part.FOOT:
+      {
+        legs.add(walkLeg("CHANGE", table.string(table.mStopName[part.mFrom]), table.string(table.mStopName[part.mTo]),
+                         view, lastArrival, part.mSeconds, table.stopLat(part.mFrom), table.stopLon(part.mFrom),
+                         table.stopLat(part.mTo), table.stopLon(part.mTo)));
+        lastArrival += part.mSeconds;
+        lastStop = -1;
+        break;
+      }
+      case OfflineRouter.Part.EGRESS:
+      {
+        if (part.mSeconds == 0)
+          break;
+        final int stop = part.mFrom;
+        legs.add(walkLeg("FOOTPATH", table.string(table.mStopName[stop]), to.mName, view, lastArrival, part.mSeconds,
+                         table.stopLat(stop), table.stopLon(stop), to.mLat, to.mLon));
+        break;
+      }
+      default: break;
+      }
+    }
+    return new GtiRoute(legs, (journey.mArrival - journey.mDeparture) / 60);
+  }
+
+  @NonNull
+  private static GtiLeg walkLeg(@NonNull String type, @Nullable String fromName, @Nullable String toName,
+                                @NonNull OfflineTimetable.DayView view, int start, int seconds, double fromLat,
+                                double fromLon, double toLat, double toLon)
+  {
+    return new GtiLeg(type, null, null, fromName, toName, null, millis(view, start), millis(view, start + seconds), 0,
+                      0, false, new double[] {fromLat, fromLon, toLat, toLon}, 0);
+  }
+
+  @NonNull
+  private static GtiLeg rideLeg(@NonNull OfflineTimetable table, @NonNull OfflineTimetable.DayView view,
+                                @NonNull OfflineRouter.Part part, @NonNull String language)
+  {
+    final int pattern = part.mPattern;
+    final int trip = view.mTrip[part.mInstance];
+    final int route = table.mPatternRoute[pattern];
+    final String type = simpleType(table.mRouteType[route]);
+    String line = table.string(table.mRouteShort[route]);
+    if (line == null)
+      line = table.string(table.mRouteLong[route]);
+    String direction = table.string(table.mTripHeadsign[trip]);
+    if (direction == null)
+      direction = table.string(table.mStopName[table.patternStop(pattern, table.patternLength(pattern) - 1)]);
+
+    final int stops = part.mAlight - part.mBoard + 1;
+    final double[] path = new double[stops * 2];
+    final List<GtiLeg.Stop> between = new ArrayList<>();
+    for (int i = 0; i < stops; i++)
+    {
+      final int position = part.mBoard + i;
+      final int stop = table.patternStop(pattern, position);
+      path[2 * i] = table.stopLat(stop);
+      path[2 * i + 1] = table.stopLon(stop);
+      if (i > 0 && i < stops - 1)
+      {
+        between.add(new GtiLeg.Stop(table.string(table.mStopName[stop]), STOP_PREFIX + stop, table.stopLat(stop),
+                                    table.stopLon(stop), millis(view, table.arrival(view, part.mInstance, position)),
+                                    millis(view, table.departure(view, part.mInstance, position))));
+      }
+    }
+    final int color = table.mRouteColor[route];
+    // In this timetable, the trip's number and the moment it sets off tell this vehicle apart from all others.
+    final String tripId = TRIP_PREFIX + Long.toString(table.mHeader.mPackedAtMillis / 1000, 36) + ':' + trip + ':'
+                        + (view.mBase + view.mStart[part.mInstance]);
+    return new GtiLeg(type, line != null ? line : "?", direction, table.string(table.mStopName[part.mFrom]),
+                      table.string(table.mStopName[part.mTo]),
+                      TransitousSource.platform(table.string(table.mStopPlatform[part.mFrom]), type, language),
+                      millis(view, table.departure(view, part.mInstance, part.mBoard)),
+                      millis(view, table.arrival(view, part.mInstance, part.mAlight)), 0, 0, false, path,
+                      color < 0 ? 0 : 0xFF000000 | color)
+        .withStops(between)
+        .withTrip(tripId, STOP_PREFIX + part.mFrom, STOP_PREFIX + part.mTo);
+  }
+
+  /** GTI's coarse vehicle type for a GTFS route type, with HVV's extended types among them. */
+  @VisibleForTesting
+  @NonNull
+  static String simpleType(int routeType)
+  {
+    if (routeType == 3 || routeType == 11 || (routeType >= 200 && routeType < 300)
+        || (routeType >= 700 && routeType < 900) || (routeType >= 1500 && routeType < 1600) || routeType == 1700)
+      return "BUS";
+    if (routeType == 4 || (routeType >= 1000 && routeType < 1100) || (routeType >= 1200 && routeType < 1300))
+      return "SHIP";
+    // Trains of every kind, trams, the U-Bahn and the few cable cars.
+    return "TRAIN";
+  }
+
+  private static long millis(@NonNull OfflineTimetable.DayView view, int seconds)
+  {
+    return (view.mBase + seconds) * 1000;
+  }
+}

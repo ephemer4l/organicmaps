@@ -187,10 +187,10 @@ final class HvvReplan
   }
 
   /**
-   * Whether a ride found from the board is the vehicle the user is on. Transitous names each trip, so the names
-   * decide. GTI's keys also name where a ride is boarded, and that differs between the two searches. For GTI it is
-   * therefore its number for the trip, or else the same line in the same direction leaving when the ride is at the
-   * stop.
+   * Whether a ride found from the board is the vehicle the user is on. Transitous and the timetable in the app name
+   * each trip, so two names from the same one of them decide. GTI's keys also name where a ride is boarded, and that
+   * differs between the two searches. For GTI it is therefore its number for the trip, or else the same line in the
+   * same direction leaving when the ride is at the stop. Names from two different sources are compared that way too.
    */
   static boolean isSameVehicle(@NonNull GtiLeg ride, @NonNull Board board, @NonNull GtiLeg next)
   {
@@ -198,7 +198,8 @@ final class HvvReplan
     final String nextTrip = next.getTripId();
     if (rideTrip != null && rideTrip.equals(nextTrip))
       return true;
-    if (rideTrip != null && nextTrip != null && !isGtiKey(rideTrip) && !isGtiKey(nextTrip))
+    if (rideTrip != null && nextTrip != null && !isGtiKey(rideTrip) && !isGtiKey(nextTrip)
+        && isOfflineTrip(rideTrip) == isOfflineTrip(nextTrip))
       return false;
     final String rideCourse = gtiTrip(rideTrip);
     if (rideCourse != null && rideCourse.equals(gtiTrip(nextTrip)))
@@ -278,10 +279,16 @@ final class HvvReplan
     return new HvvGeo.Path(leg.getPath()).length() < NO_WALK_M;
   }
 
-  /** Whether a trip name is the key that GTI's rides keep, which is JSON. */
+  /** Whether a trip name is the key that GTI's rides keep. The key is JSON. */
   private static boolean isGtiKey(@NonNull String tripId)
   {
     return tripId.startsWith("{");
+  }
+
+  /** Whether a trip name comes from the timetable in the app. */
+  private static boolean isOfflineTrip(@NonNull String tripId)
+  {
+    return tripId.startsWith(OfflineSource.TRIP_PREFIX);
   }
 
   /** GTI's line and number for a trip, from the key that its rides keep, or null for another source's trip. */

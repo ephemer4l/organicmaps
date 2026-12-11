@@ -26,7 +26,8 @@ import java.util.List;
  * The connections in the public transport tab of route planning. They take the place of the app's own public
  * transport route. Tapping a connection draws it on the map, and tapping it again lists its legs. Start follows it.
  * Above them sit the time to travel at and a switch that leaves out the trains the Deutschlandticket doesn't cover.
- * The switch only shows when Transitous answers.
+ * The switch only shows when Transitous answers. The menu of the time also switches between planning with live data
+ * and planning offline, and a search that can't reach the server offers to plan offline.
  */
 public final class HvvRoutingPanel implements HvvConnections.Listener
 {
@@ -141,23 +142,38 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
       return;
     if (error != null && error.getKind() == GtiException.Kind.AUTH)
       HvvCredentialsDialog.show(mFrame.getContext(), () -> {});
+    else if (error != null && error.getKind() == GtiException.Kind.NETWORK)
+    {
+      HvvConnections.setOffline(true);
+      searchAgain();
+    }
     else if (error != null || isEmpty(HvvConnections.getRoutes()))
       searchAgain();
   }
 
-  /** Asks whether to leave now, to leave at a time or to arrive by one, and then for the day and the time. */
+  /**
+   * Asks whether to leave now, to leave at a time or to arrive by one, and then for the day and the time. The last
+   * choice switches between planning with live data and planning offline.
+   */
   private void chooseTime()
   {
     final Context context = mFrame.getContext();
-    final CharSequence[] items = {context.getString(R.string.hvv_time_now),
-                                  context.getString(R.string.hvv_time_choose_leave),
-                                  context.getString(R.string.hvv_time_choose_arrive)};
+    final boolean offline = HvvConnections.isOffline();
+    final CharSequence[] items = {
+        context.getString(R.string.hvv_time_now), context.getString(R.string.hvv_time_choose_leave),
+        context.getString(R.string.hvv_time_choose_arrive),
+        context.getString(offline ? R.string.hvv_time_plan_live : R.string.hvv_time_plan_offline)};
     new MaterialAlertDialogBuilder(context, R.style.MwmTheme_AlertDialog)
         .setTitle(R.string.hvv_time_title)
         .setItems(items, (dialog, which) -> {
           if (which == 0)
           {
             HvvConnections.setTime(0, false);
+            searchAgain();
+          }
+          else if (which == 3)
+          {
+            HvvConnections.setOffline(!offline);
             searchAgain();
           }
           else
@@ -245,16 +261,21 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     mOnChanged.run();
   }
 
-  /** For example "Leave now", "Leave at 14:30" or "Arrive by Sat, 12 Dec, 9:00". */
+  /** For example "Leave now", "Leave at 14:30 · offline" or "Arrive by Sat, 12 Dec, 9:00". */
   @NonNull
   private static String timeText(@NonNull Context context)
   {
     final long time = HvvConnections.getTimeMillis();
+    final String text;
     if (time == 0)
-      return context.getString(R.string.hvv_time_now);
-    final String when = HvvUi.formatTimeAndDay(context, time);
-    return context.getString(HvvConnections.isArriveBy() ? R.string.hvv_time_arrive_by : R.string.hvv_time_leave_at,
-                             when);
+      text = context.getString(R.string.hvv_time_now);
+    else
+    {
+      final String when = HvvUi.formatTimeAndDay(context, time);
+      text = context.getString(HvvConnections.isArriveBy() ? R.string.hvv_time_arrive_by
+                                                           : R.string.hvv_time_leave_at, when);
+    }
+    return HvvConnections.isOffline() ? context.getString(R.string.hvv_time_offline, text) : text;
   }
 
   private void setStatus(@NonNull String text, boolean isError)
@@ -273,6 +294,7 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     {
     case NO_ROUTE: return context.getString(R.string.hvv_connections_none);
     case RATE_LIMIT: return context.getString(R.string.hvv_connections_error_rate);
+    case NETWORK: return context.getString(R.string.hvv_connections_error_offline);
     default: return HvvUi.errorText(context, error);
     }
   }

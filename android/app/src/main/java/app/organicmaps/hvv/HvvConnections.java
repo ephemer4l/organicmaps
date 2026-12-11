@@ -19,7 +19,7 @@ import java.util.Locale;
 /**
  * The public transport connections of route planning: the last search, the connection picked among its answers, and
  * its drawing on the map. They stay as they are while the planning sheet is closed and opened again, and a new search
- * replaces them. The time to search for and the choice of trains are kept here too.
+ * replaces them. The time to search for, the choice of trains and whether to plan offline are kept here too.
  *
  * <p>The picked connection can be followed. That starts a trip of its own, and the trip goes on whatever is searched
  * or picked here afterwards.
@@ -43,6 +43,8 @@ public final class HvvConnections
   /** The time the connections are searched for, or 0 for now, and whether it is the time to arrive by. */
   private static long sTimeMillis;
   private static boolean sArriveBy;
+  /** Whether to plan without internet, on the timetable in the app or with the app's own routing. */
+  private static boolean sOffline;
 
   private static final List<Listener> sListeners = new ArrayList<>();
   @Nullable
@@ -146,6 +148,18 @@ public final class HvvConnections
   {
     sTimeMillis = millis;
     sArriveBy = arriveBy && millis != 0;
+  }
+
+  /** Whether to plan without internet. Route planning plans with live data again each time it opens. */
+  public static boolean isOffline()
+  {
+    return sOffline;
+  }
+
+  @MainThread
+  public static void setOffline(boolean offline)
+  {
+    sOffline = offline;
   }
 
   /** Whether only the trains that the Deutschlandticket covers count. The choice is kept. */
