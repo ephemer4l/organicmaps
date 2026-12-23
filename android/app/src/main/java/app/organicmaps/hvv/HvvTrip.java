@@ -3,6 +3,7 @@ package app.organicmaps.hvv;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -119,6 +120,8 @@ final class HvvTrip
   /** Missing a ride takes this long after its departure and this long off its path. */
   static final long MISSED_GRACE_MS = 120_000;
   static final long OFF_PATH_FOR_MS = 60_000;
+  /** How much longer than the straight line the track between two stops can be. */
+  static final double TRACK_DETOUR = 1.3;
   /** Within this distance of the destination the user has arrived. */
   static final double ARRIVE_M = 50;
   /** A walk after the last ride that is shorter than this is no walk: the user has arrived at the stop. */
@@ -215,9 +218,7 @@ final class HvvTrip
     mReached = new int[mRides.length];
     for (int k = 0; k < mRides.length; k++)
     {
-      final double[] path = rideLeg(k).getPath();
-      // Two points are just the ends of the ride, and a train can run far from the straight line between them.
-      mRidePaths[k] = path.length >= 6 ? new HvvGeo.Path(path) : null;
+      mRidePaths[k] = pathOf(rideLeg(k));
       mReached[k] = -1;
       updatePenultimate(k);
     }
@@ -243,17 +244,37 @@ final class HvvTrip
     mLeaveGiven = mRide > 0;
   }
 
-  /** Replaces a leg with its latest times. The path it is drawn and followed with stays the same. */
-  void setLeg(int index, @NonNull GtiLeg leg)
+  /**
+   * Replaces a leg with its latest times.
+   *
+   * @return whether the leg came with another path, as a ride from the timetable does once it is found live. The user
+   *     is followed on that one then.
+   */
+  boolean setLeg(int index, @NonNull GtiLeg leg)
   {
     if (index < 0 || index >= mLegs.size())
-      return;
-    mLegs.set(index, leg);
+      return false;
+    final boolean moved = !Arrays.equals(mLegs.set(index, leg).getPath(), leg.getPath());
     for (int k = 0; k < mRides.length; k++)
     {
-      if (mRides[k] == index)
-        updatePenultimate(k);
+      if (mRides[k] != index)
+        continue;
+      if (moved)
+      {
+        mRidePaths[k] = pathOf(leg);
+        mSeenAlong[k] = 0;
+      }
+      updatePenultimate(k);
     }
+    return moved;
+  }
+
+  /** The path to follow a ride on, or null if it is none. */
+  @Nullable
+  private static HvvGeo.Path pathOf(@NonNull GtiLeg ride)
+  {
+    // Two points are just the ends of the ride, and a train can run far from the straight line between them.
+    return ride.getPath().length >= 6 ? new HvvGeo.Path(ride.getPath()) : null;
   }
 
   /** Remembers the exit that the walk at a leg index leaves its station by. */
@@ -717,6 +738,18 @@ final class HvvTrip
     return departure - arrival - walk;
   }
 
+  /** Whether the problem of an event still stands and another connection is worth looking for. */
+  boolean stands(@NonNull Event event)
+  {
+    switch (event.mProblem)
+    {
+    case CANCELLED: return event.mRide >= mRide && event.mRide < mRides.length && rideLeg(event.mRide).isCancelled();
+    case CHANGE_AT_RISK: return event.mRide > mRide && getChangeMarginMillis(event.mRide - 1) < 0;
+    case TOO_LATE: return mRide == event.mRide && !mOnBoard;
+    default: return mEnded;
+    }
+  }
+
   private void checkProblems(@NonNull List<Event> events)
   {
     for (int k = mRide; k < mRides.length; k++)
@@ -836,7 +869,7 @@ final class HvvTrip
     if (!hasFix(now, GOOD_ACCURACY_M))
       return false;
     final HvvGeo.Projection projection = path.project(mFixLat, mFixLon, 0);
-    if (projection == null || projection.mDistance <= OFF_PATH_M + mFixAccuracy)
+    if (projection == null || projection.mDistance <= OFF_PATH_M + mFixAccuracy || isBetweenStops(ride))
     {
       mOffPathSince = 0;
       return false;
@@ -844,6 +877,29 @@ final class HvvTrip
     if (mOffPathSince == 0)
       mOffPathSince = mFixTime;
     return mFixTime - mOffPathSince >= OFF_PATH_FOR_MS;
+  }
+
+  /**
+   * Whether the position can be on the way between two stops that the path of a ride joins by a straight line, as the
+   * paths from the timetable in the app do. The track between them can run far from that line.
+   */
+  private boolean isBetweenStops(int ride)
+  {
+    final double[] path = rideLeg(ride).getPath();
+    final double[][] points = pointsOf(ride);
+    for (int i = 0; i + 1 < points.length; i++)
+    {
+      final double[] a = points[i];
+      final double[] b = points[i + 1];
+      if (a == null || b == null || !HvvGeo.joins(path, a, b))
+        continue;
+      final double way = HvvDepartures.distanceMeters(a[0], a[1], mFixLat, mFixLon)
+                       + HvvDepartures.distanceMeters(mFixLat, mFixLon, b[0], b[1]);
+      final double line = HvvDepartures.distanceMeters(a[0], a[1], b[0], b[1]);
+      if (way <= TRACK_DETOUR * line + 2 * (OFF_PATH_M + mFixAccuracy))
+        return true;
+    }
+    return false;
   }
 
   /**

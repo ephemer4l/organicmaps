@@ -144,8 +144,8 @@ final class HvvReplan
       return best;
     final GtiLeg heading = ridesLeft.get(0);
     final GtiLeg first = best.getRides().get(0);
-    final boolean same = heading.getLine() != null && heading.getLine().equals(first.getLine())
-                      && isClose(heading.getDepartureMillis(), first.getDepartureMillis());
+    final boolean same =
+        isSameLine(heading, first) && isClose(heading.getDepartureMillis(), first.getDepartureMillis());
     return same ? null : best;
   }
 
@@ -178,9 +178,10 @@ final class HvvReplan
     return isSameStop(place, ride.getToStopId(), ride.getToName()) ? count : Math.min(board.mStop, count);
   }
 
+  /** Compares two stops by their ids, or by their names if the timetable in the app gave the id of only one of them. */
   private static boolean isSameStop(@NonNull GtiLeg.Stop place, @Nullable String id, @Nullable String name)
   {
-    if (place.getId() != null && id != null)
+    if (place.getId() != null && id != null && OfflineSource.isStopId(place.getId()) == OfflineSource.isStopId(id))
       return place.getId().equals(id);
     return place.getName() != null && name != null
         && HvvDepartures.normalize(place.getName()).equals(HvvDepartures.normalize(name));
@@ -199,14 +200,13 @@ final class HvvReplan
     if (rideTrip != null && rideTrip.equals(nextTrip))
       return true;
     if (rideTrip != null && nextTrip != null && !isGtiKey(rideTrip) && !isGtiKey(nextTrip)
-        && isOfflineTrip(rideTrip) == isOfflineTrip(nextTrip))
+        && HvvLiveRides.isFromTimetable(ride) == HvvLiveRides.isFromTimetable(next))
       return false;
     final String rideCourse = gtiTrip(rideTrip);
     if (rideCourse != null && rideCourse.equals(gtiTrip(nextTrip)))
       return true;
 
-    final String line = ride.getLine();
-    if (line == null || !line.equals(next.getLine()) || !isSameDirection(ride.getDirection(), next.getDirection()))
+    if (!isSameLine(ride, next) || !isSameDirection(ride.getDirection(), next.getDirection()))
       return false;
     final long departure = next.getDepartureMillis();
     if (departure == GtiLeg.UNKNOWN_TIME)
@@ -240,13 +240,17 @@ final class HvvReplan
     {
       final GtiLeg a = rides.get(i);
       final GtiLeg b = others.get(i);
-      final boolean sameLine = a.getLine() != null && a.getLine().equals(b.getLine());
       final String aTo = HvvDepartures.normalize(String.valueOf(a.getToName()));
       final String bTo = HvvDepartures.normalize(String.valueOf(b.getToName()));
-      if (!sameLine || !isClose(a.getDepartureMillis(), b.getDepartureMillis()) || !aTo.equals(bTo))
+      if (!isSameLine(a, b) || !isClose(a.getDepartureMillis(), b.getDepartureMillis()) || !aTo.equals(bTo))
         return false;
     }
     return true;
+  }
+
+  private static boolean isSameLine(@NonNull GtiLeg a, @NonNull GtiLeg b)
+  {
+    return a.getLine() != null && b.getLine() != null && OfflineRide.isSameLine(a.getLine(), b.getLine());
   }
 
   /** Earlier arrival wins, and fewer changes at the same arrival. */
@@ -283,12 +287,6 @@ final class HvvReplan
   private static boolean isGtiKey(@NonNull String tripId)
   {
     return tripId.startsWith("{");
-  }
-
-  /** Whether a trip name comes from the timetable in the app. */
-  private static boolean isOfflineTrip(@NonNull String tripId)
-  {
-    return tripId.startsWith(OfflineSource.TRIP_PREFIX);
   }
 
   /** GTI's line and number for a trip, from the key that its rides keep, or null for another source's trip. */

@@ -158,6 +158,32 @@ interface TransitSource
     return null;
   }
 
+  /**
+   * The source that found a ride of a followed connection. The form of the name that a source gives a trip tells.
+   *
+   * @param planned the source of the connection, for a ride without such a name.
+   * @return the source, or null if it can't be had any more.
+   */
+  @Nullable
+  static TransitSource ofRide(@NonNull Context context, @NonNull GtiLeg ride, @NonNull TransitSource planned)
+  {
+    final String id = idOfRide(ride);
+    return id == null || id.equals(planned.getId()) ? planned : byId(context, id);
+  }
+
+  /** The id of the source that found a ride, or null if the ride has no name for its trip. */
+  @Nullable
+  static String idOfRide(@NonNull GtiLeg ride)
+  {
+    final String trip = ride.getTripId();
+    if (trip == null)
+      return null;
+    // GTI's rides keep a key in JSON.
+    if (trip.startsWith("{"))
+      return GtiSource.ID;
+    return trip.startsWith(OfflineSource.TRIP_PREFIX) ? OfflineSource.ID : TransitousSource.ID;
+  }
+
   /** The source to ask when this one finds no connection. GTI only knows the HVV area, so Transitous comes after it. */
   @Nullable
   static TransitSource fallbackFor(@NonNull TransitSource source)

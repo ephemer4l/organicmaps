@@ -663,6 +663,12 @@ public final class GtiLeg
     return mColor;
   }
 
+  /** The timetable's departure, without any delay, or {@link #UNKNOWN_TIME}. */
+  long getPlannedDepartureMillis()
+  {
+    return mDepartureMillis;
+  }
+
   /** The expected departure, with the delay, or {@link #UNKNOWN_TIME}. */
   public long getDepartureMillis()
   {

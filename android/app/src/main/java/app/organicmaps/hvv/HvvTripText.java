@@ -85,7 +85,16 @@ final class HvvTripText
       return new Lines(context.getString(R.string.hvv_step_walk_to, trip.getDestName()), text);
     }
     case ARRIVED: return new Lines(context.getString(R.string.hvv_arrived_title), trip.getDestName());
-    default: return new Lines(context.getString(R.string.hvv_follow_channel), "");
+    default:
+    {
+      if (trip.getEndProblem() != HvvTrip.Problem.MISSED || ride >= trip.getRideCount())
+        return new Lines(context.getString(R.string.hvv_follow_channel), "");
+      // Following only goes on after a missed ride while another connection is searched.
+      final GtiLeg missed = trip.rideLeg(ride);
+      return new Lines(
+          context.getString(R.string.hvv_step_searching),
+          context.getString(R.string.hvv_problem_missed, lineOf(missed), time(context, missed.getDepartureMillis())));
+    }
     }
   }
 
@@ -103,16 +112,29 @@ final class HvvTripText
     }
   }
 
+  /** The alert for a problem that no connection can be searched for yet, because there is no network. */
+  @NonNull
+  static Lines waiting(@NonNull Context context, @NonNull HvvTrip.Event event, @NonNull Lines problem)
+  {
+    final String wait = context.getString(R.string.hvv_problem_waiting);
+    // The words for the others only say to plan again.
+    final boolean says = event.mProblem == HvvTrip.Problem.CHANGE_AT_RISK
+                      || (event.mProblem == HvvTrip.Problem.TOO_LATE
+                          && !problem.mText.equals(context.getString(R.string.hvv_problem_search_again)));
+    return new Lines(problem.mTitle, says ? problem.mText + "\n" + wait : wait);
+  }
+
   /**
    * The alert for a problem after which another connection is followed: the problem, the new first step, and when
    * the new connection arrives.
    *
    * @param stayOn whether the new connection keeps the user on the vehicle they are on.
    * @param plannedEnd when the connection given up was to arrive, or {@link GtiLeg#UNKNOWN_TIME}.
+   * @param offline whether the new connection comes from the timetable in the app because there is no network.
    */
   @NonNull
   static Lines replanned(@NonNull Context context, @NonNull Lines problem, @NonNull HvvTrip next, boolean stayOn,
-                         long plannedEnd, long now)
+                         long plannedEnd, boolean offline, long now)
   {
     final Lines step = stayOn && next.getCurrentRide() < next.getRideCount() ? stayOnLines(context, next)
                                                                              : describe(context, next, now);
@@ -129,6 +151,8 @@ final class HvvTripText
         arrive = join(arrive, context.getString(R.string.hvv_replan_later, (int) later));
       text.append('\n').append(arrive);
     }
+    if (offline)
+      text.append('\n').append(context.getString(R.string.hvv_replan_offline));
     return new Lines(problem.mTitle, text.toString());
   }
 

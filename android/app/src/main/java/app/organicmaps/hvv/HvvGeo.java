@@ -29,6 +29,22 @@ final class HvvGeo
     return joined;
   }
 
+  /** Whether a path leads from one point straight to another. */
+  static boolean joins(@NonNull double[] path, @NonNull double[] from, @NonNull double[] to)
+  {
+    for (int i = 0; i + 3 < path.length; i += 2)
+    {
+      if (isSamePoint(path, i, from) && isSamePoint(path, i + 2, to))
+        return true;
+    }
+    return false;
+  }
+
+  private static boolean isSamePoint(@NonNull double[] path, int at, @NonNull double[] point)
+  {
+    return Math.abs(path[at] - point[0]) < SAME_POINT_DEG && Math.abs(path[at + 1] - point[1]) < SAME_POINT_DEG;
+  }
+
   /** Where a position comes closest to a path. */
   static final class Projection
   {

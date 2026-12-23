@@ -152,6 +152,8 @@
   <!-- %1$s is a line and %2$s the time it left. -->
   <string name="hvv_problem_missed">You missed the %1$s at %2$s</string>
   <string name="hvv_problem_missed_text">Following has stopped. Plan the route again to find another connection.</string>
+  <string name="hvv_problem_waiting">No signal. The search for another connection starts once it is back.</string>
+  <string name="hvv_step_searching">Looking for another connection</string>
   <!-- %1$s is a line and %2$s the time it leaves. -->
   <string name="hvv_problem_too_late">You may not make it to the %1$s at %2$s</string>
   <!-- %1$s is a distance and %2$s a stop. -->
@@ -161,4 +163,6 @@
   <string name="hvv_step_stay_on">Stay on the %1$s to %2$s</string>
   <!-- %1$d is minutes. -->
   <string name="hvv_replan_later">%1$d min later than planned</string>
+  <!-- Added to a new plan that was made without a network. -->
+  <string name="hvv_replan_offline">No signal, so this goes by the timetable.</string>
 </resources>

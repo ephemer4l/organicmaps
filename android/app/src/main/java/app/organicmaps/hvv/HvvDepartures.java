@@ -73,7 +73,13 @@ public final class HvvDepartures
   @NonNull
   public static String stopKey(@NonNull MapObject stop)
   {
-    return String.format(Locale.ROOT, "%.5f,%.5f", stop.getLat(), stop.getLon());
+    return stopKey(stop.getLat(), stop.getLon());
+  }
+
+  @NonNull
+  static String stopKey(double lat, double lon)
+  {
+    return String.format(Locale.ROOT, "%.5f,%.5f", lat, lon);
   }
 
   /** GTI only speaks German and English. */

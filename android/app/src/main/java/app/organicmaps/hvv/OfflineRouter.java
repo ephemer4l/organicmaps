@@ -4,6 +4,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.List;
 
@@ -122,6 +123,9 @@ final class OfflineRouter
   private final boolean[] mMarkedNext;
   private final int[] mFirstPosition;
   private final int[] mPatternQueue;
+  /** The trips of the day view that can't be taken, or null if all can. */
+  @Nullable
+  private BitSet mSkipped;
 
   OfflineRouter(@NonNull OfflineTimetable table, @NonNull OfflineTimetable.DayView view)
   {
@@ -143,6 +147,14 @@ final class OfflineRouter
     mMarkedNext = new boolean[mStops];
     mFirstPosition = new int[table.patternCount()];
     mPatternQueue = new int[table.patternCount()];
+  }
+
+  /** Leaves out a trip of the day view, because it is cancelled or out of reach. */
+  void skip(int instance)
+  {
+    if (mSkipped == null)
+      mSkipped = new BitSet();
+    mSkipped.set(instance);
   }
 
   /**
@@ -533,6 +545,8 @@ final class OfflineRouter
       else
         hi = mid;
     }
+    while (mSkipped != null && lo < end && mSkipped.get(lo))
+      lo++;
     return lo < end ? lo : -1;
   }
 
@@ -549,6 +563,8 @@ final class OfflineRouter
       else
         hi = mid;
     }
+    while (mSkipped != null && lo > first && mSkipped.get(lo - 1))
+      lo--;
     return lo > first ? lo - 1 : -1;
   }
 

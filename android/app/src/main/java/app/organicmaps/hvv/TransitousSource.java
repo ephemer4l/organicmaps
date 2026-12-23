@@ -519,13 +519,23 @@ final class TransitousSource implements TransitSource
         .withTrip(ride.getTripId(), ride.getFromStopId(), ride.getToStopId());
   }
 
-  /** The index of the first place from the given one on that is the stop, by its id or else by its name. */
+  /**
+   * The index of the first place from the given one on that is the stop, by its id or else by its name. The id tells
+   * nothing if the trip leaves from another platform now, or if the timetable in the app planned the ride on.
+   */
   private static int findStop(@NonNull JSONArray places, @Nullable String stopId, @Nullable String name, int from)
   {
-    for (int i = from; i < places.length(); i++)
+    for (int i = from; stopId != null && i < places.length(); i++)
     {
       final JSONObject place = places.optJSONObject(i);
-      if (place != null && sameStop(place, stopId, name))
+      if (place != null && sameStop(place, stopId, null))
+        return i;
+    }
+    for (int i = from; name != null && i < places.length(); i++)
+    {
+      final JSONObject place = places.optJSONObject(i);
+      final String placeName = place == null ? null : GtiClient.optString(place, "name");
+      if (placeName != null && HvvDepartures.normalize(name).equals(HvvDepartures.normalize(placeName)))
         return i;
     }
     return -1;
