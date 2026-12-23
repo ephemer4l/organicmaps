@@ -380,11 +380,11 @@ public final class GtiClient
     if (departure == GtiLeg.UNKNOWN_TIME || arrival == GtiLeg.UNKNOWN_TIME)
       return null;
     return new GtiLeg(ride.getType(), ride.getLine(), ride.getDirection(), ride.getFromName(), ride.getToName(),
-                      platform != null ? platform : ride.getPlatform(), departure, arrival,
-                      first.optInt("depDelay", 0), last.optInt("arrDelay", 0), cancelled, ride.getPath(),
-                      ride.getColor())
+                      platform != null ? platform : ride.getPlatform(), departure, arrival, first.optInt("depDelay", 0),
+                      last.optInt("arrDelay", 0), cancelled, ride.getPath(), ride.getColor())
         .withStops(stops)
-        .withTrip(ride.getTripId(), ride.getFromStopId(), ride.getToStopId());
+        .withTrip(ride.getTripId(), ride.getFromStopId(), ride.getToStopId())
+        .withNotices(ride.getNotices());
   }
 
   /** Whether an SDName of a course is the station by GTI's id or by its name. A line passes each name only once. */

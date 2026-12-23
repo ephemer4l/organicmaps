@@ -233,11 +233,14 @@ final class MockGti
       trip = new Trip(start, dest, german, withStops, now.plusMinutes(6));
       trip.walkTo(0.1);
       trip.ride("S1", "Wedel", "TRAIN", 0.9, "Gleis 3", 0.1, 0, 0, false);
+      trip.disrupt("SERVICE_FAILURE", null, "Made up: the trains between Mock stop 1 and Mock stop 2 run irregularly.");
       break;
     case 2:
       trip = new Trip(start, dest, german, withStops, now.plusMinutes(11));
       trip.walkTo(0.06);
       trip.ride("25", "Bf. Altona", "BUS", 0.45, null, -0.08, 180, 180, false);
+      trip.disrupt("ROADWORKS", "Mock stop 1 has moved",
+                   "Made up: the buses stop 80 m further on until the works are over.");
       trip.changeTo(0.48, 3);
       trip.ride("U3", "Barmbek", "TRAIN", 0.95, "Gleis 1", 0.05, 0, 60, false);
       break;
@@ -328,6 +331,25 @@ final class MockGti
         mElements.getJSONObject(mElements.length() - 1).put("intermediateStops", stops);
       // The next leg begins once the ride has really arrived.
       move(end, to, arrival.plusSeconds(arrDelaySeconds).truncatedTo(ChronoUnit.MINUTES));
+    }
+
+    /** Gives the last ride an announcement about a disruption on that day. GTI has no summary for unplanned ones. */
+    void disrupt(@NonNull String reason, @Nullable String summary, @NonNull String description) throws JSONException
+    {
+      final JSONObject day = new JSONObject();
+      day.put("begin", GtiLeg.formatDateTime(mLeave.minusHours(6).toInstant().toEpochMilli()));
+      day.put("end", GtiLeg.formatDateTime(mLeave.plusHours(6).toInstant().toEpochMilli()));
+      final JSONObject announcement = new JSONObject();
+      announcement.put("id", "Mock:" + reason);
+      announcement.put("reason", reason);
+      announcement.put("planned", summary != null);
+      if (summary != null)
+        announcement.put("summary", summary);
+      announcement.put("description", description);
+      announcement.put("validities", new JSONArray().put(day));
+      announcement.put("links",
+                       new JSONArray().put(new JSONObject().put("label", "hvv").put("url", "https://www.hvv.de")));
+      mElements.getJSONObject(mElements.length() - 1).put("announcements", new JSONArray().put(announcement));
     }
 
     /** Changes to the next line on the same platform, which takes a minute and no walking. */

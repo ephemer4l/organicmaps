@@ -49,6 +49,44 @@
   <string name="hvv_leg_change_same_platform">Change at the same platform</string>
   <!-- %1$s is a stop or an address. -->
   <string name="hvv_leg_to">to %1$s</string>
+  <!-- Notices about disruptions. %1$s is a line. -->
+  <string name="hvv_notices_title">Disruptions on the %1$s</string>
+  <string name="hvv_notices_sign">Disruptions</string>
+  <!-- %1$s is the kind of disruption, such as "Construction work", and %2$s the headline that the source gives. -->
+  <string name="hvv_notice_kind_and_title">%1$s: %2$s</string>
+  <string name="hvv_notice_other">Notice about this ride</string>
+  <!-- The causes that HVV and Transitous know. -->
+  <string name="hvv_notice_roadworks">Roadworks</string>
+  <string name="hvv_notice_construction">Construction work</string>
+  <string name="hvv_notice_maintenance">Maintenance work</string>
+  <string name="hvv_notice_congestion">Heavy traffic</string>
+  <string name="hvv_notice_event">Special event</string>
+  <string name="hvv_notice_slippery">Slippery roads</string>
+  <string name="hvv_notice_weather">Bad weather</string>
+  <string name="hvv_notice_police">Police operation</string>
+  <string name="hvv_notice_fire_brigade">Fire brigade operation</string>
+  <string name="hvv_notice_station_crowded">Overcrowded station</string>
+  <string name="hvv_notice_technical">Technical fault</string>
+  <string name="hvv_notice_road_closed">Road closed</string>
+  <string name="hvv_notice_vehicle_on_line">Vehicle blocking the line</string>
+  <string name="hvv_notice_accident">Accident</string>
+  <string name="hvv_notice_demonstration">Demonstration</string>
+  <string name="hvv_notice_staff">Staff shortage</string>
+  <string name="hvv_notice_strike">Strike</string>
+  <string name="hvv_notice_bomb">Bomb alert</string>
+  <string name="hvv_notice_low_water">Low water</string>
+  <string name="hvv_notice_rough_water">Rough water</string>
+  <string name="hvv_notice_blocked">Blocked route</string>
+  <string name="hvv_notice_medical">Medical emergency</string>
+  <string name="hvv_notice_holiday">Holiday timetable</string>
+  <!-- What the disruptions do to a ride, as far as Transitous knows. -->
+  <string name="hvv_notice_no_service">No service</string>
+  <string name="hvv_notice_fewer_trips">Fewer trips</string>
+  <string name="hvv_notice_delays">Long delays</string>
+  <string name="hvv_notice_detour">Diversion</string>
+  <string name="hvv_notice_changed">Changed service</string>
+  <string name="hvv_notice_stop_moved">Stop moved</string>
+  <string name="hvv_notice_accessibility">Step-free access limited</string>
   <!-- The time the connections are searched for. %1$s is a time, with the day in front unless it is today. -->
   <string name="hvv_time_now">Leave now</string>
   <string name="hvv_time_leave_at">Leave at %1$s</string>

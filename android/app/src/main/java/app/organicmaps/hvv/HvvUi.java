@@ -9,6 +9,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
+import androidx.core.text.HtmlCompat;
 import app.organicmaps.R;
 import java.time.LocalDate;
 import java.util.Date;
@@ -122,6 +123,17 @@ final class HvvUi
     final String time = formatTime(context, millis);
     return DateUtils.isToday(millis) ? time : context.getString(R.string.hvv_day_and_time, formatDay(context, millis),
                                                                   time);
+  }
+
+  /** A text from a source as plain text. Some of them come with HTML tags. */
+  @NonNull
+  static String plainText(@Nullable String text)
+  {
+    if (text == null)
+      return "";
+    if (text.indexOf('<') < 0 && text.indexOf('&') < 0)
+      return text.trim();
+    return HtmlCompat.fromHtml(text, HtmlCompat.FROM_HTML_MODE_COMPACT).toString().trim();
   }
 
   @NonNull

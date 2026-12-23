@@ -6,7 +6,9 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.format.DateUtils;
+import android.text.method.LinkMovementMethod;
 import android.text.style.ForegroundColorSpan;
+import android.text.util.Linkify;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -15,10 +17,12 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import app.organicmaps.R;
 import app.organicmaps.util.UiUtils;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -33,11 +37,13 @@ final class HvvRows
   private static final String SEPARATOR = " · ";
   /** How strongly the row of the current step or the picked connection is tinted with the accent colour. */
   private static final int HIGHLIGHT_ALPHA = 0x2E;
+  /** A ride's row names this many of its notices. Tapping them shows all. */
+  private static final int MAX_NOTICES = 3;
 
   private HvvRows() {}
 
   /**
-   * A row for one connection: the line badges, the times and how soon to set off.
+   * A row for one connection: the line badges, the times, how soon to set off and a sign if a ride is disrupted.
    *
    * @param selected whether the connection is the one on the map. Its row is tinted.
    * @param expanded whether its legs are listed under it. The chevron shows it.
@@ -81,6 +87,11 @@ final class HvvRows
     if (delayMinutes > 0 && !route.isCancelled())
       UiUtils.setTextAndShow(delay, context.getString(R.string.hvv_departures_delay, delayMinutes));
 
+    boolean disrupted = false;
+    for (GtiLeg ride : rides)
+      disrupted |= !ride.getNotices().isEmpty();
+    UiUtils.showIf(disrupted, row.findViewById(R.id.hvv_connection_notice));
+
     chevron.setImageResource(expanded ? R.drawable.ic_expand_less : R.drawable.ic_expand_more);
     UiUtils.showIf(selected, chevron);
     if (selected)
@@ -89,7 +100,8 @@ final class HvvRows
   }
 
   /**
-   * A row for one leg: a ride with its badge, direction, times and platform, or a walk with its length.
+   * A row for one leg: a ride with its badge, direction, times and platform, or a walk with its length. What disrupts
+   * a ride comes below, and tapping it shows the whole text.
    *
    * @param stopsPassed for a ride, how many of its stops on the way to list as passed; -1 lists none of them.
    * @param exit the exit that a walk leaves its station by, or null.
@@ -116,6 +128,13 @@ final class HvvRows
       // Passed stops keep the text's colour at a third of its strength. That reads as greyed out in either theme.
       final int dimmed = ColorUtils.setAlphaComponent(detail.getCurrentTextColor(), 0x55);
       UiUtils.setTextAndShow(detail, rideDetail(context, leg, stopsPassed, dimmed));
+      if (!leg.getNotices().isEmpty())
+      {
+        final View notice = row.findViewById(R.id.hvv_leg_notice);
+        ((TextView) row.findViewById(R.id.hvv_leg_notice_text)).setText(noticesText(context, leg.getNotices()));
+        notice.setOnClickListener(v -> showNotices(context, leg));
+        UiUtils.show(notice);
+      }
     }
     else
     {
@@ -130,6 +149,59 @@ final class HvvRows
       UiUtils.setTextAndHideIfEmpty(detail, TextUtils.join("\n", parts));
     }
     return row;
+  }
+
+  /** A line for each notice, such as "Construction work: Sperrung Barmbek – Ohlstedt". */
+  @NonNull
+  private static String noticesText(@NonNull Context context, @NonNull List<HvvNotice> notices)
+  {
+    final List<String> lines = new ArrayList<>();
+    for (HvvNotice notice : notices.subList(0, Math.min(MAX_NOTICES, notices.size())))
+    {
+      final String kind = notice.kindText(context);
+      final String title = HvvUi.plainText(notice.getTitle());
+      if (!kind.isEmpty() && !title.isEmpty())
+        lines.add(context.getString(R.string.hvv_notice_kind_and_title, kind, title));
+      else if (!kind.isEmpty() || !title.isEmpty())
+        lines.add(kind + title);
+      else
+        lines.add(context.getString(R.string.hvv_notice_other));
+    }
+    if (notices.size() > MAX_NOTICES)
+      lines.add("…");
+    return TextUtils.join("\n", lines);
+  }
+
+  /** Shows the notices about a ride in full. Their text can be selected, for example to have it translated. */
+  private static void showNotices(@NonNull Context context, @NonNull GtiLeg ride)
+  {
+    final List<String> parts = new ArrayList<>();
+    for (HvvNotice notice : ride.getNotices())
+    {
+      final List<String> lines = new ArrayList<>();
+      for (String line : new String[] {notice.kindText(context), HvvUi.plainText(notice.getTitle()),
+                                       HvvUi.plainText(notice.getText()), notice.getUrl()})
+      {
+        if (line != null && !line.isEmpty())
+          lines.add(line);
+      }
+      parts.add(TextUtils.join("\n", lines));
+    }
+    final AlertDialog dialog =
+        new MaterialAlertDialogBuilder(context, R.style.MwmTheme_AlertDialog)
+            .setTitle(ride.getLine() == null ? context.getString(R.string.hvv_notices_sign)
+                                             : context.getString(R.string.hvv_notices_title, ride.getLine()))
+            .setMessage(TextUtils.join("\n\n", parts))
+            .setPositiveButton(R.string.close, null)
+            .show();
+    final TextView message = dialog.findViewById(android.R.id.message);
+    if (message != null)
+    {
+      message.setAutoLinkMask(Linkify.WEB_URLS);
+      message.setText(message.getText());
+      message.setTextIsSelectable(true);
+      message.setMovementMethod(LinkMovementMethod.getInstance());
+    }
   }
 
   /** Tints the row of the picked connection or of the step the user is at with the accent colour. */

@@ -109,9 +109,11 @@ final class TransitousSource implements TransitSource
   public List<GtiRoute> getRoutes(@NonNull Start from, @NonNull Destination to, int count, @NonNull Options options)
       throws GtiException
   {
+    // The language is for the notices about disruptions. Few of them come in English.
+    final String query = planQuery(from, to, count, options) + "&language=" + mLanguage;
     try
     {
-      return parseRoutes(new JSONObject(get(planQuery(from, to, count, options))), count, to.mName, mLanguage);
+      return parseRoutes(new JSONObject(get(query)), count, to.mName, mLanguage);
     }
     catch (JSONException e)
     {
@@ -341,7 +343,9 @@ final class TransitousSource implements TransitSource
       return withWalkDetails(parsed, leg.optJSONArray("steps"));
     return parsed.withStops(readStops(leg.optJSONArray("intermediateStops"), 0, Integer.MAX_VALUE))
         .withTrip(GtiClient.optString(leg, "tripId"), GtiClient.optString(from, "stopId"),
-                  GtiClient.optString(to, "stopId"));
+                  GtiClient.optString(to, "stopId"))
+        .withNotices(HvvNotice.fromTransitous(leg.optJSONArray("alerts"), parsed.getDepartureMillis(),
+                                              parsed.getArrivalMillis()));
   }
 
   /**
@@ -516,7 +520,8 @@ final class TransitousSource implements TransitSource
                       scheduledEnd != GtiLeg.UNKNOWN_TIME ? scheduledEnd : end, delaySeconds(scheduledStart, start),
                       delaySeconds(scheduledEnd, end), cancelled, ride.getPath(), ride.getColor())
         .withStops(readStops(places, board + 1, alight))
-        .withTrip(ride.getTripId(), ride.getFromStopId(), ride.getToStopId());
+        .withTrip(ride.getTripId(), ride.getFromStopId(), ride.getToStopId())
+        .withNotices(ride.getNotices());
   }
 
   /**
