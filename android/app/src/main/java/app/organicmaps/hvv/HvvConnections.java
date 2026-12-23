@@ -45,6 +45,9 @@ public final class HvvConnections
   private static boolean sArriveBy;
   /** Whether to plan without internet, on the timetable in the app or with the app's own routing. */
   private static boolean sOffline;
+  /** What keeps the timetable from planning the route offline. The app's own routing plans it then. */
+  @NonNull
+  private static OfflineSource.Obstacle sObstacle = OfflineSource.Obstacle.NONE;
 
   private static final List<Listener> sListeners = new ArrayList<>();
   @Nullable
@@ -136,6 +139,12 @@ public final class HvvConnections
     return sTimeMillis;
   }
 
+  /** The time the connections are searched for, also when that is now. */
+  static long getTravelMillis()
+  {
+    return sTimeMillis != 0 ? sTimeMillis : System.currentTimeMillis();
+  }
+
   /** Whether the time is the one to arrive by rather than to leave at. */
   public static boolean isArriveBy()
   {
@@ -160,6 +169,18 @@ public final class HvvConnections
   public static void setOffline(boolean offline)
   {
     sOffline = offline;
+  }
+
+  @NonNull
+  static OfflineSource.Obstacle getObstacle()
+  {
+    return sObstacle;
+  }
+
+  @MainThread
+  static void setObstacle(@NonNull OfflineSource.Obstacle obstacle)
+  {
+    sObstacle = obstacle;
   }
 
   /** Whether only the trains that the Deutschlandticket covers count. The choice is kept. */

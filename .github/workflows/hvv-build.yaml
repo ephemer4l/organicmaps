@@ -9,10 +9,6 @@ on:
   push:
     branches:
       - hvv
-  # The artifacts are kept for two weeks. A build every Monday keeps one with HVV's latest timetable among them.
-  # GitHub runs schedules on the default branch only.
-  schedule:
-    - cron: '23 4 * * 1'
 
 env:
   JAVA_HOME: /usr/lib/jvm/temurin-21-jdk-amd64
@@ -52,7 +48,8 @@ jobs:
         with:
           key: hvv-fdroid-release-arm64
 
-      # HVV's timetable for planning without internet. Without it the app is built all the same.
+      # HVV's timetable for planning without internet. The app downloads newer ones from the release that the
+      # HVV Timetable workflow keeps, and without this one it is built all the same.
       - name: Pack the HVV timetable
         shell: bash
         continue-on-error: true
@@ -75,4 +72,5 @@ jobs:
           name: organicmaps-hvv-fdroid-release
           path: android/app/build/outputs/apk/**/OrganicMaps-*.apk
           if-no-files-found: error
-          retention-days: 14
+          # The longest that GitHub keeps artifacts of a public repository.
+          retention-days: 90

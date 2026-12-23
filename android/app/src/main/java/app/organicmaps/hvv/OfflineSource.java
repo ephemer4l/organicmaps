@@ -11,7 +11,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Plans connections inside the HVV area without internet, on the timetable that the build put into the app. Nothing
+ * Plans connections inside the HVV area without internet, on the timetables that {@link OfflineStore} has. Nothing
  * here is live, so a followed connection goes by the timetable alone. A departure board can show the timetable too
  * when the live sources can't be reached.
  *
@@ -38,6 +38,20 @@ final class OfflineSource implements TransitSource
   static final String TRIP_PREFIX = "offline:";
   /** The live boards keep a vehicle this long after it has left, and the timetable's board does the same. */
   private static final int DEPARTED_SLACK_S = 60;
+
+  /** What keeps the timetables on the phone from planning a trip. */
+  enum Obstacle
+  {
+    NONE,
+    /** The trip begins or ends outside the HVV area. */
+    OUTSIDE_AREA,
+    /** The phone has no timetable at all. */
+    NO_TIMETABLE,
+    /** The timetables end before the day of the trip. */
+    ENDED,
+    /** The timetables begin after the day of the trip. */
+    NOT_STARTED
+  }
 
   @NonNull
   private final Context mContext;
@@ -79,10 +93,46 @@ final class OfflineSource implements TransitSource
   static boolean canPlan(@NonNull Context context, double fromLat, double fromLon, double toLat, double toLon,
                          long timeMillis)
   {
+    final long time = timeMillis != 0 ? timeMillis : System.currentTimeMillis();
+    return obstacle(OfflineStore.get(context), fromLat, fromLon, toLat, toLon, time) == Obstacle.NONE;
+  }
+
+  /** What keeps the timetables from planning between two points at a time. */
+  @NonNull
+  static Obstacle obstacle(@NonNull OfflineStore store, double fromLat, double fromLon, double toLat, double toLon,
+                           long timeMillis)
+  {
     if (!HvvDepartures.isInArea(fromLat, fromLon) || !HvvDepartures.isInArea(toLat, toLon))
-      return false;
-    final OfflineTimetable.Header header = OfflineTimetable.header(context);
-    return header != null && header.covers(timeMillis != 0 ? timeMillis : System.currentTimeMillis());
+      return Obstacle.OUTSIDE_AREA;
+    if (store.header(timeMillis) != null)
+      return Obstacle.NONE;
+    if (store.headers().isEmpty())
+      return Obstacle.NO_TIMETABLE;
+    return lastDayBefore(store, timeMillis) >= 0 ? Obstacle.ENDED : Obstacle.NOT_STARTED;
+  }
+
+  /** The last day before a moment that a timetable covers, in days since 1970, or -1 if they all begin later. */
+  static int lastDayBefore(@NonNull OfflineStore store, long timeMillis)
+  {
+    int last = -1;
+    for (OfflineTimetable.Header header : store.headers())
+    {
+      if (header.lastDay() < OfflineTimetable.dayOf(timeMillis))
+        last = Math.max(last, header.lastDay());
+    }
+    return last;
+  }
+
+  /** The first day after a moment that a timetable covers, in days since 1970, or -1 if they all begin earlier. */
+  static int firstDayAfter(@NonNull OfflineStore store, long timeMillis)
+  {
+    int first = -1;
+    for (OfflineTimetable.Header header : store.headers())
+    {
+      if (header.mFirstDay > OfflineTimetable.dayOf(timeMillis) && (first < 0 || header.mFirstDay < first))
+        first = header.mFirstDay;
+    }
+    return first;
   }
 
   @NonNull
@@ -97,7 +147,7 @@ final class OfflineSource implements TransitSource
   @Override
   public GtiStation findStation(double lat, double lon, @NonNull String stopName) throws GtiException
   {
-    return findStation(load(), lat, lon, stopName);
+    return findStation(load(System.currentTimeMillis()), lat, lon, stopName);
   }
 
   @WorkerThread
@@ -106,8 +156,14 @@ final class OfflineSource implements TransitSource
   public List<GtiDeparture> getDepartures(@NonNull GtiStation station, int maxDepartures, int lookAheadMinutes)
       throws GtiException
   {
-    return departures(load(), station.getId(), maxDepartures, lookAheadMinutes, System.currentTimeMillis(),
-                      mLanguage);
+    final long now = System.currentTimeMillis();
+    final OfflineTimetable table = load(now);
+    // Another timetable may have taken over since the station was found, and it numbers its stations anew.
+    final GtiStation own = indexOfStation(table, station.getId()) >= 0
+                             ? station
+                             : findStation(table, station.getLat(), station.getLon(), station.getName());
+    return own == null ? Collections.emptyList()
+                       : departures(table, own.getId(), maxDepartures, lookAheadMinutes, now, mLanguage);
   }
 
   @WorkerThread
@@ -116,7 +172,9 @@ final class OfflineSource implements TransitSource
   public List<GtiRoute> getRoutes(@NonNull Start from, @NonNull Destination to, int count, @NonNull Options options)
       throws GtiException
   {
-    return plan(load(), from, to, count, options, Collections.emptyList(), System.currentTimeMillis(), mLanguage);
+    final long now = System.currentTimeMillis();
+    return plan(load(options.mTimeMillis != 0 ? options.mTimeMillis : now), from, to, count, options,
+                Collections.emptyList(), now, mLanguage);
   }
 
   /**
@@ -133,16 +191,17 @@ final class OfflineSource implements TransitSource
                              @NonNull Destination to, @NonNull List<GtiLeg> gone) throws GtiException
   {
     if (ride != null && board != null)
-      return OfflineRide.plan(load(), ride, board, to, gone, mLanguage);
-    return plan(load(), from, to, HvvConnections.MAX_CONNECTIONS, Options.NOW, gone, System.currentTimeMillis(),
-                mLanguage);
+      return OfflineRide.plan(load(board.mArrivalMillis), ride, board, to, gone, mLanguage);
+    final long now = System.currentTimeMillis();
+    return plan(load(now), from, to, HvvConnections.MAX_CONNECTIONS, Options.NOW, gone, now, mLanguage);
   }
 
+  /** The timetable for the day of a moment. */
   @WorkerThread
   @NonNull
-  private OfflineTimetable load() throws GtiException
+  private OfflineTimetable load(long millis) throws GtiException
   {
-    final OfflineTimetable table = OfflineTimetable.get(mContext);
+    final OfflineTimetable table = OfflineStore.get(mContext).timetable(millis);
     if (table == null)
       throw new GtiException(GtiException.Kind.SERVER, "The timetable on the phone can't be read");
     return table;
@@ -168,7 +227,7 @@ final class OfflineSource implements TransitSource
       if (distance <= HvvDepartures.MAX_STATION_DISTANCE_M)
       {
         final String name = table.string(table.mStationName[t]);
-        near.add(new GtiStation(STATION_PREFIX + t, name != null ? name : "", null, null, table.stationLat(t),
+        near.add(new GtiStation(stationPrefix(table) + t, name != null ? name : "", null, null, table.stationLat(t),
                                 table.stationLon(t), (int) Math.round(distance)));
       }
     }
@@ -184,7 +243,7 @@ final class OfflineSource implements TransitSource
   static List<GtiDeparture> departures(@NonNull OfflineTimetable table, @NonNull String stationId, int maxDepartures,
                                        int lookAheadMinutes, long nowMillis, @NonNull String language)
   {
-    final int station = indexOf(stationId, STATION_PREFIX, table.stationCount());
+    final int station = indexOfStation(table, stationId);
     if (station < 0 || !table.covers(nowMillis))
       return Collections.emptyList();
     final OfflineTimetable.DayView view = table.dayView(OfflineTimetable.dayOf(nowMillis));
@@ -281,8 +340,8 @@ final class OfflineSource implements TransitSource
   @Override
   public String getCreditUrl()
   {
-    final OfflineTimetable.Header header = OfflineTimetable.header(mContext);
-    return header != null && !header.mPage.isEmpty() ? header.mPage : LICENSE_URL;
+    final List<OfflineTimetable.Header> headers = OfflineStore.get(mContext).headers();
+    return !headers.isEmpty() && !headers.get(0).mPage.isEmpty() ? headers.get(0).mPage : LICENSE_URL;
   }
 
   /**
@@ -439,6 +498,18 @@ final class OfflineSource implements TransitSource
         && HvvDepartures.distanceMeters(lat, lon, table.stopLat(stop), table.stopLon(stop)) > SAME_STOP_M)
       return -1;
     return stop;
+  }
+
+  /** The number of the station that an id names in a timetable, or -1 if the id comes from another timetable. */
+  private static int indexOfStation(@NonNull OfflineTimetable table, @NonNull String id)
+  {
+    return indexOf(id, stationPrefix(table), table.stationCount());
+  }
+
+  @NonNull
+  private static String stationPrefix(@NonNull OfflineTimetable table)
+  {
+    return STATION_PREFIX + Long.toString(table.mHeader.mPackedAtMillis, 36) + ':';
   }
 
   /** The number in an id such as "o12" with the given prefix, or -1 if the id has another form or is out of range. */

@@ -1,11 +1,8 @@
 package app.organicmaps.hvv;
 
-import android.content.Context;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
-import app.organicmaps.sdk.util.log.Logger;
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
@@ -18,9 +15,8 @@ import java.time.ZoneId;
 import java.util.Arrays;
 
 /**
- * HVV's timetable for planning without internet. The build packs it from HVV's monthly GTFS feed with
- * .github/hvv/pack_timetable.py and puts it into the app's assets. A build without it plans offline with the app's
- * own routing alone.
+ * HVV's timetable for planning without internet, packed from HVV's monthly GTFS feed by .github/hvv/pack_timetable.py.
+ * {@link OfflineStore} keeps the ones on the phone.
  *
  * <p>Times count in seconds from the start of a service day. GTFS puts that twelve hours before the day's noon, and
  * the hour that daylight saving time adds or takes away falls in between. Trips after midnight belong to the day
@@ -48,9 +44,8 @@ import java.util.Arrays;
  */
 final class OfflineTimetable
 {
-  private static final String TAG = OfflineTimetable.class.getSimpleName();
-  static final String ASSET = "hvv_timetable.bin";
-  private static final int VERSION = 1;
+  /** The version of the format. The packer has the same one. */
+  static final int VERSION = 1;
   static final ZoneId HAMBURG = ZoneId.of("Europe/Berlin");
   static final int NO_PICKUP = 1;
   static final int NO_DROP_OFF = 2;
@@ -85,19 +80,20 @@ final class OfflineTimetable
     /** Whether the timetable has trips on the day of a moment. */
     boolean covers(long millis)
     {
-      final int day = dayOf(millis);
-      return day >= mFirstDay && day < mFirstDay + mDayCount;
+      return coversDay(dayOf(millis));
+    }
+
+    boolean coversDay(int day)
+    {
+      return day >= mFirstDay && day <= lastDay();
+    }
+
+    /** The last day with trips, counted in days since 1970. */
+    int lastDay()
+    {
+      return mFirstDay + mDayCount - 1;
     }
   }
-
-  // The header is read on its own. A check on the main thread then never waits for the whole file to load.
-  private static final Object sHeaderLock = new Object();
-  private static final Object sLoadLock = new Object();
-  private static boolean sHeaderRead;
-  @Nullable
-  private static Header sHeader;
-  @Nullable
-  private static OfflineTimetable sLoaded;
 
   @NonNull
   final Header mHeader;
@@ -150,76 +146,19 @@ final class OfflineTimetable
   @Nullable
   private DayView mDayView;
 
-  /**
-   * The start of the timetable that this build carries. It is read once.
-   *
-   * @return the header, or null if the build has no timetable or it can't be read.
-   */
-  @Nullable
-  static Header header(@NonNull Context context)
-  {
-    synchronized (sHeaderLock)
-    {
-      if (!sHeaderRead)
-      {
-        sHeaderRead = true;
-        try (InputStream in = context.getAssets().open(ASSET))
-        {
-          sHeader = readHeader(new DataInputStream(new BufferedInputStream(in, 4096)));
-        }
-        catch (IOException | RuntimeException e)
-        {
-          // A build made without the feed has no file.
-          sHeader = null;
-        }
-      }
-      return sHeader;
-    }
-  }
-
-  /** Whether this build carries a timetable. */
-  static boolean isAvailable(@NonNull Context context)
-  {
-    return header(context) != null;
-  }
-
-  /**
-   * The timetable, read from the assets the first time it is needed.
-   *
-   * @return the timetable, or null if this build has none or it can't be read.
-   */
+  /** Reads a whole timetable. */
   @WorkerThread
-  @Nullable
-  static OfflineTimetable get(@NonNull Context context)
-  {
-    synchronized (sLoadLock)
-    {
-      if (sLoaded == null && header(context) != null)
-      {
-        final long started = System.currentTimeMillis();
-        try (InputStream in = context.getAssets().open(ASSET))
-        {
-          sLoaded = read(in);
-          Logger.i(TAG, "Read the offline timetable in " + (System.currentTimeMillis() - started) + " ms");
-        }
-        catch (IOException | RuntimeException e)
-        {
-          Logger.e(TAG, "Could not read the offline timetable", e);
-          synchronized (sHeaderLock)
-          {
-            sHeader = null;
-          }
-        }
-      }
-      return sLoaded;
-    }
-  }
-
-  @VisibleForTesting
   @NonNull
   static OfflineTimetable read(@NonNull InputStream input) throws IOException
   {
     return new OfflineTimetable(new DataInputStream(new BufferedInputStream(input, 1 << 16)));
+  }
+
+  /** Reads only the start of a timetable. */
+  @NonNull
+  static Header readHeader(@NonNull InputStream input) throws IOException
+  {
+    return readHeader(new DataInputStream(input));
   }
 
   @NonNull

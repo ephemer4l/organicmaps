@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """Packs HVV's GTFS timetable into the file that the app plans with when there is no internet.
 
-    pack_timetable.py --fetch OUT     looks up the newest feed, downloads it and packs it
-    pack_timetable.py FEED.zip OUT    packs a feed that is already here
+    pack_timetable.py --fetch OUT       looks up the current feed, downloads it and packs it
+    pack_timetable.py --publish FOLDER  does the same and writes what the app downloads: the packed file, compressed,
+                                        and a small file that describes it. The notes for the release come with them.
+    pack_timetable.py FEED.zip OUT      packs a feed that is already here
 
 HVV publishes its timetable every month on Hamburg's transparency portal as a dataset called
 "hvv Fahrplandaten (GTFS) <months>". GovData mirrors the portal and is asked when the portal doesn't answer. With
-TIMETABLE_URL set in the environment, the feed at that address is packed instead. If no feed can be had, no file is
-written and the build goes on without one.
+TIMETABLE_URL set in the environment, the feed at that address is packed instead.
+
+With --fetch, no file is written if no feed can be had, and the build goes on without one. With --publish, nothing is
+written if --have names the description of a timetable from the same feed. That run only fails once the timetable that
+is out ends within a week, because then somebody has to look into it.
 
 The file is big-endian and laid out array by array. The app reads each array in one go, and OfflineTimetable.java
 describes the layout.
@@ -17,6 +22,8 @@ import argparse
 import array
 import csv
 import datetime
+import gzip
+import hashlib
 import io
 import json
 import math
@@ -41,6 +48,19 @@ TITLE = re.compile(r"hvv\s+Fahrplandaten\s*\(GTFS\)", re.IGNORECASE)
 # HVV names each file after the first day of its timetable. Upload__hvv_Rohdaten_GTFS_Fpl_20260408.ZIP starts on
 # 8 April.
 FILE_DATE = re.compile(r"Fpl_(\d{8})", re.IGNORECASE)
+# What the app looks for. Another version of the format gets files of its own, and older apps keep theirs.
+PUBLISHED = "hvv_timetable_v%d" % VERSION
+# HVV's license asks for its name, the license, a link to the data and a word about changes to it.
+NOTES = """HVV's timetable from %s to %s, packed for planning without internet.
+
+Source: Hamburger Verkehrsverbund GmbH, [%s](%s), \
+[Datenlizenz Deutschland – Namensnennung – Version 2.0](https://www.govdata.de/dl-de/by-2-0). \
+The data was converted into another format.
+"""
+# A new timetable goes out this many days before it starts. The app keeps the one before until then.
+LEAD_DAYS = 3
+# A run that finds no newer timetable fails if the one that is out ends within this many days.
+ALARM_DAYS = 7
 USER_AGENT = "OrganicMaps-HVV (+https://github.com/ephemer4l/organicmaps)"
 
 # Walking, as the app's trip follower counts it.
@@ -67,12 +87,14 @@ def log(message):
 
 # Finding and downloading the feed.
 
-def find_newest():
-    """The newest HVV feed as (title, zip url, dataset page), from the first catalogue that answers.
+def find_feed(lead_days):
+    """The current HVV feed as (title, zip url, dataset page), from the first catalogue that answers.
 
-    A catalogue may touch old datasets as well, so the date in the file's name decides which feed is the newest. The
-    dates the catalogue keeps only decide between files without one.
+    That is the last one that starts within the given number of days, or the first one after that if none does. A
+    catalogue may touch old datasets as well, so the date in the file's name tells when a feed starts. The dates the
+    catalogue keeps only decide between files without one.
     """
+    latest = (datetime.date.today() + datetime.timedelta(days=lead_days)).strftime("%Y%m%d")
     for api, page_base in SEARCHES:
         query = urllib.parse.urlencode({
             "q": "hvv Fahrplandaten GTFS",
@@ -86,7 +108,7 @@ def find_newest():
         except Exception as e:  # noqa: BLE001 - any failure means asking the next catalogue
             log("%s didn't answer: %s" % (api, e))
             continue
-        best = None
+        started, ahead = [], []
         for dataset in answer.get("result", {}).get("results", []):
             if not TITLE.search(dataset.get("title") or ""):
                 continue
@@ -98,13 +120,20 @@ def find_newest():
                 stamp = resource.get("last_modified") or resource.get("created") \
                     or dataset.get("metadata_modified") or ""
                 found = FILE_DATE.search(url)
-                key = (found.group(1) if found else "", stamp)
-                if best is None or key > best[0]:
-                    best = (key, dataset.get("title"), url, page_base + dataset.get("name", ""))
-        if best is not None:
-            return best[1], best[2], best[3]
+                start = found.group(1) if found else ""
+                feed = (start, stamp, dataset.get("title"), url, page_base + dataset.get("name", ""))
+                (ahead if start > latest else started).append(feed)
+        if started or ahead:
+            chosen = max(started, key=lambda f: f[:2]) if started else min(ahead, key=lambda f: f[:2])
+            return chosen[2:]
         log("%s knows no HVV feed" % api)
     return None
+
+
+def chosen_feed(lead_days):
+    """The feed at TIMETABLE_URL if there is one, or else the one that the catalogues know."""
+    url = os.environ.get("TIMETABLE_URL", "").strip()
+    return (os.path.basename(urllib.parse.urlparse(url).path), url, "") if url else find_feed(lead_days)
 
 
 def download(url, path):
@@ -608,35 +637,105 @@ def pack(feed_path, out_path, title, url, page):
             len(all_trips), len(profile_offsets), len(foot_to),
             datetime.date.fromordinal(first_day), datetime.date.fromordinal(last_day), len(data) / 1e6,
             time.time() - started))
+    return datetime.date.fromordinal(first_day), datetime.date.fromordinal(last_day)
+
+
+def fetch_and_pack(feed, out_path):
+    """Downloads a feed and packs it. The answer is the first and the last day of its timetable."""
+    title, url, page = feed
+    log("feed %s from %s" % (title, url))
+    with tempfile.TemporaryDirectory() as folder:
+        feed_path = os.path.join(folder, "feed.zip")
+        download(url, feed_path)
+        log("downloaded %.1f MB" % (os.path.getsize(feed_path) / 1e6))
+        return pack(feed_path, out_path, title, url, page)
+
+
+# Publishing.
+
+def read_info(path):
+    """The description of the timetable that is out, or an empty one."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, TypeError, ValueError):
+        return {}
+
+
+def publish(folder, have):
+    """Writes the compressed timetable and its description into a folder unless the same feed is out already."""
+    feed = chosen_feed(LEAD_DAYS)
+    if feed is None:
+        raise LookupError("no feed found")
+    title, url, page = feed
+    if have.get("feed") == url:
+        log("%s is out already" % title)
+        return False
+    os.makedirs(folder, exist_ok=True)
+    packed_path = os.path.join(folder, PUBLISHED + ".bin")
+    first_day, last_day = fetch_and_pack(feed, packed_path)
+    with open(packed_path, "rb") as f:
+        packed = f.read()
+    os.remove(packed_path)
+    compressed = gzip.compress(packed, 9, mtime=0)
+    with open(os.path.join(folder, PUBLISHED + ".bin.gz"), "wb") as f:
+        f.write(compressed)
+    info = {
+        "feed": url,
+        "title": title,
+        "page": page,
+        # The packed file carries the same time in its header.
+        "packed_at": struct.unpack(">q", packed[16:24])[0],
+        "first_day": first_day.isoformat(),
+        "last_day": last_day.isoformat(),
+        "size": len(compressed),
+        "sha256": hashlib.sha256(compressed).hexdigest(),
+    }
+    with open(os.path.join(folder, PUBLISHED + ".json"), "w", encoding="utf-8") as f:
+        json.dump(info, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    with open(os.path.join(folder, "notes.md"), "w", encoding="utf-8") as f:
+        f.write(NOTES % (first_day, last_day, title, page or url))
+    log("%.1f MB compressed" % (len(compressed) / 1e6))
+    return True
+
+
+def ends_soon(info):
+    last_day = info.get("last_day")
+    return not last_day or datetime.date.fromisoformat(last_day) < datetime.date.today() + \
+        datetime.timedelta(days=ALARM_DAYS)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--fetch", action="store_true", help="look up and download the newest feed first")
-    parser.add_argument("paths", nargs="+", help="[FEED.zip] OUT")
+    parser.add_argument("--fetch", metavar="OUT", help="look up and download the current feed and pack it")
+    parser.add_argument("--publish", metavar="FOLDER", help="do the same and write the files that the app downloads")
+    parser.add_argument("--have", metavar="JSON", help="the description of the timetable that is out already")
+    parser.add_argument("paths", nargs="*", help="FEED.zip OUT")
     args = parser.parse_args()
     if args.fetch:
-        if len(args.paths) != 1:
-            parser.error("--fetch takes the output path alone")
-        out_path = args.paths[0]
         try:
-            chosen = os.environ.get("TIMETABLE_URL", "").strip()
-            found = (os.path.basename(urllib.parse.urlparse(chosen).path), chosen, "") if chosen else find_newest()
-            if found is None:
+            feed = chosen_feed(0)
+            if feed is None:
                 log("no feed found, the app is built without an offline timetable")
-                return 0
-            title, url, page = found
-            log("feed %s from %s" % (title, url))
-            with tempfile.TemporaryDirectory() as folder:
-                feed_path = os.path.join(folder, "feed.zip")
-                download(url, feed_path)
-                log("downloaded %.1f MB" % (os.path.getsize(feed_path) / 1e6))
-                pack(feed_path, out_path, title, url, page)
+            else:
+                fetch_and_pack(feed, args.fetch)
         except Exception as e:  # noqa: BLE001 - the app is still built without the timetable
             log("packing failed, the app is built without an offline timetable: %r" % e)
-            if os.path.exists(out_path):
-                os.remove(out_path)
+            if os.path.exists(args.fetch):
+                os.remove(args.fetch)
         return 0
+    if args.publish:
+        have = read_info(args.have)
+        try:
+            if publish(args.publish, have) or not ends_soon(have):
+                return 0
+            log("HVV has published no newer timetable, and the one that is out ends on %s" % have.get("last_day"))
+        except Exception as e:  # noqa: BLE001 - another run tries again
+            log("no newer timetable: %r" % e)
+            if not ends_soon(have):
+                return 0
+        return 1
     if len(args.paths) != 2:
         parser.error("give the feed and the output path")
     pack(args.paths[0], args.paths[1], os.path.basename(args.paths[0]), "", "")

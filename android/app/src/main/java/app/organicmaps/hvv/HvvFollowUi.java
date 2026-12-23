@@ -103,6 +103,7 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
   @Override
   public void onStart(@NonNull LifecycleOwner owner)
   {
+    OfflineUpdater.checkIfDue(mActivity);
     HvvTripService.addListener(this);
     mWasFollowing = HvvTripService.isFollowing();
     render();

@@ -307,6 +307,16 @@ final class RoutingBottomMenuController
     onHvvPanelChanged();
   }
 
+  // Tells why the HVV timetable had no part in a public transport route that was planned offline, if there is a reason.
+  void showHvvObstacle()
+  {
+    if (!mHvvPanel.hasObstacle())
+      return;
+    mHvvPanel.show();
+    UiUtils.show(mAltitudeChartFrame);
+    notifyVisibilityChanged();
+  }
+
   private void onHvvPanelChanged()
   {
     if (RoutingController.get().isBuiltByTransitProvider() && RoutingController.get().isBuilt())
@@ -337,6 +347,7 @@ final class RoutingBottomMenuController
     mTransitTime.setClickable(true);
     UiUtils.show(mTransitTime, mTransitRecyclerView, mTransitTime.findViewById(R.id.transit_topline));
 
+    showHvvObstacle();
     notifyVisibilityChanged();
   }
 

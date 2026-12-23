@@ -1,0 +1,61 @@
+name: HVV Timetable
+# Packs HVV's newest timetable for planning without internet and puts it into the hvv-timetable release. The app
+# downloads it from there.
+on:
+  workflow_dispatch: # Manual trigger
+    inputs:
+      timetable:
+        description: Address of an HVV GTFS zip to pack instead of the newest one
+        required: false
+        default: ''
+  push:
+    branches:
+      - hvv
+    paths:
+      - .github/hvv/**
+      - .github/workflows/hvv-timetable.yaml
+  # HVV publishes a timetable about once a month. A run that finds nothing new ends within seconds. GitHub runs
+  # schedules on the default branch only, and stops them after 60 days in which nothing was pushed.
+  schedule:
+    - cron: '41 3 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hvv-timetable
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  publish:
+    name: Publish HVV's newest timetable
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the packer
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/hvv
+
+      # Without a release, everything is new.
+      - name: Pack the timetable if it is a new one
+        env:
+          TIMETABLE_URL: ${{ inputs.timetable }}
+        run: |
+          gh release download hvv-timetable --pattern hvv_timetable_v1.json --dir published || true
+          python3 .github/hvv/pack_timetable.py --publish new --have published/hvv_timetable_v1.json
+
+      # The description goes last, so an app that reads it finds the file it describes.
+      - name: Publish it
+        if: hashFiles('new/hvv_timetable_v1.json') != ''
+        run: |
+          if gh release view hvv-timetable > /dev/null 2>&1; then
+            gh release edit hvv-timetable --notes-file new/notes.md
+          else
+            gh release create hvv-timetable --prerelease --target "$GITHUB_SHA" --title 'HVV timetable' \
+              --notes-file new/notes.md
+          fi
+          gh release upload hvv-timetable new/hvv_timetable_v1.bin.gz --clobber
+          gh release upload hvv-timetable new/hvv_timetable_v1.json --clobber

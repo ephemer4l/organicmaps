@@ -101,6 +101,16 @@ public final class GtiStation
     return mName;
   }
 
+  double getLat()
+  {
+    return mLat;
+  }
+
+  double getLon()
+  {
+    return mLon;
+  }
+
   public int getDistanceMeters()
   {
     return mDistanceMeters;

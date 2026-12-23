@@ -10,6 +10,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
 import app.organicmaps.R;
+import java.time.LocalDate;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -103,6 +104,15 @@ final class HvvUi
     return DateUtils.formatDateTime(context, millis, DateUtils.FORMAT_SHOW_WEEKDAY | DateUtils.FORMAT_ABBREV_WEEKDAY
                                                          | DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_MONTH
                                                          | DateUtils.FORMAT_NO_YEAR);
+  }
+
+  /** The same for a day counted in days since 1970. */
+  @NonNull
+  static String formatEpochDay(@NonNull Context context, int day)
+  {
+    // Noon in Hamburg is on the same day all over Europe.
+    return formatDay(
+        context, LocalDate.ofEpochDay(day).atTime(12, 0).atZone(OfflineTimetable.HAMBURG).toInstant().toEpochMilli());
   }
 
   /** A time with its day in front unless it is today, such as "14:30" or "Sat, 12 Dec, 14:30". */

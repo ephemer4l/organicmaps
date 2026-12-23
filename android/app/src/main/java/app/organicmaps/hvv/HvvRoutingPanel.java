@@ -28,6 +28,9 @@ import java.util.List;
  * Above them sit the time to travel at and a switch that leaves out the trains the Deutschlandticket doesn't cover.
  * The switch only shows when Transitous answers. The menu of the time also switches between planning with live data
  * and planning offline, and a search that can't reach the server offers to plan offline.
+ *
+ * <p>Where the timetable on the phone can't plan a route offline, the app's own routing does. The panel then only says
+ * why, and offers to plan with live data again.
  */
 public final class HvvRoutingPanel implements HvvConnections.Listener
 {
@@ -129,6 +132,15 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     return start == GtiLeg.UNKNOWN_TIME || start - System.currentTimeMillis() <= MAX_START_AHEAD_MS;
   }
 
+  /** Whether the route is planned offline but without the timetable. The panel tells why then. */
+  public boolean hasObstacle()
+  {
+    final RoutingController controller = RoutingController.get();
+    if (!controller.isTransitType() || controller.isBuiltByTransitProvider())
+      return false;
+    return HvvConnections.isOffline() && HvvConnections.getObstacle() != OfflineSource.Obstacle.NONE;
+  }
+
   @Override
   public void onConnectionsChanged()
   {
@@ -137,6 +149,12 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
 
   private void onStatusClicked()
   {
+    if (hasObstacle())
+    {
+      HvvConnections.setOffline(false);
+      rebuild();
+      return;
+    }
     final GtiException error = HvvConnections.getError();
     if (HvvConnections.isLoading())
       return;
@@ -159,10 +177,10 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
   {
     final Context context = mFrame.getContext();
     final boolean offline = HvvConnections.isOffline();
-    final CharSequence[] items = {
-        context.getString(R.string.hvv_time_now), context.getString(R.string.hvv_time_choose_leave),
-        context.getString(R.string.hvv_time_choose_arrive),
-        context.getString(offline ? R.string.hvv_time_plan_live : R.string.hvv_time_plan_offline)};
+    final CharSequence[] items = {context.getString(R.string.hvv_time_now),
+                                  context.getString(R.string.hvv_time_choose_leave),
+                                  context.getString(R.string.hvv_time_choose_arrive),
+                                  offline ? context.getString(R.string.hvv_time_plan_live) : planOfflineText(context)};
     new MaterialAlertDialogBuilder(context, R.style.MwmTheme_AlertDialog)
         .setTitle(R.string.hvv_time_title)
         .setItems(items, (dialog, which) -> {
@@ -182,8 +200,18 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
         .show();
   }
 
+  /** Offers to plan offline and tells how long the timetable for that lasts. */
+  @NonNull
+  private static String planOfflineText(@NonNull Context context)
+  {
+    final OfflineTimetable.Header header = OfflineStore.get(context).header(HvvConnections.getTravelMillis());
+    return header == null
+      ? context.getString(R.string.hvv_time_plan_offline)
+      : context.getString(R.string.hvv_time_plan_offline_until, HvvUi.formatEpochDay(context, header.lastDay()));
+  }
+
   /** Asks for the day, then for the time, starting from the time chosen before or from now. */
-  private static void chooseDayAndTime(@NonNull Context context, boolean arriveBy)
+  private void chooseDayAndTime(@NonNull Context context, boolean arriveBy)
   {
     final long chosen = HvvConnections.getTimeMillis();
     final Calendar calendar = Calendar.getInstance();
@@ -205,12 +233,16 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     days.show();
   }
 
-  /** Plans the route again. That searches the connections again. */
-  private static void searchAgain()
+  /** Plans the route again with what has been chosen. That searches the connections again. */
+  private void searchAgain()
   {
-    final RoutingController controller = RoutingController.get();
-    if (controller.isBuiltByTransitProvider())
-      controller.rebuildLastRoute();
+    if (RoutingController.get().isBuiltByTransitProvider() || hasObstacle())
+      rebuild();
+  }
+
+  private static void rebuild()
+  {
+    RoutingController.get().rebuildLastRoute();
   }
 
   private void render()
@@ -221,6 +253,13 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     mRows.removeAllViews();
     UiUtils.hide(mCredit);
     mTime.setText(timeText(context));
+    if (hasObstacle())
+    {
+      UiUtils.hide(mRegional);
+      setStatus(obstacleText(context), false);
+      mOnChanged.run();
+      return;
+    }
     mRegional.setChecked(HvvConnections.isRegionalOnly(context));
     UiUtils.showIf(HvvConnections.canLeaveOutLongDistance(), mRegional);
 
@@ -259,6 +298,30 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     if (creditName != null && !HvvConnections.isLoading())
       UiUtils.setTextAndShow(mCredit, context.getString(R.string.hvv_data_credit, creditName));
     mOnChanged.run();
+  }
+
+  /** Why the timetable didn't plan the route. */
+  @NonNull
+  private static String obstacleText(@NonNull Context context)
+  {
+    final OfflineStore store = OfflineStore.get(context);
+    final long time = HvvConnections.getTravelMillis();
+    final String reason;
+    switch (HvvConnections.getObstacle())
+    {
+    case ENDED:
+      reason = context.getString(R.string.hvv_offline_ended,
+                                 HvvUi.formatEpochDay(context, OfflineSource.lastDayBefore(store, time)));
+      break;
+    case NOT_STARTED:
+      reason = context.getString(R.string.hvv_offline_not_started,
+                                 HvvUi.formatEpochDay(context, OfflineSource.firstDayAfter(store, time)));
+      break;
+    case NO_TIMETABLE: reason = context.getString(R.string.hvv_offline_no_timetable); break;
+    default: reason = context.getString(R.string.hvv_offline_outside); break;
+    }
+    return RoutingController.get().isBuilt() ? context.getString(R.string.hvv_offline_own_route, reason)
+                                             : context.getString(R.string.hvv_offline_no_route, reason);
   }
 
   /** For example "Leave now", "Leave at 14:30 · offline" or "Arrive by Sat, 12 Dec, 9:00". */

@@ -115,7 +115,7 @@ interface TransitSource
     return new TransitousSource(BuildConfig.VERSION_NAME, HvvDepartures.gtiLanguage());
   }
 
-  /** The timetable in the app, for planning without internet. */
+  /** The timetable on the phone, for planning without internet. */
   @NonNull
   static TransitSource offline(@NonNull Context context)
   {
@@ -141,7 +141,7 @@ interface TransitSource
    * The source with the given id, so that a followed connection keeps asking the source that found it.
    *
    * @return the source, or null if it can't be had any more. GTI can't be had once the login is removed, and the
-   *     timetable can't be had in a build without one.
+   *     timetable can't be had on a phone without one.
    */
   @Nullable
   static TransitSource byId(@NonNull Context context, @NonNull String id)
@@ -149,7 +149,7 @@ interface TransitSource
     if (id.equals(TransitousSource.ID))
       return transitous();
     if (id.equals(OfflineSource.ID))
-      return OfflineTimetable.isAvailable(context) ? offline(context) : null;
+      return OfflineStore.get(context).headers().isEmpty() ? null : offline(context);
     if (id.equals(GtiSource.ID))
     {
       final TransitSource current = current(context);

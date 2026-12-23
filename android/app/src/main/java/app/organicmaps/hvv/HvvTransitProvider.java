@@ -17,8 +17,8 @@ import app.organicmaps.sdk.util.concurrency.UiThread;
  * transport routing only knows metro lines, so this takes every route over. The planning sheet lists the connections,
  * and Start follows the one picked.
  *
- * <p>Offline, the timetable in the app plans the routes inside the HVV area. Everywhere else, and on days the
- * timetable doesn't cover, the app's own routing plans them.
+ * <p>Offline, the timetable on the phone plans the routes inside the HVV area. Everywhere else, and on days the
+ * timetable doesn't cover, the app's own routing plans them, and the planning sheet says why.
  */
 public final class HvvTransitProvider implements RoutingController.TransitProvider
 {
@@ -40,16 +40,21 @@ public final class HvvTransitProvider implements RoutingController.TransitProvid
   @Override
   public boolean handles(@NonNull MapObject start, @NonNull MapObject end)
   {
-    if (!HvvConnections.isOffline())
-      return true;
-    final double[] from = startPoint(start);
-    return OfflineSource.canPlan(mContext, from[0], from[1], end.getLat(), end.getLon(),
-                                 HvvConnections.getTimeMillis());
+    OfflineSource.Obstacle obstacle = OfflineSource.Obstacle.NONE;
+    if (HvvConnections.isOffline())
+    {
+      final double[] from = startPoint(start);
+      obstacle = OfflineSource.obstacle(OfflineStore.get(mContext), from[0], from[1], end.getLat(), end.getLon(),
+                                        HvvConnections.getTravelMillis());
+    }
+    HvvConnections.setObstacle(obstacle);
+    return obstacle == OfflineSource.Obstacle.NONE;
   }
 
   @Override
   public void build(@NonNull MapObject start, @NonNull MapObject end)
   {
+    OfflineUpdater.checkIfDue(mContext);
     // The app's own route from another profile or an earlier build would lie under the connections.
     if (Map.isEngineCreated())
     {

@@ -440,6 +440,8 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
     if (controller.getBuildState() != RoutingController.BuildState.BUILT)
     {
       mRoutingBottomMenuController.hideAltitudeChartAndRoutingDetails();
+      if (controller.getBuildState() == RoutingController.BuildState.ERROR)
+        mRoutingBottomMenuController.showHvvObstacle();
       return;
     }
 
