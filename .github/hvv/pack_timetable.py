@@ -7,8 +7,9 @@
     pack_timetable.py FEED.zip OUT      packs a feed that is already here
 
 HVV publishes its timetable every month on Hamburg's transparency portal as a dataset called
-"hvv Fahrplandaten (GTFS) <months>". GovData mirrors the portal and is asked when the portal doesn't answer. With
-TIMETABLE_URL set in the environment, the feed at that address is packed instead.
+"hvv Fahrplandaten (GTFS) <months>". GovData mirrors the portal and is asked when the portal doesn't answer. If neither
+helps, the feed whose address is written down here is taken. With TIMETABLE_URL set in the environment, the feed at
+that address is packed instead.
 
 With --fetch, no file is written if no feed can be had, and the build goes on without one. With --publish, nothing is
 written if --have names the description of a timetable from the same feed. That run only fails once the timetable that
@@ -38,15 +39,28 @@ import urllib.request
 import zipfile
 
 VERSION = 1
+# Each catalogue with what to search it for and where it shows a dataset. GovData has the timetables of all of Germany,
+# and a search for plain words there also finds those that lack one of them. So it is asked for the title.
 SEARCHES = [
-    ("https://suche.transparenz.hamburg.de/api/3/action/package_search",
+    ("https://suche.transparenz.hamburg.de/api/3/action/package_search", "hvv Fahrplandaten GTFS",
      "https://suche.transparenz.hamburg.de/dataset/"),
-    ("https://www.govdata.de/ckan/api/3/action/package_search",
+    ("https://www.govdata.de/ckan/api/3/action/package_search", 'title:"hvv Fahrplandaten"',
      "https://www.govdata.de/daten/-/details/"),
 ]
+# The newest feed at the time of writing, for when no catalogue helps: title, address and dataset page.
+KNOWN_FEED = (
+    "hvv Fahrplandaten (GTFS) aktueller November 2026 bis Dezember 2027",
+    "https://daten.transparenz.hamburg.de/Dataport.HmbTG.ZS.Webservice.GetRessource100/GetRessource100.svc/"
+    "c803e824-3745-4dcd-a124-799c10fde96a/Upload__hvv_Rohdaten_GTFS_Fpl_20261120_UeF.ZIP",
+    "https://suche.transparenz.hamburg.de/dataset/hvv-fahrplandaten-gtfs-aktueller-november-2026-bis-dezember-2027",
+)
+# Hamburg's servers don't always answer at once.
+ATTEMPTS = 3
+PAUSE_S = 30
+TIMEOUT_S = 60
 TITLE = re.compile(r"hvv\s+Fahrplandaten\s*\(GTFS\)", re.IGNORECASE)
 # HVV names each file after the first day of its timetable. Upload__hvv_Rohdaten_GTFS_Fpl_20260408.ZIP starts on
-# 8 April.
+# April 8.
 FILE_DATE = re.compile(r"Fpl_(\d{8})", re.IGNORECASE)
 # What the app looks for. Another version of the format gets files of its own, and older apps keep theirs.
 PUBLISHED = "hvv_timetable_v%d" % VERSION
@@ -87,6 +101,30 @@ def log(message):
 
 # Finding and downloading the feed.
 
+def patiently(what, action):
+    """Does something on the network, and tries again if the server doesn't answer."""
+    for left in range(ATTEMPTS - 1, -1, -1):
+        try:
+            return action()
+        except OSError as e:
+            if left == 0:
+                raise
+            log("%s didn't answer: %s. Trying again in %d s." % (what, e, PAUSE_S))
+            time.sleep(PAUSE_S)
+
+
+def ask(address):
+    request = urllib.request.Request(address, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
+        return json.load(response)
+
+
+def start_of(url):
+    """The first day of a feed as HVV writes it into the file's name, such as "20261120", or "" without one."""
+    found = FILE_DATE.search(url or "")
+    return found.group(1) if found else ""
+
+
 def find_feed(lead_days):
     """The current HVV feed as (title, zip url, dataset page), from the first catalogue that answers.
 
@@ -95,21 +133,15 @@ def find_feed(lead_days):
     catalogue keeps only decide between files without one.
     """
     latest = (datetime.date.today() + datetime.timedelta(days=lead_days)).strftime("%Y%m%d")
-    for api, page_base in SEARCHES:
-        query = urllib.parse.urlencode({
-            "q": "hvv Fahrplandaten GTFS",
-            "sort": "metadata_modified desc",
-            "rows": 50,
-        })
+    for api, words, page_base in SEARCHES:
+        query = urllib.parse.urlencode({"q": words, "sort": "metadata_modified desc", "rows": 200})
         try:
-            request = urllib.request.Request(api + "?" + query, headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(request, timeout=60) as response:
-                answer = json.load(response)
+            result = patiently(api, lambda address=api + "?" + query: ask(address)).get("result", {})
         except Exception as e:  # noqa: BLE001 - any failure means asking the next catalogue
             log("%s didn't answer: %s" % (api, e))
             continue
         started, ahead = [], []
-        for dataset in answer.get("result", {}).get("results", []):
+        for dataset in result.get("results", []):
             if not TITLE.search(dataset.get("title") or ""):
                 continue
             for resource in dataset.get("resources", []):
@@ -119,14 +151,14 @@ def find_feed(lead_days):
                     continue
                 stamp = resource.get("last_modified") or resource.get("created") \
                     or dataset.get("metadata_modified") or ""
-                found = FILE_DATE.search(url)
-                start = found.group(1) if found else ""
+                start = start_of(url)
                 feed = (start, stamp, dataset.get("title"), url, page_base + dataset.get("name", ""))
                 (ahead if start > latest else started).append(feed)
         if started or ahead:
             chosen = max(started, key=lambda f: f[:2]) if started else min(ahead, key=lambda f: f[:2])
             return chosen[2:]
-        log("%s knows no HVV feed" % api)
+        log("%s knows no HVV feed among its %s results, such as %s" %
+            (api, result.get("count"), [dataset.get("title") for dataset in result.get("results", [])[:3]]))
     return None
 
 
@@ -138,12 +170,15 @@ def chosen_feed(lead_days):
 
 def download(url, path):
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=600) as response, open(path, "wb") as out:
+    with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response, open(path, "wb") as out:
         while True:
             chunk = response.read(1 << 20)
             if not chunk:
                 break
             out.write(chunk)
+        size = response.headers.get("Content-Length")
+        if size and out.tell() != int(size):
+            raise OSError("only %d of %s bytes came" % (out.tell(), size))
 
 
 # Reading GTFS.
@@ -478,13 +513,13 @@ def pack(feed_path, out_path, title, url, page):
         cells.setdefault((int(lat // cell_lat), int(lon // cell_lon)), []).append(i)
     footpaths = [dict() for _ in stop_ids]
     for (cy, cx), members in cells.items():
-        neighbours = []
+        neighbors = []
         for dy in (-1, 0, 1):
             for dx in (-1, 0, 1):
-                neighbours.extend(cells.get((cy + dy, cx + dx), []))
+                neighbors.extend(cells.get((cy + dy, cx + dx), []))
         for i in members:
             _, lat, lon = raw_stops[stop_ids[i]][0:3]
-            for j in neighbours:
+            for j in neighbors:
                 if j == i:
                     continue
                 _, lat2, lon2 = raw_stops[stop_ids[j]][0:3]
@@ -646,7 +681,7 @@ def fetch_and_pack(feed, out_path):
     log("feed %s from %s" % (title, url))
     with tempfile.TemporaryDirectory() as folder:
         feed_path = os.path.join(folder, "feed.zip")
-        download(url, feed_path)
+        patiently(url, lambda: download(url, feed_path))
         log("downloaded %.1f MB" % (os.path.getsize(feed_path) / 1e6))
         return pack(feed_path, out_path, title, url, page)
 
@@ -666,7 +701,10 @@ def publish(folder, have):
     """Writes the compressed timetable and its description into a folder unless the same feed is out already."""
     feed = chosen_feed(LEAD_DAYS)
     if feed is None:
-        raise LookupError("no feed found")
+        if start_of(have.get("feed")) >= start_of(KNOWN_FEED[1]):
+            raise LookupError("no catalogue helped")
+        log("no catalogue helped, so the known feed is taken")
+        feed = KNOWN_FEED
     title, url, page = feed
     if have.get("feed") == url:
         log("%s is out already" % title)
@@ -674,6 +712,8 @@ def publish(folder, have):
     os.makedirs(folder, exist_ok=True)
     packed_path = os.path.join(folder, PUBLISHED + ".bin")
     first_day, last_day = fetch_and_pack(feed, packed_path)
+    if last_day < datetime.date.today():
+        raise LookupError("%s has run out" % title)
     with open(packed_path, "rb") as f:
         packed = f.read()
     os.remove(packed_path)
@@ -715,11 +755,7 @@ def main():
     args = parser.parse_args()
     if args.fetch:
         try:
-            feed = chosen_feed(0)
-            if feed is None:
-                log("no feed found, the app is built without an offline timetable")
-            else:
-                fetch_and_pack(feed, args.fetch)
+            fetch_and_pack(chosen_feed(0) or KNOWN_FEED, args.fetch)
         except Exception as e:  # noqa: BLE001 - the app is still built without the timetable
             log("packing failed, the app is built without an offline timetable: %r" % e)
             if os.path.exists(args.fetch):

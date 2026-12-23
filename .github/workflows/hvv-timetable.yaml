@@ -33,6 +33,13 @@ jobs:
   publish:
     name: Publish HVV's newest timetable
     runs-on: ubuntu-latest
+    # Hamburg's servers don't answer all of GitHub's machines. Each attempt runs on another one, and once an attempt has
+    # worked, the next ones find nothing new. Only the last one counts as a failure.
+    strategy:
+      max-parallel: 1
+      matrix:
+        attempt: [1, 2, 3]
+    continue-on-error: ${{ matrix.attempt < 3 }}
     steps:
       - name: Checkout the packer
         uses: actions/checkout@v6
