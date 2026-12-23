@@ -1,10 +1,12 @@
 package app.organicmaps.sdk.location;
 
 import android.content.Context;
+import android.hardware.GeomagneticField;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.location.Location;
 import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -13,27 +15,73 @@ import app.organicmaps.sdk.util.log.Logger;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
+/**
+ * Tells which way the phone faces, measured from true north. {@link HeadingFilter} puts it together from the gyroscope
+ * and the magnetic field. A phone without a gyroscope falls back on the direction that its own compass gives.
+ */
 public class SensorHelper implements SensorEventListener
 {
   private static final String TAG = SensorHelper.class.getSimpleName();
+  /** The earth's field hardly changes over this distance. */
+  private static final float SAME_FIELD_M = 20_000;
+  /** The magnetometer often comes round on its own. Only after this long the user is asked to calibrate it. */
+  private static final long UNCALIBRATED_NANOS = 15_000_000_000L;
 
   @NonNull
   private final SensorManager mSensorManager;
+  /** The orientation of the phone: a game rotation vector, or one that knows north by itself if there is no field. */
   @Nullable
   private Sensor mRotationVectorSensor;
+  @Nullable
+  private Sensor mFieldSensor;
 
-  private final float[] mRotationMatrix = new float[9];
-  private final float[] mRotationValues = new float[3];
+  private final HeadingFilter mFilter = new HeadingFilter();
+  /** Where the filter knows the earth's field for. */
+  @Nullable
+  private Location mFieldLocation;
+  /** When the magnetometer began to doubt itself, or 0, and whether the user was asked to calibrate it since. */
+  private long mUncalibratedSince;
+  private boolean mAskedToCalibrate;
   // Initialized with purposely invalid value.
   private int mLastAccuracy = -42;
   private double mSavedNorth = Double.NaN;
-  private int mRotation = 0;
 
   @NonNull
   private final Set<SensorListener> mListeners = new LinkedHashSet<>();
 
   @Override
   public void onSensorChanged(SensorEvent event)
+  {
+    switch (event.sensor.getType())
+    {
+    case Sensor.TYPE_GAME_ROTATION_VECTOR: setNorth(mFilter.onGyroscope(event.values, event.timestamp)); break;
+    case Sensor.TYPE_MAGNETIC_FIELD:
+      askToCalibrate(event);
+      mFilter.onField(event.values, event.accuracy >= SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM, event.timestamp);
+      break;
+    default: onCompassChanged(event); break;
+    }
+  }
+
+  private void askToCalibrate(@NonNull SensorEvent event)
+  {
+    if (event.accuracy >= SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM)
+    {
+      mUncalibratedSince = 0;
+      mAskedToCalibrate = false;
+    }
+    else if (mUncalibratedSince == 0)
+      mUncalibratedSince = event.timestamp;
+    else if (!mAskedToCalibrate && event.timestamp - mUncalibratedSince > UNCALIBRATED_NANOS)
+    {
+      mAskedToCalibrate = true;
+      for (SensorListener listener : mListeners)
+        listener.onCompassCalibrationRequired();
+    }
+  }
+
+  /** Takes the direction from a sensor that knows north by itself. */
+  private void onCompassChanged(@NonNull SensorEvent event)
   {
     // Here we can have events from one out of these two sensors:
     // TYPE_GEOMAGNETIC_ROTATION_VECTOR
@@ -60,11 +108,15 @@ public class SensorHelper implements SensorEventListener
     if (event.accuracy == SensorManager.SENSOR_STATUS_UNRELIABLE)
       return;
 
-    SensorManager.getRotationMatrixFromVector(mRotationMatrix, event.values);
-    SensorManager.getOrientation(mRotationMatrix, mRotationValues);
+    setNorth(mFilter.onCompass(event.values));
+  }
 
-    // mRotationValues indexes: 0 - yaw (azimuth), 1 - pitch, 2 - roll.
-    mSavedNorth = LocationUtils.correctCompassAngle(mRotation, mRotationValues[0]);
+  private void setNorth(double north)
+  {
+    // The filter has no direction before the first sample of the field.
+    if (Double.isNaN(north))
+      return;
+    mSavedNorth = north;
     for (SensorListener listener : mListeners)
       listener.onCompassUpdated(mSavedNorth);
   }
@@ -91,7 +143,21 @@ public class SensorHelper implements SensorEventListener
   public void setRotation(int rotation)
   {
     Logger.i(TAG, "rotation = " + rotation);
-    mRotation = rotation;
+    mFilter.setScreenRotation(rotation);
+  }
+
+  /** Tells where the phone is. How far magnetic north lies from true north depends on it. */
+  @UiThread
+  void setLocation(@NonNull Location location)
+  {
+    if (mFieldLocation != null && mFieldLocation.distanceTo(location) < SAME_FIELD_M)
+      return;
+    mFieldLocation = location;
+    final GeomagneticField field = new GeomagneticField((float) location.getLatitude(), (float) location.getLongitude(),
+                                                        (float) location.getAltitude(), System.currentTimeMillis());
+    mFilter.setEarthField(Math.toRadians(field.getDeclination()), Math.toRadians(field.getInclination()),
+                          field.getFieldStrength() / 1000);
+    Logger.i(TAG, "Magnetic north lies " + field.getDeclination() + " degrees east of true north");
   }
 
   /**
@@ -127,6 +193,18 @@ public class SensorHelper implements SensorEventListener
       return;
     }
 
+    mFilter.reset();
+    mUncalibratedSince = 0;
+    mRotationVectorSensor = mSensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
+    mFieldSensor = mSensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
+    if (mRotationVectorSensor != null && mFieldSensor != null)
+    {
+      Logger.d(TAG);
+      mSensorManager.registerListener(this, mRotationVectorSensor, SensorManager.SENSOR_DELAY_UI);
+      mSensorManager.registerListener(this, mFieldSensor, SensorManager.SENSOR_DELAY_UI);
+      return;
+    }
+
     mRotationVectorSensor = mSensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
     if (mRotationVectorSensor == null)
     {
@@ -152,5 +230,6 @@ public class SensorHelper implements SensorEventListener
 
     mSensorManager.unregisterListener(this);
     mRotationVectorSensor = null;
+    mFieldSensor = null;
   }
 }

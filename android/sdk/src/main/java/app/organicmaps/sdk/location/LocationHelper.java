@@ -8,6 +8,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.location.Location;
 import android.location.LocationManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -44,6 +45,9 @@ public class LocationHelper
   private static final long INTERVAL_NOT_FOLLOW_MS = 3000;
   private static final long INTERVAL_NAVIGATION_MS = 100;
   private static final long INTERVAL_TRACK_RECORDING = 100;
+  // Below this speed, a direction of travel that is off by more degrees than this is worse than none.
+  private static final float MAX_WALKING_SPEED_MPS = 2.5f;
+  private static final float MAX_WALKING_BEARING_ERROR = 20;
 
   private static final long AGPS_EXPIRATION_TIME_MS = 16 * 60 * 60 * 1000; // 16 hours
   static final long LOCATION_UPDATE_TIMEOUT_MS = 30 * 1000; // 30 seconds
@@ -393,10 +397,26 @@ public class LocationHelper
     }
 
     final LocationCompatExtractor.Altitude altitude = LocationCompatExtractor.getAltitude(location);
-    LocationState.nativeLocationUpdated(
-        location.getTime(), location.getLatitude(), location.getLongitude(), location.getAccuracy(),
-        altitude != null ? altitude.altitude() : 0, altitude != null ? altitude.accuracy() : -1,
-        location.hasSpeed() ? location.getSpeed() : -1, location.hasBearing() ? location.getBearing() : -1);
+    LocationState.nativeLocationUpdated(location.getTime(), location.getLatitude(), location.getLongitude(),
+                                        location.getAccuracy(), altitude != null ? altitude.altitude() : 0,
+                                        altitude != null ? altitude.accuracy() : -1,
+                                        location.hasSpeed() ? location.getSpeed() : -1, getUsableBearing(location));
+  }
+
+  /**
+   * The direction of travel in degrees, or -1 if it is unknown. At walking pace between tall buildings GPS can be far
+   * off, and it says so itself. The direction that the phone faces is the better one then.
+   */
+  private float getUsableBearing(@NonNull Location location)
+  {
+    if (!location.hasBearing())
+      return -1;
+    final boolean isSlow = !location.hasSpeed() || location.getSpeed() < MAX_WALKING_SPEED_MPS;
+    if (isSlow && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && location.hasBearingAccuracy()
+        && location.getBearingAccuracyDegrees() > MAX_WALKING_BEARING_ERROR
+        && !Double.isNaN(mSensorHelper.getSavedNorth()))
+      return -1;
+    return location.getBearing();
   }
 
   private void notifyLocationUpdateTimeout()
@@ -457,6 +477,7 @@ public class LocationHelper
     MslAltitudeConverter.addMslAltitude(mContext, location);
     mLocationForFiltering = location;
     mSavedLocation = location;
+    mSensorHelper.setLocation(location);
     mMyPosition = null;
     notifyLocationUpdated();
   }
