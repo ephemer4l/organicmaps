@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Packs HVV's GTFS timetable into the file that the app plans with when there is no internet.
 
-    pack_timetable.py --fetch OUT       looks up the current feed, downloads it and packs it
-    pack_timetable.py --publish FOLDER  does the same and writes what the app downloads: the packed file, compressed,
-                                        and a small file that describes it. The notes for the release come with them.
+    pack_timetable.py --publish FOLDER  looks up the current feed, downloads it, and writes what the app downloads: the
+                                        packed file, compressed, and a small file that describes it. The notes for the
+                                        release come with them.
     pack_timetable.py FEED.zip OUT      packs a feed that is already here
 
 HVV publishes its timetable every month on Hamburg's transparency portal as a dataset called
@@ -11,9 +11,9 @@ HVV publishes its timetable every month on Hamburg's transparency portal as a da
 helps, the feed whose address is written down here is taken. With TIMETABLE_URL set in the environment, the feed at
 that address is packed instead.
 
-With --fetch, no file is written if no feed can be had, and the build goes on without one. With --publish, nothing is
-written if --have names the description of a timetable from the same feed. That run only fails once the timetable that
-is out ends within a week, because then somebody has to look into it.
+Nothing is written if --have names the description of a timetable from the same feed. If the feed can't be had, the run
+only fails when somebody has to look into it: when the timetable that is out ends within a week, or when it is outdated
+because the new one has already started.
 
 The file is big-endian and laid out array by array. The app reads each array in one go, and OfflineTimetable.java
 describes the layout.
@@ -755,8 +755,12 @@ def read_info(path):
         return {}
 
 
+class Outdated(Exception):
+    """The timetable that is out is no longer the current one, and the current one can't be had."""
+
+
 def publish(folder, have):
-    """Writes the compressed timetable and its description into a folder unless the same feed is out already."""
+    """Writes the compressed timetable and its description into a folder unless this feed or a newer one is out."""
     feed = chosen_feed(LEAD_DAYS)
     if feed is None:
         if start_of(have.get("feed")) >= start_of(KNOWN_FEED[1]):
@@ -764,12 +768,19 @@ def publish(folder, have):
         log("no catalogue helped, so the known feed is taken")
         feed = KNOWN_FEED
     title, url, page = feed
-    if have.get("feed") == url:
-        log("%s is out already" % title)
+    by_hand = os.environ.get("TIMETABLE_URL", "").strip() == url
+    # One catalogue may lag behind the other.
+    if have.get("feed") == url or (start_of(url) < start_of(have.get("feed")) and not by_hand):
+        log("%s or a newer one is out already" % title)
         return False
     os.makedirs(folder, exist_ok=True)
     packed_path = os.path.join(folder, PUBLISHED + ".bin")
-    first_day, last_day = fetch_and_pack(feed, packed_path)
+    try:
+        first_day, last_day = fetch_and_pack(feed, packed_path)
+    except OSError as e:
+        if "" < start_of(url) <= datetime.date.today().strftime("%Y%m%d"):
+            raise Outdated("%s has started, but it can't be downloaded: %s" % (title, e)) from e
+        raise
     if last_day < datetime.date.today():
         raise LookupError("%s has run out" % title)
     with open(packed_path, "rb") as f:
@@ -806,25 +817,18 @@ def ends_soon(info):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--fetch", metavar="OUT", help="look up and download the current feed and pack it")
-    parser.add_argument("--publish", metavar="FOLDER", help="do the same and write the files that the app downloads")
+    parser.add_argument("--publish", metavar="FOLDER", help="pack the current feed into what the app downloads")
     parser.add_argument("--have", metavar="JSON", help="the description of the timetable that is out already")
     parser.add_argument("paths", nargs="*", help="FEED.zip OUT")
     args = parser.parse_args()
-    if args.fetch:
-        try:
-            fetch_and_pack(chosen_feed(0) or KNOWN_FEED, args.fetch)
-        except Exception as e:  # noqa: BLE001 - the app is still built without the timetable
-            log("packing failed, the app is built without an offline timetable: %r" % e)
-            if os.path.exists(args.fetch):
-                os.remove(args.fetch)
-        return 0
     if args.publish:
         have = read_info(args.have)
         try:
             if publish(args.publish, have) or not ends_soon(have):
                 return 0
             log("HVV has published no newer timetable, and the one that is out ends on %s" % have.get("last_day"))
+        except Outdated as e:
+            log(str(e))
         except Exception as e:  # noqa: BLE001 - another run tries again
             log("no newer timetable: %r" % e)
             if not ends_soon(have):

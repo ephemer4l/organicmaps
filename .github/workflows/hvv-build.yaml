@@ -1,11 +1,6 @@
 name: HVV Build
 on:
   workflow_dispatch: # Manual trigger
-    inputs:
-      timetable:
-        description: Address of an HVV GTFS zip to pack instead of the newest one
-        required: false
-        default: ''
   push:
     branches:
       - hvv
@@ -54,14 +49,19 @@ jobs:
         with:
           key: hvv-fdroid-release-arm64
 
-      # HVV's timetable for planning without internet. The app downloads newer ones from the release that the
-      # HVV Timetable workflow keeps, and without this one it is built all the same.
-      - name: Pack the HVV timetable
+      # HVV's timetable for planning without internet, from the release that the HVV Timetable workflow keeps. The app
+      # downloads newer ones from there by itself, and without this one it is built all the same.
+      - name: Get the packed HVV timetable
         shell: bash
         continue-on-error: true
         env:
-          TIMETABLE_URL: ${{ inputs.timetable }}
-        run: python3 .github/hvv/pack_timetable.py --fetch android/app/src/main/assets/hvv_timetable.bin
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release download hvv-timetable --pattern hvv_timetable_v1.bin.gz --dir "$RUNNER_TEMP"
+          gunzip "$RUNNER_TEMP/hvv_timetable_v1.bin.gz"
+          mkdir -p android/app/src/main/assets
+          mv "$RUNNER_TEMP/hvv_timetable_v1.bin" android/app/src/main/assets/hvv_timetable.bin
 
       # The release is optimized and without debug checks. It is signed with the debug key first.
       - name: Compile FdroidRelease
