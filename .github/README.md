@@ -1,0 +1,49 @@
+# Organic Maps with HVV
+
+This is my fork of [Organic Maps](https://organicmaps.app) for Android. It adds public transport in Hamburg and the rest of Germany, with live times.
+
+## Motivation
+
+I wanted HVV's live departures and connections on the map that I already use. I also wanted an app that plans the rest of a trip again when a delay breaks a change. Google Maps lets you wait for the next run of the same line, although somebody who knows the city would often go another way.
+
+## What it adds
+
+- Live departures at stops.
+- Connections with live times in the public transport tab. You can choose when to leave or when to arrive, and you can leave out the trains that the Deutschlandticket doesn't cover.
+- Following a connection. A notification shows the next step with a countdown, and the phone sounds and vibrates differently for setting off, getting off, changing, and arriving. If a ride is canceled or a change won't work, the rest of the trip is planned again.
+- Disruptions on the rides that they affect.
+- Planning without internet in the HVV area, with HVV's timetable on the phone. The walks follow the streets on the downloaded maps.
+- A location arrow that also uses the gyroscope, so it points in the right direction more often.
+
+Everything else is Organic Maps. The app is called HVV Organic Maps, and it is installed next to the original.
+
+## Data
+
+In the HVV area, departures and connections come from Hochbahn's Geofox GTI. That needs a login, which Hochbahn gives out on request and which you enter in the app. Without a login, and everywhere else in Germany, they come from [Transitous](https://transitous.org).
+
+The server that answers learns which stops you open, and it learns the start, the destination, and the time of your trips. A trip that you plan offline stays on the phone. If you follow it while there is a network, the app looks up its live times.
+
+The offline timetable is made from the GTFS data that HVV publishes on [Hamburg's transparency portal](https://transparenz.hamburg.de) (Hamburger Verkehrsverbund GmbH, [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0)). A workflow packs each new timetable into the [hvv-timetable](https://github.com/ephemer4l/organicmaps/releases/tag/hvv-timetable) release, and the app looks there once a day.
+
+## Building
+
+The [HVV Build](https://github.com/ephemer4l/organicmaps/actions/workflows/hvv-build.yaml) workflow builds an APK for arm64 phones whenever a push changes the code on the `hvv` branch. The APK is signed with the debug key of this repository, which is public. To sign it with a key of your own, set the secrets `HVV_KEYSTORE` (a PKCS #12 file in base64) and `HVV_KEYSTORE_PASSWORD`.
+
+All my changes are on `hvv`, and most of the code is in folders with that name. When Organic Maps has a new release, I merge its tag. For the release of December 23, 2026, that was:
+
+```sh
+git fetch https://github.com/organicmaps/organicmaps.git tag 2026.12.23-1-android
+git merge 2026.12.23-1-android
+```
+
+GitHub only runs the daily check for a new timetable while `hvv` is the default branch, and it stops the check after 60 days without activity in the repository.
+
+## Non-features
+
+- No releases of the app. It is for my own use.
+- No iOS.
+- No translations. The texts that I added are only in English.
+
+## License
+
+[Apache License 2.0](../LICENSE), like Organic Maps. This fork isn't affiliated with Organic Maps, HVV, Hochbahn, or Transitous, so please don't report its problems to them. If it causes trouble for a server that you run, you can reach me through [my website](https://ephemer4l.me).

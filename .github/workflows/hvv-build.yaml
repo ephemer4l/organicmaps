@@ -9,6 +9,8 @@ on:
   push:
     branches:
       - hvv
+    paths-ignore:
+      - '**.md'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
