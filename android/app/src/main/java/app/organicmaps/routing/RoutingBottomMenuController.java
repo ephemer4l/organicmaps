@@ -270,11 +270,10 @@ final class RoutingBottomMenuController
 
   void updateSaveButton()
   {
-    // A followed track is already a saved track: don't offer saving it as another one (the core
-    // guards SaveRoute anyway). HVV connections are no route of the core's to save.
+    // A followed track has no editable route points for SaveRoute(). HVV connections are no route of the core's to save.
     final RoutingController controller = RoutingController.get();
     UiUtils.showIf(!controller.isFollowingTrack() && !controller.isBuiltByTransitProvider(), mSaveButton);
-    setSaveButtonEnabled(RoutingController.get().isBuilt() && !RoutingController.get().isRouteSaved());
+    setSaveButtonEnabled(controller.isBuilt() && !controller.isRouteSaved());
   }
 
   // Keeps the enabled flag and the dimming in sync so a saved (disabled) button is always restored on rebuild.
