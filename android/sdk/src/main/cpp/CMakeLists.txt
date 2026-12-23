@@ -59,6 +59,9 @@ set(SRC
   app/organicmaps/sdk/editor/OsmOAuth.cpp
   app/organicmaps/sdk/Framework.cpp
   app/organicmaps/sdk/hvv/HvvRouteLayer.cpp
+  app/organicmaps/sdk/hvv/HvvWalkFinder.cpp
+  app/organicmaps/sdk/hvv/HvvWalkFinder.hpp
+  app/organicmaps/sdk/hvv/HvvWalks.cpp
   app/organicmaps/sdk/isolines/IsolinesManager.cpp
   app/organicmaps/sdk/LocationState.cpp
   app/organicmaps/sdk/Map.cpp

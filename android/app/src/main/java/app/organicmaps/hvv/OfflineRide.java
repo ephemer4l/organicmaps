@@ -22,6 +22,7 @@ final class OfflineRide
   private static final double SAME_PLACE_M = 150;
   /** A vehicle further from its timetable than this is another one. */
   private static final int MAX_LATE_S = 2 * 60 * 60;
+  private static final int MAX_WALK_LOOKUPS = 5;
 
   /** A trip in a day view, and the positions of its pattern where a ride on it is boarded and left. */
   static final class Match
@@ -88,12 +89,13 @@ final class OfflineRide
    * The connection that arrives first from the stop where the search begins, and the one that needs no other vehicle
    * if the vehicle gets close enough to the destination.
    *
+   * @param finder finds the ways to the destination.
    * @param gone the rides that are cancelled or out of reach.
    */
   @NonNull
-  static List<GtiRoute> plan(@NonNull OfflineTimetable table, @NonNull GtiLeg ride, @NonNull HvvReplan.Board board,
-                             @NonNull TransitSource.Destination to, @NonNull List<GtiLeg> gone,
-                             @NonNull String language)
+  static List<GtiRoute> plan(@NonNull OfflineTimetable table, @NonNull OfflineWalks.Finder finder, @NonNull GtiLeg ride,
+                             @NonNull HvvReplan.Board board, @NonNull TransitSource.Destination to,
+                             @NonNull List<GtiLeg> gone, @NonNull String language)
   {
     final List<GtiRoute> routes = new ArrayList<>();
     if (!table.covers(board.mArrivalMillis))
@@ -131,10 +133,18 @@ final class OfflineRide
         router.skip(match.mInstance);
     }
     final OfflineRouter.Ends start = ends(ready, time);
-    final OfflineRouter.Ends end = OfflineSource.destinationEnds(table, to.mLat, to.mLon);
-    final OfflineRouter.Journey journey = start.mStops.length > 0 && end.mStops.length > 0
-                                            ? router.forward(start, end, time, time + OfflineRouter.HORIZON_S)
-                                            : null;
+    final OfflineWalks egress = new OfflineWalks(table, finder, to.mLat, to.mLon,
+                                                 OfflineSource.destinationEnds(table, to.mLat, to.mLon), false);
+    OfflineRouter.Journey journey;
+    do
+    {
+      final OfflineRouter.Ends end = egress.ends();
+      journey = start.mStops.length > 0 && end.mStops.length > 0
+                  ? router.forward(start, end, time, time + OfflineRouter.HORIZON_S)
+                  : null;
+      // Each stop is looked up once, and only so many of them.
+    }
+    while (journey != null && egress.look(journey.mParts.get(journey.mParts.size() - 1).mFrom));
     if (journey != null)
     {
       final int stop = journey.mParts.get(0).mTo;
@@ -143,33 +153,50 @@ final class OfflineRide
       final boolean samePlatform = call.isPlatform(stop);
       if (!samePlatform)
         legs.add(OfflineSource.walkLeg("CHANGE", call.mName, table.string(table.mStopName[stop]), view, call.mTime,
-                                       ready[stop] - call.mTime, call.mLat, call.mLon, table.stopLat(stop),
-                                       table.stopLon(stop)));
+                                       ready[stop] - call.mTime,
+                                       new double[] {call.mLat, call.mLon, table.stopLat(stop), table.stopLon(stop)}));
       OfflineSource.addLegs(legs, table, view, journey.mParts.subList(1, journey.mParts.size()), call.mTime,
-                            samePlatform && !call.mIsFirst ? stop : -1, to, language);
+                            samePlatform && !call.mIsFirst ? stop : -1, egress, to, language);
       routes.add(new GtiRoute(legs, -1));
     }
 
-    Call nearest = null;
-    int walk = 0;
-    for (Call call : calls)
+    // The vehicle may get close enough to walk. The walks are looked up from the best one by the straight line on,
+    // until the best one is a real one.
+    final OfflineWalks.Walk[] walks = new OfflineWalks.Walk[calls.size()];
+    for (int c = 0; c < walks.length; c++)
+      walks[c] = OfflineWalks.between(OfflineWalks.NONE, calls.get(c).mLat, calls.get(c).mLon, to.mLat, to.mLon);
+    int best = firstThere(calls, walks);
+    for (int lookups = 0; best >= 0 && lookups < MAX_WALK_LOOKUPS; lookups++)
     {
-      final double distance = HvvDepartures.distanceMeters(call.mLat, call.mLon, to.mLat, to.mLon);
-      final int seconds = OfflineSource.walkSeconds(distance);
-      if (seconds <= OfflineSource.MAX_WALK_S && (nearest == null || call.mTime + seconds < nearest.mTime + walk))
-      {
-        nearest = call;
-        walk = seconds;
-      }
+      final Call call = calls.get(best);
+      walks[best] = OfflineWalks.between(finder, call.mLat, call.mLon, to.mLat, to.mLon);
+      final int before = best;
+      best = firstThere(calls, walks);
+      if (best == before)
+        break;
     }
-    if (nearest != null)
+    if (best >= 0)
     {
-      final List<GtiLeg> legs = upTo(view, ride, board, calls, nearest);
-      legs.add(OfflineSource.walkLeg("FOOTPATH", nearest.mName, to.mName, view, nearest.mTime, walk, nearest.mLat,
-                                     nearest.mLon, to.mLat, to.mLon));
+      final Call call = calls.get(best);
+      final List<GtiLeg> legs = upTo(view, ride, board, calls, call);
+      legs.add(OfflineSource.walkLeg("FOOTPATH", call.mName, to.mName, view, call.mTime, walks[best].mSeconds,
+                                     walks[best].mWay));
       routes.add(new GtiRoute(legs, -1));
     }
     return routes;
+  }
+
+  /** The stop of the vehicle from which a walk gets to the destination first, or -1 if each of them is too long. */
+  private static int firstThere(@NonNull List<Call> calls, @NonNull OfflineWalks.Walk[] walks)
+  {
+    int best = -1;
+    for (int c = 0; c < walks.length; c++)
+    {
+      if (walks[c].mSeconds <= OfflineSource.MAX_WALK_S
+          && (best < 0 || calls.get(c).mTime + walks[c].mSeconds < calls.get(best).mTime + walks[best].mSeconds))
+        best = c;
+    }
+    return best;
   }
 
   /**
