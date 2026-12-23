@@ -134,7 +134,7 @@ public final class GtiLeg
   /** Latitude and longitude pairs along the leg. */
   @NonNull
   private final double[] mPath;
-  /** The line's colour as the source gives it, or 0 if it gives none. */
+  /** The line's color as the source gives it, or 0 if it gives none. */
   private final int mColor;
   /** The stops a ride calls at on the way, or null if the source doesn't say. */
   @Nullable

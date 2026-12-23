@@ -203,7 +203,7 @@ final class OfflineWalks
   @Nullable
   private static double[] findOnMaps(double fromLat, double fromLon, double toLat, double toLon)
   {
-    // Five decimals are a metre.
+    // Five decimals are a meter.
     final String key = String.format(Locale.ROOT, "%.5f,%.5f,%.5f,%.5f", fromLat, fromLon, toLat, toLon);
     synchronized (sCache)
     {

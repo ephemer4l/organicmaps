@@ -129,7 +129,7 @@ public final class GtiRoute
     return Math.max(0, getRides().size() - 1);
   }
 
-  /** True if one of the rides has been cancelled. */
+  /** True if one of the rides has been canceled. */
   public boolean isCancelled()
   {
     for (GtiLeg leg : mLegs)

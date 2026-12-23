@@ -24,7 +24,7 @@ public final class GtiDeparture
   private final String mPlatform;
   @Nullable
   private final String mRealtimePlatform;
-  /** The line's colour as the source gives it, or 0 if it gives none. */
+  /** The line's color as the source gives it, or 0 if it gives none. */
   private final int mColor;
 
   public GtiDeparture(@NonNull String line, @Nullable String direction, @Nullable String simpleType,

@@ -20,7 +20,7 @@ final class HvvReplan
   static final long MIN_CHANGE_MS = 60_000;
   /** The same line leaving a stop this close to when the ride is there is the ride going on. */
   static final long SAME_VEHICLE_MS = 90_000;
-  /** A walk shorter than this, in metres, is just standing at the stop. */
+  /** A walk shorter than this, in meters, is just standing at the stop. */
   private static final double NO_WALK_M = 30;
   /** A connection that should have set off longer ago than this can't be followed any more. */
   private static final long LEFT_SLACK_MS = 60_000;

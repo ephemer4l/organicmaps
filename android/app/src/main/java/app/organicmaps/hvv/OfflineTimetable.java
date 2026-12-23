@@ -29,7 +29,7 @@ import java.util.Arrays;
  * strings:    count, byte offsets[count + 1], byte length, UTF-8 bytes
  * stops:      count, latitude[], longitude[] (millionths of a degree), name[], platform[], station[]
  * stations:   count, name[], latitude[], longitude[]
- * lines:      count, short name[], long name[], GTFS route type[], colour[] (RGB or -1)
+ * lines:      count, short name[], long name[], GTFS route type[], color[] (RGB or -1)
  * services:   count, bytes per service, one bit per day of the feed for each service
  * patterns:   count, line[], first stop[count + 1], number of stops, stops[], flags[] (bytes), first trip[count + 1]
  * profiles:   count, first offset[], number of offsets, arrival offsets[], departure offsets[] (16 bits)
@@ -267,7 +267,7 @@ final class OfflineTimetable
       }
     }
 
-    // The footpaths into each stop, for planning backwards from the destination.
+    // The footpaths into each stop, for planning backward from the destination.
     mFootInStart = new int[stops + 1];
     for (int to : mFootTo)
       mFootInStart[to + 1]++;

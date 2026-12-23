@@ -28,7 +28,7 @@ import org.json.JSONObject;
  * <p>Every call is a JSON POST to https://gti.geofox.de/gti/public/&lt;method&gt;. GTI checks it with an HMAC-SHA1
  * of the exact request body, keyed with the password that HBT issued; the signature goes Base64-encoded into the
  * geofox-auth-signature header and the username into geofox-auth-user. Since the signature covers the bytes on the
- * wire, the body is serialised once and the same bytes are signed and sent.
+ * wire, the body is serialized once and the same bytes are signed and sent.
  *
  * <p>All network methods block, so call them off the main thread. With the username "mock", {@link MockGti} answers
  * in GTI's place.
@@ -316,7 +316,7 @@ public final class GtiClient
 
   /**
    * Reads a departureCourse answer into the ride it was asked for: its times and delays where it is boarded and left,
-   * the stops on the way with theirs, its platform and whether it is cancelled. Each course element is the way from
+   * the stops on the way with theirs, its platform and whether it is canceled. Each course element is the way from
    * one stop to the next.
    *
    * @return the ride, or null if the course doesn't pass the ride's stations in order.

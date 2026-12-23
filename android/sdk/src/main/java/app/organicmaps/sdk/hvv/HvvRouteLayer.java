@@ -6,7 +6,7 @@ import androidx.annotation.WorkerThread;
 
 /**
  * Draws public transport connections on the map in the style of the app's own public transport routes: a line in
- * the line's colour for every ride, a dashed one for every walk, and the stops where each ride begins and ends.
+ * the line's color for every ride, a dashed one for every walk, and the stops where each ride begins and ends.
  *
  * <p>There are two drawings. One is the connection that is followed and the other is one that is only looked at, so
  * both can be on the map at once. The app's own routing removes every route from the map when it closes or replaces
@@ -30,7 +30,7 @@ public final class HvvRouteLayer
    * @param drawing {@link #FOLLOWED} or {@link #PREVIEW}.
    * @param latLons the latitude and longitude pairs of all legs, one leg after another.
    * @param legSizes how many of the pairs belong to each leg.
-   * @param legColors each leg's line colour as "#RRGGBB", or null for a walk.
+   * @param legColors each leg's line color as "#RRGGBB", or null for a walk.
    * @param legFromNames the stop where each ride begins, or null.
    * @param legToNames the stop where each ride ends, or null.
    * @param frame whether to move the map so that it shows the whole connection.

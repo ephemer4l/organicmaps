@@ -37,7 +37,7 @@ import java.util.Map;
  * login and from Transitous without one, and elsewhere from Transitous.
  *
  * <p>The section sits in the place page preview, right under the lines that serve the stop. It looks for the station
- * within a few hundred metres of the stop, lists the next departures with their delays and refreshes them while it
+ * within a few hundred meters of the stop, lists the next departures with their delays and refreshes them while it
  * is on screen. Where the source has no station it stays hidden. Tapping the header expands the list, retries after
  * an error or asks for new credentials when GTI rejects them; a long press always opens the credentials dialog.
  *
@@ -76,7 +76,7 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
   private MapObject mStop;
   @Nullable
   private String mStopKey;
-  /** Line colours from OpenStreetMap's route relations through the stop, keyed by line name. */
+  /** Line colors from OpenStreetMap's route relations through the stop, keyed by line name. */
   @NonNull
   private Map<String, Integer> mLineColors = new HashMap<>();
   @Nullable
@@ -212,7 +212,7 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     mLineColors = stop == null ? new HashMap<>() : readLineColors();
   }
 
-  /** Reads the colours of the route relations through the stop that the place page has just opened. */
+  /** Reads the colors of the route relations through the stop that the place page has just opened. */
   @NonNull
   private static Map<String, Integer> readLineColors()
   {
@@ -486,7 +486,7 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
   }
 
   /**
-   * The line's colour from the source if it gives one, then from OpenStreetMap if the stop's route relations have
+   * The line's color from the source if it gives one, then from OpenStreetMap if the stop's route relations have
    * one, else HVV's or one by type.
    */
   private int lineColor(@NonNull GtiDeparture departure)

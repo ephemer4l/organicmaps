@@ -18,7 +18,7 @@ namespace hvv
 {
 namespace
 {
-// A walk of some kilometres takes a fraction of a second.
+// A walk of some kilometers takes a fraction of a second.
 uint32_t constexpr kTimeoutSec = 5;
 }  // namespace
 

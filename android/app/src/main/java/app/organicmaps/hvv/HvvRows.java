@@ -35,7 +35,7 @@ final class HvvRows
   /** A connection that leaves later than this gets its time alone. */
   private static final long MAX_LEAVE_IN_MINUTES = 60;
   private static final String SEPARATOR = " · ";
-  /** How strongly the row of the current step or the picked connection is tinted with the accent colour. */
+  /** How strongly the row of the current step or the picked connection is tinted with the accent color. */
   private static final int HIGHLIGHT_ALPHA = 0x2E;
   /** A ride's row names this many of its notices. Tapping them shows all. */
   private static final int MAX_NOTICES = 3;
@@ -125,7 +125,7 @@ final class HvvRows
       title.setText(direction == null ? line : direction);
       if (leg.isCancelled())
         title.setPaintFlags(title.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
-      // Passed stops keep the text's colour at a third of its strength. That reads as greyed out in either theme.
+      // Passed stops keep the text's color at a third of its strength. That reads as grayed out in either theme.
       final int dimmed = ColorUtils.setAlphaComponent(detail.getCurrentTextColor(), 0x55);
       UiUtils.setTextAndShow(detail, rideDetail(context, leg, stopsPassed, dimmed));
       if (!leg.getNotices().isEmpty())
@@ -204,7 +204,7 @@ final class HvvRows
     }
   }
 
-  /** Tints the row of the picked connection or of the step the user is at with the accent colour. */
+  /** Tints the row of the picked connection or of the step the user is at with the accent color. */
   static void highlight(@NonNull View row)
   {
     final int accent = ContextCompat.getColor(row.getContext(), R.color.base_accent);
@@ -275,7 +275,7 @@ final class HvvRows
 
   /**
    * When and where the ride begins with its platform, and when and where it ends. With stopsPassed of 0 or more the
-   * stops on the way come in between, and the passed ones are greyed out.
+   * stops on the way come in between, and the passed ones are grayed out.
    */
   @NonNull
   private static CharSequence rideDetail(@NonNull Context context, @NonNull GtiLeg leg, int stopsPassed,

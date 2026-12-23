@@ -13,8 +13,8 @@ import java.util.List;
  * stop that one ride from the stops near the start gets to, the next one every stop that a change and a second ride
  * get to, and so on. A round keeps a stop only where it gets there earlier than any round before.
  *
- * <p>A search forwards finds the earliest arrival from a time on. A connection shouldn't have the user wait at a stop
- * for nothing, so the same search then goes backwards from that arrival and finds the latest departure that still
+ * <p>A search forward finds the earliest arrival from a time on. A connection shouldn't have the user wait at a stop
+ * for nothing, so the same search then goes backward from that arrival and finds the latest departure that still
  * makes it. Arriving by a time goes the other way round.
  *
  * <p>Times count in seconds from the base of a {@link OfflineTimetable.DayView}.
@@ -116,7 +116,7 @@ final class OfflineRouter
   private final int[][] mFootOther;
   // The best label of each kind at a stop over all rounds so far. Footpaths go on from rides alone, so a ride label
   // can be beaten only by an earlier ride. A footpath label is beaten by an earlier footpath, and by a ride that leaves
-  // time to change after it. Going backwards, the latest labels are the best.
+  // time to change after it. Going backward, the latest labels are the best.
   private final int[] mBestRide;
   private final int[] mBestFoot;
   private final boolean[] mMarked;
@@ -149,7 +149,7 @@ final class OfflineRouter
     mPatternQueue = new int[table.patternCount()];
   }
 
-  /** Leaves out a trip of the day view, because it is cancelled or out of reach. */
+  /** Leaves out a trip of the day view, because it is canceled or out of reach. */
   void skip(int instance)
   {
     if (mSkipped == null)
@@ -440,7 +440,7 @@ final class OfflineRouter
           {
             instance = latest;
             alight = i;
-            // As going forwards, staying at the stop for the next ride wins over a footpath whenever it works.
+            // As going forward, staying at the stop for the next ride wins over a footpath whenever it works.
             viaFoot = beforeRide < arrival;
           }
         }
@@ -499,7 +499,7 @@ final class OfflineRouter
 
   /**
    * Puts the patterns through the marked stops into the queue, each with the position to scan it from. That is the
-   * first marked stop going forwards and the last one going backwards.
+   * first marked stop going forward and the last one going backward.
    *
    * @return how many patterns are queued.
    */

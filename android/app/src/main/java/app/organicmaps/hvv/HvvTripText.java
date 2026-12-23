@@ -231,7 +231,7 @@ final class HvvTripText
   }
 
   /**
-   * How to leave the station after the last ride: by its exit, towards a street, or just how far it is to walk.
+   * How to leave the station after the last ride: by its exit, toward a street, or just how far it is to walk.
    *
    * @param then whether the words follow getting off, as in "Then take the exit …".
    */
@@ -344,7 +344,7 @@ final class HvvTripText
     return direction == null ? lineOf(ride) : context.getString(R.string.hvv_step_ride, lineOf(ride), direction);
   }
 
-  /** For example "U3 towards Barmbek leaves at 14:39 · Gleis 2". */
+  /** For example "U3 toward Barmbek leaves at 14:39 · Gleis 2". */
   @NonNull
   private static String lineLeavesText(@NonNull Context context, @NonNull GtiLeg ride)
   {

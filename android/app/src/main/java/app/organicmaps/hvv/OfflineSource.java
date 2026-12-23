@@ -21,7 +21,7 @@ import java.util.List;
 final class OfflineSource implements TransitSource
 {
   static final String ID = "offline";
-  /** Stops up to this many metres from a point can be walked to. */
+  /** Stops up to this many meters from a point can be walked to. */
   static final double NEAR_M = 1000;
   /** A point without a stop that near walks to its nearest few stops up to this far. */
   static final double FAR_M = 3000;
@@ -185,7 +185,7 @@ final class OfflineSource implements TransitSource
    * @param ride the ride the user is on, or null if they are on none.
    * @param board the stop of that ride where the search begins, or null.
    * @param from where the search begins without a ride.
-   * @param gone the rides that are cancelled or out of reach.
+   * @param gone the rides that are canceled or out of reach.
    */
   @WorkerThread
   @NonNull
@@ -352,7 +352,7 @@ final class OfflineSource implements TransitSource
    * and a connection that takes longer than that walk is left out.
    *
    * @param finder finds the ways to the first stop, from the last one, and all the way.
-   * @param gone rides that are cancelled or out of reach.
+   * @param gone rides that are canceled or out of reach.
    * @param nowMillis the time to leave at when the options name none.
    */
   @VisibleForTesting

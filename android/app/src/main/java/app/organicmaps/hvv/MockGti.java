@@ -22,7 +22,7 @@ import org.json.JSONObject;
  *
  * <p>Every stop becomes "Mock stop", with a departure board of lines that leave at fixed intervals. A route search
  * returns four connections laid out along the line between the two places: one with a change on the same platform,
- * a direct one, one with a late bus and a walk to the next line, and a cancelled one. Their rides call at a stop every
+ * a direct one, one with a late bus and a walk to the next line, and a canceled one. Their rides call at a stop every
  * two minutes, so following one gives every alert by the timetable. The password can ask for a failure instead:
  * "auth", "rate", "network", "server" or "noroute".
  */

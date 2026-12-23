@@ -29,7 +29,7 @@ public final class HvvDepartures
 
   /** A station further away than this from the tapped stop is not the same place. */
   static final int MAX_STATION_DISTANCE_M = 400;
-  /** A station whose name matches the stop's wins against a nearer one, up to this many metres. */
+  /** A station whose name matches the stop's wins against a nearer one, up to this many meters. */
   @VisibleForTesting
   static final int NAME_MATCH_BONUS_M = 150;
   private static final int STATION_CACHE_SIZE = 64;
@@ -134,8 +134,8 @@ public final class HvvDepartures
 
   /**
    * Picks the station that belongs to the stop: the nearest one, except that a station with a matching name wins
-   * against one up to {@link #NAME_MATCH_BONUS_M} metres nearer. This matters at big interchanges, where the map's
-   * stop for one platform can lie closer to a neighbouring station's entrance.
+   * against one up to {@link #NAME_MATCH_BONUS_M} meters nearer. This matters at big interchanges, where the map's
+   * stop for one platform can lie closer to a neighboring station's entrance.
    */
   @Nullable
   static GtiStation pickStation(@NonNull List<GtiStation> stations, @NonNull String stopName)
@@ -172,7 +172,7 @@ public final class HvvDepartures
     return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(a)));
   }
 
-  /** True if one normalised name contains the other, as in "lubecker str" and "lubecker strasse". */
+  /** True if one normalized name contains the other, as in "lubecker str" and "lubecker strasse". */
   @VisibleForTesting
   static boolean namesMatch(@NonNull String a, @NonNull String b)
   {

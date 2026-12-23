@@ -32,7 +32,7 @@ final class HvvTrip
     CHANGE,
     /** The user has arrived. */
     ARRIVED,
-    /** A ride has been cancelled, a change won't work, or the user has missed a ride or won't catch it. */
+    /** A ride has been canceled, a change won't work, or the user has missed a ride or won't catch it. */
     PROBLEM
   }
 
@@ -128,9 +128,9 @@ final class HvvTrip
   static final double SHORT_WALK_M = 150;
   /** Following ends this long after the connection should have arrived, without an alert. */
   static final long GIVE_UP_MS = 20 * 60_000;
-  /** How fast a change is walked, in metres per second. */
+  /** How fast a change is walked, in meters per second. */
   static final double WALK_SPEED = 1.2;
-  /** How fast someone in a hurry gets to a stop in metres per second, and how much longer the way is than a line. */
+  /** How fast someone in a hurry gets to a stop in meters per second, and how much longer the way is than a line. */
   static final double HURRY_SPEED = 2.0;
   static final double DETOUR = 1.2;
   /** A ride that is caught this long after it leaves by the timetable is still caught: vehicles wait a little. */
@@ -147,7 +147,7 @@ final class HvvTrip
   /** The indices of the rides among the legs. */
   @NonNull
   private final int[] mRides;
-  /** Each ride's path in metres, or null if it has too few points to place a position on. */
+  /** Each ride's path in meters, or null if it has too few points to place a position on. */
   @NonNull
   private final HvvGeo.Path[] mRidePaths;
   /** How far along each ride's path its stop before the last one lies, or NaN. */

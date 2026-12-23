@@ -12,7 +12,7 @@ import java.util.List;
  */
 final class HvvExits
 {
-  /** How far around the stop the entrances are looked up; the large stations spread over a few hundred metres. */
+  /** How far around the stop the entrances are looked up; the large stations spread over a few hundred meters. */
   static final double SEARCH_RADIUS_M = 350;
   /** An entrance this close to where a walk comes up to the street is the one it comes up by. */
   private static final double SURFACE_MATCH_M = 60;

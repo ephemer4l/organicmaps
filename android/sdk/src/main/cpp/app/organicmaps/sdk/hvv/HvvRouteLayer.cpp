@@ -40,7 +40,7 @@ double constexpr kPointEps = 1e-9;
 struct Leg
 {
   std::vector<m2::PointD> m_points;
-  // The line colour as "#RRGGBB", empty for a walk.
+  // The line color as "#RRGGBB", empty for a walk.
   std::string m_color;
   std::string m_fromName;
   std::string m_toName;
@@ -117,7 +117,7 @@ df::SubrouteMarker MakeStopMarker(m2::PolylineD const & polyline, size_t index, 
   return marker;
 }
 
-// Turns the marker where one ride ends into the marker of a change to the next one, half in either colour.
+// Turns the marker where one ride ends into the marker of a change to the next one, half in either color.
 void MakeTransferMarker(df::SubrouteMarker & marker, std::string const & color, m2::PointD const & inDir,
                         m2::PointD const & outDir)
 {
@@ -156,7 +156,7 @@ std::vector<m2::PointF> GetStopMarkerSizes(float maxRouteWidth)
   return sizes;
 }
 
-// Stop names in the line colour go under the stop markers like the app's own stop titles. The marks tell when the
+// Stop names in the line color go under the stop markers like the app's own stop titles. The marks tell when the
 // app's own routing has removed the drawing, so a connection on foot gets an empty mark instead.
 void AddStopTitles(::Framework & framework, Drawing & drawing, std::vector<StopTitle> const & titles,
                    m2::PointD const & start, float maxRouteWidth)

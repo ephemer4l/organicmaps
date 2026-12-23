@@ -40,7 +40,7 @@ import java.util.List;
  * next one, and keeps a notification with the next step and a button to stop. Route planning may show other
  * connections meanwhile, and the followed one stays on the map.
  *
- * <p>A missed ride, a cancelled one, one that the user won't get to in time, or a change that the live times have
+ * <p>A missed ride, a canceled one, one that the user won't get to in time, or a change that the live times have
  * broken sends it looking for another connection, and it then follows that one instead. On a ride the search starts
  * at the ride's next stop, so the new connection may keep the user on board or get them off there. Elsewhere it
  * starts where the user is.

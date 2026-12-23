@@ -21,7 +21,7 @@ public final class GtiException extends Exception
     NETWORK,
     /** GTI answered, but with an error or with something we could not read. */
     SERVER,
-    /** GTI found no connection between two places, or did not recognise one of them. */
+    /** GTI found no connection between two places, or did not recognize one of them. */
     NO_ROUTE
   }
 

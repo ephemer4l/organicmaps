@@ -15,7 +15,7 @@ final class HvvLiveRides
 {
   /** A live ride is the one looked for if the timetables of both have it leave within this time of each other. */
   private static final long SAME_RIDE_MS = 90_000;
-  /** Two sources may put the same station this many metres apart. */
+  /** Two sources may put the same station this many meters apart. */
   private static final double SAME_STATION_M = 300;
   /** The search for a live ride starts this long before the ride leaves. */
   private static final long SEARCH_EARLY_MS = 60_000;

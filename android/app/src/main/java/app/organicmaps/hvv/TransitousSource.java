@@ -680,7 +680,7 @@ final class TransitousSource implements TransitSource
     return "Pos. " + track;
   }
 
-  /** A GTFS colour such as "0072BC" as an opaque colour, or 0 if there is none. */
+  /** A GTFS color such as "0072BC" as an opaque color, or 0 if there is none. */
   @VisibleForTesting
   static int parseColor(@Nullable String hex)
   {

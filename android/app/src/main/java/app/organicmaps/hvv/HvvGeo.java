@@ -5,7 +5,7 @@ import androidx.annotation.NonNull;
 /**
  * Distances along a line of latitude and longitude pairs. The line is laid flat on a plane that touches the earth at
  * its first point. Within a city that is exact enough. On a train across the country the distances far from its start
- * come out up to a tenth off, and only distances of a few hundred metres are compared there.
+ * come out up to a tenth off, and only distances of a few hundred meters are compared there.
  */
 final class HvvGeo
 {
@@ -48,9 +48,9 @@ final class HvvGeo
   /** Where a position comes closest to a path. */
   static final class Projection
   {
-    /** How far the position is from the path, in metres. */
+    /** How far the position is from the path, in meters. */
     final double mDistance;
-    /** How far along the path the closest point lies, in metres from its start. */
+    /** How far along the path the closest point lies, in meters from its start. */
     final double mAlong;
 
     Projection(double distance, double along)
@@ -60,7 +60,7 @@ final class HvvGeo
     }
   }
 
-  /** A path in metres. */
+  /** A path in meters. */
   static final class Path
   {
     private final double mRefLat;

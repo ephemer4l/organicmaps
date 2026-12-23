@@ -22,7 +22,7 @@ import java.util.Locale;
  * replaces them. The time to search for, the choice of trains and whether to plan offline are kept here too.
  *
  * <p>The picked connection can be followed. That starts a trip of its own, and the trip goes on whatever is searched
- * or picked here afterwards.
+ * or picked here afterward.
  *
  * <p>Everything here runs on the main thread, except the requests, which share the departures' background thread.
  */

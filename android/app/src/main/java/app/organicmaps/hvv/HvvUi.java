@@ -16,12 +16,12 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Line colours, line badges and texts that the HVV sections of the place page share. */
+/** Line colors, line badges and texts that the HVV sections of the place page share. */
 final class HvvUi
 {
   private static final float BADGE_CORNER_RADIUS_DP = 4;
 
-  // Colours by vehicle type, for lines that have no colour of their own.
+  // Colors by vehicle type, for lines that have no color of their own.
   private static final int COLOR_U_BAHN = 0xFF1565C0;
   private static final int COLOR_S_BAHN = 0xFF2E7D32;
   private static final int COLOR_OTHER_TRAIN = 0xFF546E7A;
@@ -29,7 +29,7 @@ final class HvvUi
   private static final int COLOR_FERRY = 0xFF0277BD;
   private static final int COLOR_OTHER = 0xFF455A64;
 
-  /** Colours of the rapid transit lines, close to the ones on HVV's network map. */
+  /** Colors of the rapid transit lines, close to the ones on HVV's network map. */
   private static final Map<String, Integer> LINE_COLORS = new HashMap<>();
 
   static
@@ -47,7 +47,7 @@ final class HvvUi
   private HvvUi() {}
 
   /**
-   * The colour of a line: HVV's own for the U-Bahn and S-Bahn lines, otherwise one that tells the vehicle type.
+   * The color of a line: HVV's own for the U-Bahn and S-Bahn lines, otherwise one that tells the vehicle type.
    *
    * @param simpleType GTI's coarse vehicle type, such as BUS, TRAIN or SHIP.
    */
@@ -71,13 +71,13 @@ final class HvvUi
     return COLOR_OTHER;
   }
 
-  /** The colour of a ride: the one its source gives, or else {@link #lineColor}. */
+  /** The color of a ride: the one its source gives, or else {@link #lineColor}. */
   static int colorOf(@NonNull GtiLeg ride, @NonNull String line)
   {
     return ride.getColor() != 0 ? ride.getColor() : lineColor(line, ride.getType());
   }
 
-  /** Turns a text view into a line badge: the line's name on a rounded patch of its colour. */
+  /** Turns a text view into a line badge: the line's name on a rounded patch of its color. */
   static void styleBadge(@NonNull TextView badge, @NonNull String line, int color)
   {
     final GradientDrawable background = new GradientDrawable();

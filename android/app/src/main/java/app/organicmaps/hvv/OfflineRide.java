@@ -16,7 +16,7 @@ final class OfflineRide
 {
   /** A ride of another source is looked for among the trips that leave within this many seconds of its own time. */
   private static final int MATCH_S = 90;
-  /** Two sources may put the same station this many metres apart. */
+  /** Two sources may put the same station this many meters apart. */
   private static final double MATCH_M = 250;
   /** Without the trip in the timetable, a stop of the ride stands for the timetable's stops this close to it. */
   private static final double SAME_PLACE_M = 150;
@@ -90,7 +90,7 @@ final class OfflineRide
    * if the vehicle gets close enough to the destination.
    *
    * @param finder finds the ways to the destination.
-   * @param gone the rides that are cancelled or out of reach.
+   * @param gone the rides that are canceled or out of reach.
    */
   @NonNull
   static List<GtiRoute> plan(@NonNull OfflineTimetable table, @NonNull OfflineWalks.Finder finder, @NonNull GtiLeg ride,

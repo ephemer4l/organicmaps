@@ -88,7 +88,7 @@ public class HeadingFilterTest
   /**
    * Holds the phone still for some seconds.
    *
-   * @param steel what steel nearby adds to the field towards the east, in microtesla.
+   * @param steel what steel nearby adds to the field toward the east, in microtesla.
    * @return the direction at the end, in degrees.
    */
   private double hold(double heading, double tilt, double seconds, double steel)
@@ -106,7 +106,7 @@ public class HeadingFilterTest
     return Math.toDegrees(direction);
   }
 
-  /** The rotation vector of a phone whose top edge points towards a direction and up by the tilt, in degrees. */
+  /** The rotation vector of a phone whose top edge points toward a direction and up by the tilt, in degrees. */
   private static float[] orientation(double heading, double tilt, double turn)
   {
     final double yaw = (turn - Math.toRadians(heading)) / 2;
@@ -115,7 +115,7 @@ public class HeadingFilterTest
                         (float) (Math.sin(yaw) * Math.cos(pitch)), (float) (Math.cos(yaw) * Math.cos(pitch))};
   }
 
-  /** A field given towards the east, the north and up, along the axes of such a phone. */
+  /** A field given toward the east, the north and up, along the axes of such a phone. */
   private static float[] alongThePhone(double[] field, double heading, double tilt)
   {
     final double h = Math.toRadians(heading);

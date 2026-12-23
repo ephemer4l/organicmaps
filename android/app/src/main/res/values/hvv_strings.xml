@@ -20,7 +20,7 @@
   <string name="hvv_departures_now">now</string>
   <string name="hvv_departures_minutes">%1$d min</string>
   <string name="hvv_departures_delay">+%1$d</string>
-  <string name="hvv_departures_cancelled">cancelled</string>
+  <string name="hvv_departures_cancelled">canceled</string>
   <string name="hvv_departures_expand">Show more departures</string>
   <!-- %1$s is who the data comes from, such as HVV or Transitous. -->
   <string name="hvv_data_credit">Data: %1$s</string>
@@ -56,7 +56,7 @@
   <string name="hvv_notice_kind_and_title">%1$s: %2$s</string>
   <string name="hvv_notice_other">Notice about this ride</string>
   <!-- The causes that HVV and Transitous know. -->
-  <string name="hvv_notice_roadworks">Roadworks</string>
+  <string name="hvv_notice_roadworks">Road work</string>
   <string name="hvv_notice_construction">Construction work</string>
   <string name="hvv_notice_maintenance">Maintenance work</string>
   <string name="hvv_notice_congestion">Heavy traffic</string>
@@ -64,7 +64,7 @@
   <string name="hvv_notice_slippery">Slippery roads</string>
   <string name="hvv_notice_weather">Bad weather</string>
   <string name="hvv_notice_police">Police operation</string>
-  <string name="hvv_notice_fire_brigade">Fire brigade operation</string>
+  <string name="hvv_notice_fire_brigade">Fire department operation</string>
   <string name="hvv_notice_station_crowded">Overcrowded station</string>
   <string name="hvv_notice_technical">Technical fault</string>
   <string name="hvv_notice_road_closed">Road closed</string>
@@ -83,10 +83,10 @@
   <string name="hvv_notice_no_service">No service</string>
   <string name="hvv_notice_fewer_trips">Fewer trips</string>
   <string name="hvv_notice_delays">Long delays</string>
-  <string name="hvv_notice_detour">Diversion</string>
+  <string name="hvv_notice_detour">Detour</string>
   <string name="hvv_notice_changed">Changed service</string>
   <string name="hvv_notice_stop_moved">Stop moved</string>
-  <string name="hvv_notice_accessibility">Step-free access limited</string>
+  <string name="hvv_notice_accessibility">Limited accessibility</string>
   <!-- The time the connections are searched for. %1$s is a time, with the day in front unless it is today. -->
   <string name="hvv_time_now">Leave now</string>
   <string name="hvv_time_leave_at">Leave at %1$s</string>
@@ -132,7 +132,7 @@
   <string name="hvv_alert_arrived">Arrived</string>
   <string name="hvv_alert_arrived_description">One short buzz and a soft chime.</string>
   <string name="hvv_alert_problem">Problem with the connection</string>
-  <string name="hvv_alert_problem_description">Long, short and long buzzes and a low double tone. They come when a ride is cancelled, a change won\'t work, or you have missed a ride or won\'t catch it.</string>
+  <string name="hvv_alert_problem_description">Long, short and long buzzes and a low double tone. They come when a ride is canceled, a change won\'t work, or you have missed a ride or won\'t catch it.</string>
   <!-- The steps while following. %1$s is a time unless said otherwise. -->
   <string name="hvv_step_leave_at">Leave at %1$s</string>
   <!-- %1$s is a stop or an address. -->
@@ -140,16 +140,16 @@
   <!-- %1$d is minutes, %2$s a stop. -->
   <string name="hvv_step_walk_minutes_to">Walk %1$d min to %2$s</string>
   <!-- %1$s is a line, %2$s its direction. -->
-  <string name="hvv_step_take">Take the %1$s towards %2$s</string>
+  <string name="hvv_step_take">Take the %1$s toward %2$s</string>
   <!-- %1$s is a line. -->
   <string name="hvv_step_take_line">Take the %1$s</string>
   <string name="hvv_step_leaves_at">Leaves at %1$s</string>
   <!-- %1$s is a line, %2$s its direction and %3$s the time it leaves. -->
-  <string name="hvv_step_line_leaves_at">%1$s towards %2$s leaves at %3$s</string>
+  <string name="hvv_step_line_leaves_at">%1$s toward %2$s leaves at %3$s</string>
   <!-- %1$s is a line and %2$s the time it leaves. -->
   <string name="hvv_step_line_only_leaves_at">%1$s leaves at %2$s</string>
   <!-- %1$s is a line, %2$s its direction. -->
-  <string name="hvv_step_ride">%1$s towards %2$s</string>
+  <string name="hvv_step_ride">%1$s toward %2$s</string>
   <!-- %1$s is a stop and %2$s the time the ride gets there. -->
   <string name="hvv_step_get_off_at">Get off at %1$s at %2$s</string>
   <plurals name="hvv_step_stops_left">
@@ -185,13 +185,13 @@
   <string name="hvv_step_arrive_at">You arrive at %1$s</string>
   <string name="hvv_step_arrive_about">Arrive at about %1$s</string>
   <!-- %1$s is a line, %2$s its direction. -->
-  <string name="hvv_step_change_to">Change to the %1$s towards %2$s</string>
+  <string name="hvv_step_change_to">Change to the %1$s toward %2$s</string>
   <!-- %1$s is a line. -->
   <string name="hvv_step_change_to_line">Change to the %1$s</string>
   <string name="hvv_step_same_platform">Same platform</string>
   <string name="hvv_arrived_title">You have arrived</string>
   <!-- %1$s is a line and %2$s the time it leaves. -->
-  <string name="hvv_problem_cancelled">The %1$s at %2$s is cancelled</string>
+  <string name="hvv_problem_cancelled">The %1$s at %2$s is canceled</string>
   <string name="hvv_problem_search_again">Plan the route again to find another connection.</string>
   <!-- %1$s is a line and %2$s the time it leaves. -->
   <string name="hvv_problem_change">You may miss the %1$s at %2$s</string>
