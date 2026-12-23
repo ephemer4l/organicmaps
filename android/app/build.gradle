@@ -296,6 +296,8 @@ def allowedPermissions = [
     "name='android.permission.FOREGROUND_SERVICE_DATA_SYNC'",
     // notifications
     "name='android.permission.POST_NOTIFICATIONS'",
+    // countdown in the status bar while following an HVV connection
+    "name='android.permission.POST_PROMOTED_NOTIFICATIONS'",
     // wake lock
     "name='android.permission.WAKE_LOCK'",
     // Android Auto

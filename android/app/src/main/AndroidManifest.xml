@@ -46,6 +46,8 @@
     Services (FGS)) notifications from an app.
   //-->
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <!-- Lets the notification of a followed HVV connection show its countdown in the status bar on Android 16 and later. -->
+  <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
   <queries>
     <intent>

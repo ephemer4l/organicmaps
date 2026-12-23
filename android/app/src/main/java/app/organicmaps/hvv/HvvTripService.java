@@ -679,7 +679,8 @@ public class HvvTripService extends Service implements LocationListener
 
   /**
    * The notification that stays: the step, what comes next, a countdown to the next moment and a button to stop. It
-   * comes back when it is swiped away.
+   * comes back when it is swiped away. Android 16 and later also show the countdown in the status bar, and keep the
+   * notification on top of the lock screen.
    */
   @NonNull
   private Notification buildNotification(@NonNull HvvTripText.Lines lines, long when)
@@ -690,6 +691,7 @@ public class HvvTripService extends Service implements LocationListener
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setOngoing(true)
+            .setRequestPromotedOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
@@ -704,8 +706,18 @@ public class HvvTripService extends Service implements LocationListener
     if (when != GtiLeg.UNKNOWN_TIME && when > System.currentTimeMillis())
       builder.setShowWhen(true).setWhen(when).setUsesChronometer(true).setChronometerCountDown(true);
     else
-      builder.setShowWhen(false);
+      builder.setShowWhen(false).setShortCriticalText(currentLine());
     return builder.build();
+  }
+
+  /** The line the user is on or heading for, for the status bar while there is nothing to count down to. */
+  @Nullable
+  private static String currentLine()
+  {
+    final HvvTrip trip = sTrip;
+    if (trip == null || trip.getCurrentRide() >= trip.getRideCount())
+      return null;
+    return trip.rideLeg(trip.getCurrentRide()).getLine();
   }
 
   /** Asks the sources for the latest times of the ride the user is on or heading for, and of the one after it. */
