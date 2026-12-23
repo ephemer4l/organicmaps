@@ -87,6 +87,8 @@ STATION_FOOTPATH_M = 800
 FOOTPATH_EXTRA_S = 60
 # Stops of the same name this close together belong to one station when the feed names no station.
 STATION_RADIUS_M = 500
+# A vehicle that goes on as another trip waits no longer than this in between.
+THROUGH_WAIT_S = 15 * 60
 # The offsets within a trip are stored in 16 bits, so a trip may last up to 18 hours.
 MAX_OFFSET_S = 65535
 MAX_DAYS = 800
@@ -236,6 +238,54 @@ def normalize(name):
     return re.sub(r"[^0-9a-zäöüß]+", " ", name.lower()).strip()
 
 
+def join_through_trips(trips, blocks, cleaned, service_days, names):
+    """Makes one trip of two that a vehicle runs as the same line, one after the other and onward.
+
+    HVV splits some lines where nobody has to change, such as the S5 in Neugraben. A vehicle that turns back at the
+    end of its line also begins another trip, but that one passes the same stations again and stays apart. The two
+    trips are only joined on the days that both run on. The answer is the number of joints.
+    """
+    def run_on(trip, days):
+        if days:
+            service = frozenset(days)
+            service_days[service] = days
+            trips[trip] = (trips[trip][0], service, trips[trip][2])
+        else:
+            del cleaned[trip]
+
+    joints = 0
+    for members in blocks.values():
+        waiting = sorted((t for t in members if t in cleaned), key=lambda t: cleaned[t][3][0])
+        while waiting:
+            first = waiting.pop(0)
+            for second in list(waiting):
+                if first not in cleaned:
+                    break
+                stops, flags, arr, dep = cleaned[first]
+                stops2, flags2, arr2, dep2 = cleaned[second]
+                if stops2[0] != stops[-1] or not 0 <= dep2[0] - arr[-1] <= THROUGH_WAIT_S:
+                    continue
+                days, days2 = service_days[trips[first][1]], service_days[trips[second][1]]
+                shared = days & days2
+                if not shared or {names[s] for s in stops} & {names[s] for s in stops2[1:]}:
+                    continue
+                # At the joint, the first trip says who may get off and the second one who may board.
+                flag = (flags[-1] & NO_DROP_OFF) | (flags2[0] & NO_PICKUP)
+                whole = first + "+" + second
+                cleaned[whole] = (stops + stops2[1:], flags[:-1] + [flag] + flags2[1:], arr + arr2[1:],
+                                  dep[:-1] + dep2)
+                trips[whole] = trips[second]
+                run_on(whole, shared)
+                run_on(first, days - shared)
+                run_on(second, days2 - shared)
+                if second not in cleaned:
+                    waiting.remove(second)
+                # The vehicle may go on once more.
+                waiting.insert(0, whole)
+                joints += 1
+    return joints
+
+
 def pack(feed_path, out_path, title, url, page):
     started = time.time()
     feed = Feed(feed_path)
@@ -301,15 +351,19 @@ def pack(feed_path, out_path, title, url, page):
         last_day = first_day + MAX_DAYS - 1
     day_count = last_day - first_day + 1
 
-    # Trips.
+    # Trips. The ones of one block are run by the same vehicle, and nobody has to get off in between.
     trips = {}
+    blocks = {}
     rows, ix = feed.rows("trips.txt")
-    c_route, c_service, c_trip, c_headsign = (column(ix, n) for n in
-                                              ("route_id", "service_id", "trip_id", "trip_headsign"))
+    c_route, c_service, c_trip, c_headsign, c_block = (column(ix, n) for n in
+                                                       ("route_id", "service_id", "trip_id", "trip_headsign",
+                                                        "block_id"))
     for row in rows:
-        route, service = value(row, c_route), value(row, c_service)
+        route, service, trip_id = value(row, c_route), value(row, c_service), value(row, c_trip)
         if route in routes and service_days.get(service):
-            trips[value(row, c_trip)] = (route, service, value(row, c_headsign))
+            trips[trip_id] = (route, service, value(row, c_headsign))
+            if value(row, c_block):
+                blocks.setdefault((value(row, c_block), route), []).append(trip_id)
 
     # Stop times, grouped by trip.
     stop_times = {}
@@ -379,18 +433,22 @@ def pack(feed_path, out_path, title, url, page):
             return None
         return [stop for _, stop, _, _, _ in times], [f for _, _, _, _, f in times], arr, dep
 
-    # The stops in use get numbers.
-    stop_index = {}
     cleaned = {}
     for trip_id, times in stop_times.items():
         result = clean(times)
-        if result is None:
-            continue
-        cleaned[trip_id] = result
-        for stop in result[0]:
+        if result is not None:
+            cleaned[trip_id] = result
+    stop_times = None
+    names = {stop: raw[0] for stop, raw in raw_stops.items()}
+    joined = join_through_trips(trips, blocks, cleaned, service_days, names)
+    log("%d trips go on as another one" % joined)
+
+    # The stops in use get numbers.
+    stop_index = {}
+    for stops, _, _, _ in cleaned.values():
+        for stop in stops:
             if stop not in stop_index:
                 stop_index[stop] = len(stop_index)
-    stop_times = None
     stop_ids = [None] * len(stop_index)
     for stop, i in stop_index.items():
         stop_ids[i] = stop
