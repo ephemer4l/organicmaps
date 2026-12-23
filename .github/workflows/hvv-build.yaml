@@ -10,6 +10,13 @@ on:
     branches:
       - hvv
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 env:
   JAVA_HOME: /usr/lib/jvm/temurin-21-jdk-amd64
 
@@ -17,9 +24,6 @@ jobs:
   build:
     name: Build F-Droid Release (arm64)
     runs-on: ubuntu-latest
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}
-      cancel-in-progress: true
     steps:
       - name: Install build tools
         shell: bash
@@ -57,7 +61,7 @@ jobs:
           TIMETABLE_URL: ${{ inputs.timetable }}
         run: python3 .github/hvv/pack_timetable.py --fetch android/app/src/main/assets/hvv_timetable.bin
 
-      # The release is optimized and without debug checks, and signed with the debug key.
+      # The release is optimized and without debug checks. It is signed with the debug key first.
       - name: Compile FdroidRelease
         shell: bash
         working-directory: android
@@ -69,8 +73,50 @@ jobs:
       - name: Upload apk
         uses: actions/upload-artifact@v7
         with:
-          name: organicmaps-hvv-fdroid-release
+          name: debug-signed
           path: android/app/build/outputs/apk/**/OrganicMaps-*.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  # Anyone can sign with the debug key, since it is public in this repository. The fork's own key comes as a PKCS #12
+  # file from the HVV_KEYSTORE secret, in base64, and its password from HVV_KEYSTORE_PASSWORD. Only this job gets to
+  # see them, and it runs nothing but apksigner.
+  sign:
+    name: Sign
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download apk
+        uses: actions/download-artifact@v8
+        with:
+          name: debug-signed
+          path: apk
+
+      - name: Sign it with the fork's own key
+        shell: bash
+        env:
+          KEYSTORE: ${{ secrets.HVV_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.HVV_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo '::warning::The HVV_KEYSTORE secret is missing, so the APK keeps the signature of the debug key.'
+            exit 0
+          fi
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          umask 077
+          keystore="$RUNNER_TEMP/hvv.p12"
+          base64 -d <<< "$KEYSTORE" > "$keystore"
+          find apk -name '*.apk' -print0 | while IFS= read -r -d '' apk; do
+            "$apksigner" sign --ks "$keystore" --ks-type pkcs12 --ks-pass env:KEYSTORE_PASSWORD \
+              --v4-signing-enabled false "$apk"
+            "$apksigner" verify --print-certs "$apk"
+          done
+
+      - name: Upload signed apk
+        uses: actions/upload-artifact@v7
+        with:
+          name: organicmaps-hvv-fdroid-release
+          path: apk
           if-no-files-found: error
           # The longest that GitHub keeps artifacts of a public repository.
           retention-days: 90
