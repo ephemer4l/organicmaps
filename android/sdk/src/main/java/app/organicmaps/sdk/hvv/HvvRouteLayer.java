@@ -12,8 +12,8 @@ import androidx.annotation.WorkerThread;
  * both can be on the map at once. The app's own routing removes every route from the map when it closes or replaces
  * its route, and {@link #nativeRestore} puts the drawings back. They live as long as the app's process.
  *
- * <p>It also looks up the station entrances in the downloaded maps, so that following a connection can name the exit
- * to take.
+ * <p>It also shows where vehicles are, and looks up the station entrances in the downloaded maps, so that following a
+ * connection can name the exit to take.
  */
 public final class HvvRouteLayer
 {
@@ -61,6 +61,26 @@ public final class HvvRouteLayer
    */
   @MainThread
   public static native boolean nativeShowOnMap(int drawing);
+
+  /**
+   * Shows where some vehicles are, each by a badge with the name of its line. They take the place of the ones shown
+   * before, so showing the same ones again elsewhere moves them, and showing none removes them all.
+   *
+   * @param latLons the latitude and longitude of each vehicle.
+   * @param lines the name of each vehicle's line.
+   * @param colors three ARGB colors for each vehicle: its badge's, the outline's and the text's.
+   */
+  @MainThread
+  public static native void nativeShowVehicles(@NonNull double[] latLons, @NonNull String[] lines,
+                                               @NonNull int[] colors);
+
+  /**
+   * Moves the map so that it shows some places with a bit of room around them, and stops following the position.
+   *
+   * @param latLons the latitude and longitude of each place.
+   */
+  @MainThread
+  public static native void nativeFrame(@NonNull double[] latLons);
 
   /**
    * Removes the app's own route from the map and stops any build of it. Its start and finish stay. Route planning

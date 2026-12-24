@@ -165,6 +165,26 @@
   <string name="hvv_step_wait_at">Wait at %1$s</string>
   <!-- %1$s is a distance, such as 350 m. -->
   <string name="hvv_step_distance_left">%1$s to go</string>
+  <!-- Where the vehicle is that the user waits for. -->
+  <plurals name="hvv_vehicle_stops_away">
+    <item quantity="one">%d stop away</item>
+    <item quantity="other">%d stops away</item>
+  </plurals>
+  <!-- The same for one that the user changes to later. %1$d is a number of stops, %2$s the stop to change at. -->
+  <plurals name="hvv_vehicle_stops_from">
+    <item quantity="one">%1$d stop from %2$s</item>
+    <item quantity="other">%1$d stops from %2$s</item>
+  </plurals>
+  <string name="hvv_vehicle_here">At the stop now</string>
+  <!-- %1$s is a stop. -->
+  <string name="hvv_vehicle_here_at">At %1$s now</string>
+  <!-- %1$d is minutes. -->
+  <string name="hvv_vehicle_late">%1$d min late</string>
+  <!-- Where the vehicle is comes from the timetable or from old live times. -->
+  <string name="hvv_vehicle_not_live">not live</string>
+  <!-- %1$s is a line, %2$s one of the texts above. -->
+  <string name="hvv_vehicle_row">%1$s: %2$s</string>
+  <string name="hvv_vehicle_show">Show it on the map</string>
   <string name="hvv_distance_m">%1$d m</string>
   <!-- %1$s is a number with one decimal. -->
   <string name="hvv_distance_km">%1$s km</string>

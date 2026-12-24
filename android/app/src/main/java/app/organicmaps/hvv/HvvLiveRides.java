@@ -5,6 +5,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Tells the latest times of the rides of a followed connection. A connection can mix rides from several sources once
@@ -20,7 +22,36 @@ final class HvvLiveRides
   /** The search for a live ride starts this long before the ride leaves. */
   private static final long SEARCH_EARLY_MS = 60_000;
 
+  /**
+   * While the map shows where a vehicle is, its live times are asked for this often. GTI allows one request a second on
+   * average, and Transitous gets new times about twice a minute at best.
+   */
+  private static final long GTI_WATCHED_MS = 10_000;
+  private static final long TRANSITOUS_WATCHED_MS = 30_000;
+  private static final long REFRESH_MS = 60_000;
+
+  /** The live times have a thread of their own. On a bad network they would hold up what the user asks for. */
+  private static final ExecutorService sExecutor = Executors.newSingleThreadExecutor();
+
   private HvvLiveRides() {}
+
+  static void execute(@NonNull Runnable task)
+  {
+    sExecutor.execute(task);
+  }
+
+  /**
+   * How often to ask for the latest times of a ride.
+   *
+   * @param watched whether the user is looking at the map with the ride's vehicle on it.
+   */
+  static long refreshInterval(@NonNull GtiLeg ride, boolean watched)
+  {
+    final String source = TransitSource.idOfRide(ride);
+    if (!watched || source == null || source.equals(OfflineSource.ID))
+      return REFRESH_MS;
+    return source.equals(GtiSource.ID) ? GTI_WATCHED_MS : TRANSITOUS_WATCHED_MS;
+  }
 
   /**
    * Asks for the latest times of a ride.

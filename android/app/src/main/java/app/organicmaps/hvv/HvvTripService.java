@@ -37,8 +37,8 @@ import java.util.List;
 /**
  * Follows a connection in the background, so that its alerts come with the screen off. It feeds the trip with
  * positions and the time, asks the source once a minute for the latest times of the ride the user is on and of the
- * next one, and keeps a notification with the next step and a button to stop. Route planning may show other
- * connections meanwhile, and the followed one stays on the map.
+ * next one, or more often while they watch a vehicle on the map, and keeps a notification with the next step and a
+ * button to stop. Route planning may show other connections meanwhile, and the followed one stays on the map.
  *
  * <p>A missed ride, a canceled one, one that the user won't get to in time, or a change that the live times have
  * broken sends it looking for another connection, and it then follows that one instead. On a ride the search starts
@@ -65,10 +65,13 @@ public class HvvTripService extends Service implements LocationListener
   private static final String ACTION_SHOW = "app.organicmaps.hvv.SHOW_FOLLOWING";
   /** How often the trip is moved on when no position comes, as in a tunnel. */
   private static final long TICK_MS = 10_000;
+  /** The same while the user looks at the map. */
+  private static final long WATCHED_TICK_MS = 3_000;
   private static final long MIN_TICK_MS = 200;
   /** Positions come up to ten times a second while the map follows them; the trip takes one a second. */
   private static final long POSITION_INTERVAL_MS = 1_000;
-  private static final long REFRESH_MS = 60_000;
+  /** After GTI has complained about too many requests, it gets none for this long. */
+  private static final long RATE_LIMIT_MS = 2 * 60_000;
   /** The CPU stays awake until a while after the connection should arrive, so that the timetable's alerts come. */
   private static final long WAKE_AFTER_END_MS = HvvTrip.GIVE_UP_MS + 10 * 60_000;
   /** Long enough for a train across the country. */
@@ -113,6 +116,8 @@ public class HvvTripService extends Service implements LocationListener
   private static final List<Listener> sListeners = new ArrayList<>();
   /** Whether the service is running and has got to the foreground. Only then is stopping it safe. */
   private static boolean sInForeground;
+  /** Whether the map is on screen, where the user can watch the vehicles. */
+  private static boolean sIsWatched;
 
   private final Handler mHandler = new Handler(Looper.getMainLooper());
   private final Runnable mTick = this::tick;
@@ -132,7 +137,9 @@ public class HvvTripService extends Service implements LocationListener
   private String mShown;
   private boolean mListening;
   private long mLastPositionAt;
-  private long mLastRefreshAt;
+  /** When the latest times of each ride were asked for, by the index of its leg. */
+  private final HashMap<Integer, Long> mRefreshedAt = new HashMap<>();
+  private long mNoRefreshBefore;
   private boolean mRefreshing;
   private boolean mRerouting;
   private int mReroutes;
@@ -167,6 +174,13 @@ public class HvvTripService extends Service implements LocationListener
   public static void removeListener(@NonNull Listener listener)
   {
     sListeners.remove(listener);
+  }
+
+  /** Tells whether the map is on screen. The live times of the vehicles on it are asked for more often then. */
+  @MainThread
+  static void setWatched(boolean watched)
+  {
+    sIsWatched = watched;
   }
 
   @MainThread
@@ -387,7 +401,7 @@ public class HvvTripService extends Service implements LocationListener
     mTrip = trip;
     mShown = null;
     mLastPositionAt = 0;
-    mLastRefreshAt = 0;
+    mRefreshedAt.clear();
     acquireWakeLock(trip, System.currentTimeMillis());
     findExits(trip);
   }
@@ -422,7 +436,8 @@ public class HvvTripService extends Service implements LocationListener
     // The next tick comes no later than the next moment of the timetable, so that its alert comes on time.
     final long now = System.currentTimeMillis();
     final long next = trip.getNextAlertMillis(now);
-    final long delay = next == GtiLeg.UNKNOWN_TIME ? TICK_MS : Math.max(MIN_TICK_MS, Math.min(TICK_MS, next - now));
+    final long tick = sIsWatched ? WATCHED_TICK_MS : TICK_MS;
+    final long delay = next == GtiLeg.UNKNOWN_TIME ? tick : Math.max(MIN_TICK_MS, Math.min(tick, next - now));
     mHandler.postDelayed(mTick, delay);
   }
 
@@ -724,25 +739,31 @@ public class HvvTripService extends Service implements LocationListener
   private void refreshIfDue(@NonNull HvvTrip trip, long now)
   {
     final TransitSource source = sSource;
-    if (source == null || mRefreshing || now - mLastRefreshAt < REFRESH_MS)
+    if (source == null || mRefreshing || now < mNoRefreshBefore)
       return;
     final List<Integer> indices = new ArrayList<>();
     final List<GtiLeg> rides = new ArrayList<>();
     for (int k = trip.getCurrentRide(); k < Math.min(trip.getCurrentRide() + 2, trip.getRideCount()); k++)
     {
-      final Integer searches = mLiveSearches.get(trip.rideLeg(k).getTripId());
-      if (searches != null && searches >= MAX_LIVE_SEARCHES)
+      final GtiLeg ride = trip.rideLeg(k);
+      final int index = trip.legIndexOf(k);
+      final Integer searches = mLiveSearches.get(ride.getTripId());
+      final Long last = mRefreshedAt.get(index);
+      if ((searches != null && searches >= MAX_LIVE_SEARCHES)
+          || (last != null
+              && now - last < HvvLiveRides.refreshInterval(ride, sIsWatched && trip.isVehicleShown(k, now))))
         continue;
-      indices.add(trip.legIndexOf(k));
-      rides.add(trip.rideLeg(k));
+      mRefreshedAt.put(index, now);
+      indices.add(index);
+      rides.add(ride);
     }
     if (rides.isEmpty())
       return;
-    mLastRefreshAt = now;
     mRefreshing = true;
-    HvvDepartures.execute(() -> {
+    HvvLiveRides.execute(() -> {
       final List<GtiLeg> fresh = new ArrayList<>();
       final List<String> unknown = new ArrayList<>();
+      boolean tooOften = false;
       for (GtiLeg ride : rides)
       {
         GtiLeg live = null;
@@ -755,11 +776,14 @@ public class HvvTripService extends Service implements LocationListener
         catch (GtiException | RuntimeException e)
         {
           Logger.w(TAG, "Could not refresh a ride: " + e.getMessage());
+          tooOften |= e instanceof GtiException && ((GtiException) e).getKind() == GtiException.Kind.RATE_LIMIT;
         }
         fresh.add(live);
       }
+      final long pause = tooOften ? RATE_LIMIT_MS : 0;
       UiThread.run(() -> {
         mRefreshing = false;
+        mNoRefreshBefore = System.currentTimeMillis() + pause;
         for (String id : unknown)
         {
           final Integer searches = mLiveSearches.get(id);

@@ -141,6 +141,8 @@ final class HvvTrip
   static final long SEARCH_FIX_MS = 120_000;
   /** Being told to get off at a stop gives the user at least this long before the vehicle is there. */
   static final long REACT_MS = 60_000;
+  /** Where a vehicle is only matters from this long before it leaves the stop where it is boarded. */
+  static final long VEHICLE_EARLY_MS = 30 * 60_000;
 
   @NonNull
   private final List<GtiLeg> mLegs;
@@ -740,6 +742,28 @@ final class HvvTrip
     return departure - arrival - walk;
   }
 
+  /**
+   * Whether the map shows the vehicle of a ride: the one that the user waits for or walks to, and on a ride the one
+   * that they change to. The vehicle that they are on is only shown while their own position doesn't show the same.
+   */
+  boolean isVehicleShown(int ride, long now)
+  {
+    if (mEnded || !mUsesPosition || ride < mRide || ride >= mRides.length || rideLeg(ride).isCancelled())
+      return false;
+    if (ride == mRide && mOnBoard)
+      return !hasFix(now, USABLE_ACCURACY_M) || !isOnLine(ride, now);
+    final long departure = rideLeg(ride).getDepartureMillis();
+    return ride == (mOnBoard ? mRide + 1 : mRide) && departure != GtiLeg.UNKNOWN_TIME
+        && now >= departure - VEHICLE_EARLY_MS;
+  }
+
+  /** The ride whose vehicle the user waits for or walks to, or on a ride the one that they change to, or -1. */
+  int getAwaitedRide(long now)
+  {
+    final int ride = mOnBoard ? mRide + 1 : mRide;
+    return isVehicleShown(ride, now) ? ride : -1;
+  }
+
   /** Whether the problem of an event still stands and another connection is worth looking for. */
   boolean stands(@NonNull Event event)
   {
@@ -1097,7 +1121,7 @@ final class HvvTrip
 
   /** Where a ride is boarded, or null. */
   @Nullable
-  private double[] boardingPoint(int ride)
+  double[] boardingPoint(int ride)
   {
     final double[] path = rideLeg(ride).getPath();
     return path.length >= 2 ? new double[] {path[0], path[1]} : null;

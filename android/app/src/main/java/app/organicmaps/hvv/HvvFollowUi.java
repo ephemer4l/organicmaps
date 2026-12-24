@@ -20,10 +20,14 @@ import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.hvv.HvvRouteLayer;
 import app.organicmaps.sdk.hvv.HvvWalks;
 import app.organicmaps.util.UiUtils;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * Following a connection on the map screen. A button at the top of the map shows the step the user is at and opens the
- * guide to the whole connection. The notification of following opens the guide too.
+ * guide to the whole connection. The notification of following opens the guide too. The vehicle that the user waits
+ * for moves on the map, and a second row of the button tells how far away it is.
  */
 public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripService.Listener
 {
@@ -31,6 +35,8 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
   public static final String ACTION_SHOW_GUIDE = "app.organicmaps.hvv.SHOW_GUIDE";
   /** How often the button is brought up to date while nothing else changes it. */
   private static final long TICK_MS = 30_000;
+  /** How often the vehicles on the map move. */
+  private static final long STEP_MS = 1_000;
 
   @NonNull
   private final MwmActivity mActivity;
@@ -40,6 +46,11 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
   private final TextView mLine;
   @NonNull
   private final TextView mText;
+  @NonNull
+  private final View mWay;
+  @NonNull
+  private final TextView mWayText;
+  private final HvvVehicles mVehicles = new HvvVehicles();
   private final Handler mHandler = new Handler(Looper.getMainLooper());
   private final Runnable mTick = new Runnable() {
     @Override
@@ -47,6 +58,14 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
     {
       render();
       mHandler.postDelayed(this, TICK_MS);
+    }
+  };
+  private final Runnable mStep = new Runnable() {
+    @Override
+    public void run()
+    {
+      moveVehicles();
+      mHandler.postDelayed(this, STEP_MS);
     }
   };
   private boolean mWasFollowing;
@@ -60,7 +79,10 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
     mButton = activity.findViewById(R.id.hvv_follow_chip);
     mLine = mButton.findViewById(R.id.hvv_follow_chip_line);
     mText = mButton.findViewById(R.id.hvv_follow_chip_text);
-    mButton.setOnClickListener(v -> showGuide());
+    mWay = mButton.findViewById(R.id.hvv_follow_chip_way);
+    mWayText = mButton.findViewById(R.id.hvv_follow_chip_way_text);
+    mButton.findViewById(R.id.hvv_follow_chip_step).setOnClickListener(v -> showGuide());
+    mWay.setOnClickListener(v -> showWay());
     final int margin = activity.getResources().getDimensionPixelSize(R.dimen.nav_frame_padding);
     ViewCompat.setOnApplyWindowInsetsListener(mButton, (view, insets) -> {
       final Insets bars =
@@ -107,9 +129,11 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
   {
     OfflineUpdater.checkIfDue(mActivity);
     HvvTripService.addListener(this);
+    HvvTripService.setWatched(true);
     mWasFollowing = HvvTripService.isFollowing();
     render();
     mHandler.postDelayed(mTick, TICK_MS);
+    mHandler.postDelayed(mStep, STEP_MS);
     // An activity brought back from the background gets the intent before it can show anything.
     showPendingGuide();
   }
@@ -118,7 +142,11 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
   public void onStop(@NonNull LifecycleOwner owner)
   {
     HvvTripService.removeListener(this);
+    HvvTripService.setWatched(false);
     mHandler.removeCallbacks(mTick);
+    mHandler.removeCallbacks(mStep);
+    // They would stand still where they are until the map is back.
+    mVehicles.clear();
   }
 
   @Override
@@ -130,6 +158,51 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
       mActivity.requestPostNotificationsPermission();
     mWasFollowing = following;
     render();
+  }
+
+  /** Moves the vehicles on the map to where they are now, and tells how far away the one is that the user waits for. */
+  private void moveVehicles()
+  {
+    final HvvTrip trip = HvvTripService.getTrip();
+    final long now = System.currentTimeMillis();
+    mVehicles.update(trip, now);
+    if (trip != null)
+      renderWay(trip, now);
+  }
+
+  private void renderWay(@NonNull HvvTrip trip, long now)
+  {
+    final int ride = trip.getAwaitedRide(now);
+    final String text = ride < 0 ? "" : HvvTripText.vehicleRow(mActivity, trip, ride, now);
+    if (!text.contentEquals(mWayText.getText()))
+      mWayText.setText(text);
+    UiUtils.showIf(!text.isEmpty(), mWay);
+  }
+
+  /** Moves the map so that it shows the stop to go to, the vehicle that comes there and the user. */
+  private void showWay()
+  {
+    final HvvTrip trip = HvvTripService.getTrip();
+    if (trip == null || !Map.isEngineCreated())
+      return;
+    final long now = System.currentTimeMillis();
+    final int awaited = trip.getAwaitedRide(now);
+    final int ride = awaited >= 0 ? awaited : trip.getCurrentRide();
+    final List<double[]> places = new ArrayList<>();
+    places.add(mVehicles.getPlace(ride));
+    places.add(ride < trip.getRideCount() ? trip.boardingPoint(ride) : null);
+    places.add(trip.getSearchPosition(now));
+    final double[] latLons = new double[2 * places.size()];
+    int count = 0;
+    for (double[] place : places)
+    {
+      if (place == null)
+        continue;
+      latLons[count++] = place[0];
+      latLons[count++] = place[1];
+    }
+    if (count > 0)
+      HvvRouteLayer.nativeFrame(Arrays.copyOf(latLons, count));
   }
 
   private void render()
@@ -152,6 +225,7 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
     }
     else
       UiUtils.hide(mLine);
+    renderWay(trip, now);
     UiUtils.show(mButton);
   }
 

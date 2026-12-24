@@ -1,6 +1,7 @@
 package app.organicmaps.hvv;
 
 import android.content.Context;
+import android.content.res.Resources;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import app.organicmaps.R;
@@ -44,18 +45,21 @@ final class HvvTripText
     {
       final GtiLeg next = trip.rideLeg(0);
       final String stop = next.getFromName();
+      final String vehicle = vehicleText(context, trip, 0, now);
       if (trip.getLegs().get(0).isRide() || stop == null)
-        return new Lines(takeTitle(context, next), join(distance, leavesText(context, next)));
+        return new Lines(takeTitle(context, next), lines(distance, leavesText(context, next), vehicle));
       return new Lines(context.getString(R.string.hvv_step_walk_to, stop),
-                       join(distance, lineLeavesText(context, next)));
+                       lines(distance, lineLeavesText(context, next), vehicle));
     }
     case AT_STOP:
     {
       final GtiLeg next = trip.rideLeg(ride);
       final String stop = next.getFromName();
+      final String vehicle = vehicleText(context, trip, ride, now);
       if (stop == null)
-        return new Lines(takeTitle(context, next), leavesText(context, next));
-      return new Lines(context.getString(R.string.hvv_step_wait_at, stop), lineLeavesText(context, next));
+        return new Lines(takeTitle(context, next), lines(leavesText(context, next), vehicle));
+      return new Lines(context.getString(R.string.hvv_step_wait_at, stop),
+                       lines(lineLeavesText(context, next), vehicle));
     }
     case RIDE:
     {
@@ -73,7 +77,7 @@ final class HvvTripText
     case CHANGE:
     {
       final Lines change = changeLines(context, trip, ride);
-      return distance.isEmpty() ? change : new Lines(change.mTitle, distance + "\n" + change.mText);
+      return new Lines(change.mTitle, lines(distance, change.mText, vehicleText(context, trip, ride, now)));
     }
     case TO_DEST:
     {
@@ -166,6 +170,51 @@ final class HvvTripText
     final String title = stop == null ? rideTitle(context, leg)
                                       : context.getString(R.string.hvv_step_stay_on, lineOf(leg), stop);
     return new Lines(title, thenText(context, trip, ride));
+  }
+
+  /**
+   * Where the vehicle of a ride is, for example "2 stops away · 3 min late". It is empty where nobody knows and before
+   * the vehicle has set off.
+   */
+  @NonNull
+  static String vehicleText(@NonNull Context context, @NonNull HvvTrip trip, int ride, long now)
+  {
+    return vehicleText(context, trip, ride, null, now);
+  }
+
+  /**
+   * The same with the name of the line in front, for where nothing else tells which vehicle is meant. The one to
+   * change to is told from the stop where it is boarded, as in "U3: 4 stops from Barmbek".
+   */
+  @NonNull
+  static String vehicleRow(@NonNull Context context, @NonNull HvvTrip trip, int ride, long now)
+  {
+    final GtiLeg leg = trip.rideLeg(ride);
+    final String text = vehicleText(context, trip, ride, trip.isOnBoard() ? leg.getFromName() : null, now);
+    return text.isEmpty() ? "" : context.getString(R.string.hvv_vehicle_row, lineOf(leg), text);
+  }
+
+  @NonNull
+  private static String vehicleText(@NonNull Context context, @NonNull HvvTrip trip, int ride, @Nullable String stop,
+                                    long now)
+  {
+    final GtiLeg leg = trip.rideLeg(ride);
+    final HvvCourse course = trip.isVehicleShown(ride, now) ? leg.getCourse() : null;
+    final int away = course == null ? -1 : course.getStopsAway(now);
+    if (away < 0)
+      return "";
+    final Resources resources = context.getResources();
+    final String text;
+    if (away == 0)
+      text = stop == null ? context.getString(R.string.hvv_vehicle_here)
+                          : context.getString(R.string.hvv_vehicle_here_at, stop);
+    else
+      text = stop == null ? resources.getQuantityString(R.plurals.hvv_vehicle_stops_away, away, away)
+                          : resources.getQuantityString(R.plurals.hvv_vehicle_stops_from, away, away, stop);
+    if (!course.isLive(now))
+      return join(text, context.getString(R.string.hvv_vehicle_not_live));
+    final int late = leg.getDepartureDelayMinutes();
+    return late > 0 ? join(text, context.getString(R.string.hvv_vehicle_late, late)) : text;
   }
 
   /** A distance to walk rounded as a person would say it. */
@@ -377,8 +426,21 @@ final class HvvTripText
     return millis == GtiLeg.UNKNOWN_TIME ? "?" : HvvUi.formatTime(context, millis);
   }
 
+  /** The texts that say something, each on a line of its own. */
   @NonNull
-  private static String join(@NonNull String first, @Nullable String second)
+  private static String lines(@NonNull String... texts)
+  {
+    final StringBuilder result = new StringBuilder();
+    for (String text : texts)
+    {
+      if (!text.isEmpty())
+        result.append(result.length() == 0 ? "" : "\n").append(text);
+    }
+    return result.toString();
+  }
+
+  @NonNull
+  static String join(@NonNull String first, @Nullable String second)
   {
     if (second == null || second.isEmpty())
       return first;

@@ -160,6 +160,9 @@ public final class GtiLeg
   /** What disrupts a ride, by the notices that count at its time. */
   @NonNull
   private final List<HvvNotice> mNotices;
+  /** The way of the ride's vehicle by the last answer about it, or null before the first one. */
+  @Nullable
+  private final HvvCourse mCourse;
 
   public GtiLeg(@NonNull String type, @Nullable String line, @Nullable String direction, @Nullable String fromName,
                 @Nullable String toName, @Nullable String platform, long departureMillis, long arrivalMillis,
@@ -168,7 +171,7 @@ public final class GtiLeg
   {
     this(type, line, direction, fromName, toName, platform, departureMillis, arrivalMillis, departureDelaySeconds,
          arrivalDelaySeconds, cancelled, path, color, null, null, null, null, null, null, false,
-         Collections.emptyList());
+         Collections.emptyList(), null);
   }
 
   private GtiLeg(@NonNull String type, @Nullable String line, @Nullable String direction, @Nullable String fromName,
@@ -176,7 +179,7 @@ public final class GtiLeg
                  int departureDelaySeconds, int arrivalDelaySeconds, boolean cancelled, @NonNull double[] path,
                  int color, @Nullable List<Stop> stops, @Nullable String tripId, @Nullable String fromStopId,
                  @Nullable String toStopId, @Nullable String streetName, @Nullable double[] surfacePoint,
-                 boolean levelsKnown, @NonNull List<HvvNotice> notices)
+                 boolean levelsKnown, @NonNull List<HvvNotice> notices, @Nullable HvvCourse course)
   {
     mType = type;
     mLine = line;
@@ -199,6 +202,7 @@ public final class GtiLeg
     mSurfacePoint = surfacePoint;
     mLevelsKnown = levelsKnown;
     mNotices = notices;
+    mCourse = course;
   }
 
   /** The same leg with the stops that the ride calls at on the way. */
@@ -207,7 +211,7 @@ public final class GtiLeg
   {
     return new GtiLeg(mType, mLine, mDirection, mFromName, mToName, mPlatform, mDepartureMillis, mArrivalMillis,
                       mDepartureDelaySeconds, mArrivalDelaySeconds, mCancelled, mPath, mColor, stops, mTripId,
-                      mFromStopId, mToStopId, mStreetName, mSurfacePoint, mLevelsKnown, mNotices);
+                      mFromStopId, mToStopId, mStreetName, mSurfacePoint, mLevelsKnown, mNotices, mCourse);
   }
 
   /** The same leg with the source's names for its trip and for the stops where it is boarded and left. */
@@ -216,7 +220,7 @@ public final class GtiLeg
   {
     return new GtiLeg(mType, mLine, mDirection, mFromName, mToName, mPlatform, mDepartureMillis, mArrivalMillis,
                       mDepartureDelaySeconds, mArrivalDelaySeconds, mCancelled, mPath, mColor, mStops, tripId,
-                      fromStopId, toStopId, mStreetName, mSurfacePoint, mLevelsKnown, mNotices);
+                      fromStopId, toStopId, mStreetName, mSurfacePoint, mLevelsKnown, mNotices, mCourse);
   }
 
   /**
@@ -231,7 +235,7 @@ public final class GtiLeg
   {
     return new GtiLeg(mType, mLine, mDirection, mFromName, mToName, mPlatform, mDepartureMillis, mArrivalMillis,
                       mDepartureDelaySeconds, mArrivalDelaySeconds, mCancelled, mPath, mColor, mStops, mTripId,
-                      mFromStopId, mToStopId, streetName, surfacePoint, levelsKnown, mNotices);
+                      mFromStopId, mToStopId, streetName, surfacePoint, levelsKnown, mNotices, mCourse);
   }
 
   /** The same ride with the notices about it. */
@@ -241,7 +245,16 @@ public final class GtiLeg
     return new GtiLeg(mType, mLine, mDirection, mFromName, mToName, mPlatform, mDepartureMillis, mArrivalMillis,
                       mDepartureDelaySeconds, mArrivalDelaySeconds, mCancelled, mPath, mColor, mStops, mTripId,
                       mFromStopId, mToStopId, mStreetName, mSurfacePoint, mLevelsKnown,
-                      Collections.unmodifiableList(new ArrayList<>(notices)));
+                      Collections.unmodifiableList(new ArrayList<>(notices)), mCourse);
+  }
+
+  /** The same ride with the way of its vehicle. */
+  @NonNull
+  GtiLeg withCourse(@Nullable HvvCourse course)
+  {
+    return new GtiLeg(mType, mLine, mDirection, mFromName, mToName, mPlatform, mDepartureMillis, mArrivalMillis,
+                      mDepartureDelaySeconds, mArrivalDelaySeconds, mCancelled, mPath, mColor, mStops, mTripId,
+                      mFromStopId, mToStopId, mStreetName, mSurfacePoint, mLevelsKnown, mNotices, course);
   }
 
   /**
@@ -358,7 +371,7 @@ public final class GtiLeg
     final double[] path = end.hasPosition() ? new HvvGeo.Path(mPath).upTo(end.getLat(), end.getLon()) : mPath;
     return new GtiLeg(mType, mLine, mDirection, mFromName, end.getName(), mPlatform, mDepartureMillis, arrival,
                       mDepartureDelaySeconds, 0, mCancelled, path, mColor, mStops.subList(0, stop), mTripId,
-                      mFromStopId, end.getId(), null, null, false, mNotices);
+                      mFromStopId, end.getId(), null, null, false, mNotices, null);
   }
 
   /**
@@ -381,7 +394,7 @@ public final class GtiLeg
                       mPlatform, mDepartureMillis, next.mArrivalMillis, mDepartureDelaySeconds,
                       next.mArrivalDelaySeconds, mCancelled || next.mCancelled, HvvGeo.join(mPath, next.mPath),
                       mColor != 0 ? mColor : next.mColor, stops, mTripId, mFromStopId, next.mToStopId, null, null,
-                      false, HvvNotice.merge(mNotices, next.mNotices));
+                      false, HvvNotice.merge(mNotices, next.mNotices), null);
   }
 
   /** Writes a time as GTI does for Hamburg: 2026-12-10T14:39:00.000+0100 for 14:39 in winter. */
@@ -505,7 +518,7 @@ public final class GtiLeg
                       json.optInt("color", 0), stops, GtiClient.optString(json, "tripId"),
                       GtiClient.optString(json, "fromStopId"), GtiClient.optString(json, "toStopId"),
                       GtiClient.optString(json, "streetName"), surface == null ? null : fromArray(surface),
-                      json.optBoolean("levelsKnown", false), HvvNotice.fromSaved(json.optJSONArray("notices")));
+                      json.optBoolean("levelsKnown", false), HvvNotice.fromSaved(json.optJSONArray("notices")), null);
   }
 
   private static void putIfSet(@NonNull JSONObject json, @NonNull String key, @Nullable String value)
@@ -738,6 +751,13 @@ public final class GtiLeg
   List<HvvNotice> getNotices()
   {
     return mNotices;
+  }
+
+  /** The way of the ride's vehicle by the last answer about it, or null before the first one. */
+  @Nullable
+  HvvCourse getCourse()
+  {
+    return mCourse;
   }
 
   /** The stops a ride calls at between the ones where it is boarded and left, or null if the source doesn't say. */

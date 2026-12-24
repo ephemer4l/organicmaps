@@ -36,6 +36,16 @@ float constexpr kMaxRouteWidthDp = 9.0f;
 // Stops of the same name closer together than this get one title.
 double constexpr kSameStopMeters = 300.0;
 double constexpr kPointEps = 1e-9;
+// The badge that shows where a vehicle is.
+float constexpr kVehicleTextSizeDp = 12.0f;
+float constexpr kVehicleMarginDp = 4.0f;
+float constexpr kVehicleCornerDp = 5.0f;
+float constexpr kVehicleOutlineDp = 1.5f;
+// Above the names of the stops and everything else that the app's own marks compete with for room.
+uint16_t constexpr kVehiclePriority = 1000;
+int constexpr kColorsPerVehicle = 3;
+// The map doesn't zoom in further than to this many meters around some points.
+double constexpr kMinFrameMeters = 300.0;
 
 struct Leg
 {
@@ -59,6 +69,72 @@ struct Drawing
 size_t constexpr kDrawingCount = 2;
 // Only used on the UI thread like the bookmark manager.
 std::array<Drawing, kDrawingCount> g_drawings;
+
+// The name of a vehicle's line on a patch of its color. The type of the mark is one that the app has no use for on
+// the phone, so that its own routing doesn't remove the badge when it clears the transit marks.
+class VehicleMark : public UserMark
+{
+public:
+  explicit VehicleMark(m2::PointD const & point) : UserMark(point, UserMark::Type::COLORED) {}
+
+  void Set(m2::PointD const & point, std::string const & line, dp::Color const & patch, dp::Color const & outline,
+           dp::Color const & text)
+  {
+    SetDirty();
+    m_ptOrg = point;
+
+    m_title.m_anchor = dp::Center;
+    m_title.m_primaryText = line;
+    m_title.m_primaryTextFont.m_size = kVehicleTextSizeDp;
+    m_title.m_primaryTextFont.m_color = text;
+
+    auto const vs = static_cast<float>(df::VisualParams::Instance().GetVisualScale());
+    df::ColoredSymbolViewParams params;
+    params.m_anchor = dp::Center;
+    params.m_shape = df::ColoredSymbolViewParams::Shape::RoundedRectangle;
+    params.m_radiusInPixels = kVehicleCornerDp * vs;
+    // The size of the text is added to this.
+    float const margins = 2.0f * (kVehicleOutlineDp + kVehicleMarginDp) * vs;
+    params.m_sizeInPixels = m2::PointF(margins, margins);
+    params.m_color = patch;
+    params.m_outlineColor = outline;
+    params.m_outlineWidth = kVehicleOutlineDp * vs;
+    m_patch.m_zoomInfo[1] = params;
+    m_patch.m_addTextSize = true;
+  }
+
+  df::DepthLayer GetDepthLayer() const override { return df::DepthLayer::RoutingMarkLayer; }
+  dp::Anchor GetAnchor() const override { return dp::Center; }
+  bool SymbolIsPOI() const override { return true; }
+  bool HasTitlePriority() const override { return true; }
+  uint16_t GetPriority() const override { return kVehiclePriority; }
+  df::SpecialDisplacement GetDisplacement() const override { return df::SpecialDisplacement::SpecialModeUserMark; }
+  drape_ptr<SymbolNameZoomInfo> GetSymbolNames() const override { return nullptr; }
+
+  drape_ptr<TitlesInfo> GetTitleDecl() const override
+  {
+    if (m_title.m_primaryText.empty())
+      return nullptr;
+    auto titles = make_unique_dp<TitlesInfo>();
+    titles->push_back(m_title);
+    return titles;
+  }
+
+  drape_ptr<ColoredSymbolZoomInfo> GetColoredSymbols() const override
+  {
+    // The size of the patch comes from the text.
+    if (m_title.m_primaryText.empty())
+      return nullptr;
+    return make_unique_dp<ColoredSymbolZoomInfo>(m_patch);
+  }
+
+private:
+  dp::TitleDecl m_title;
+  ColoredSymbolZoomInfo m_patch;
+};
+
+// The badges on the map. Only used on the UI thread like the drawings.
+std::vector<kml::MarkId> g_vehicleIds;
 
 struct StopTitle
 {
@@ -237,19 +313,43 @@ bool IsRemoved(::Framework & framework, Drawing const & drawing)
                      [&bm](kml::MarkId id) { return bm.GetUserMark(id) == nullptr; });
 }
 
-// Moves the map so that it shows the whole of a drawing's legs and stops following the position.
-bool Frame(::Framework & framework, Drawing const & drawing)
+// Moves the map so that it shows an area with some room around it and stops following the position.
+bool Frame(::Framework & framework, m2::RectD rect)
 {
-  m2::RectD rect;
-  for (auto const & leg : drawing.m_legs)
-    for (auto const & point : leg.m_points)
-      rect.Add(point);
   if (!rect.IsValid())
     return false;
   ExpandRectForPreview(rect);
   framework.StopLocationFollow();
   framework.ShowRect(rect, true /* animation */, true /* useVisibleViewport */);
   return true;
+}
+
+// The same for the whole of a drawing's legs.
+bool Frame(::Framework & framework, Drawing const & drawing)
+{
+  m2::RectD rect;
+  for (auto const & leg : drawing.m_legs)
+    for (auto const & point : leg.m_points)
+      rect.Add(point);
+  return Frame(framework, rect);
+}
+
+dp::Color ToColor(jint argb)
+{
+  auto const color = static_cast<uint32_t>(argb);
+  return {static_cast<uint8_t>(color >> 16), static_cast<uint8_t>(color >> 8), static_cast<uint8_t>(color),
+          static_cast<uint8_t>(color >> 24)};
+}
+
+// The points of an array of latitude and longitude pairs.
+std::vector<m2::PointD> ReadPoints(JNIEnv * env, jdoubleArray latLons)
+{
+  std::vector<jdouble> coords(env->GetArrayLength(latLons));
+  env->GetDoubleArrayRegion(latLons, 0, static_cast<jsize>(coords.size()), coords.data());
+  std::vector<m2::PointD> points;
+  for (size_t i = 0; i + 1 < coords.size(); i += 2)
+    points.push_back(mercator::FromLatLon(coords[i], coords[i + 1]));
+  return points;
 }
 
 bool Draw(::Framework & framework, Drawing & drawing, bool frame)
@@ -409,6 +509,47 @@ JNIEXPORT jboolean Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeShowOnMap(JN
   if (drawing == nullptr || drawing->m_legs.empty())
     return JNI_FALSE;
   return Frame(*frm(), *drawing) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeShowVehicles(JNIEnv * env, jclass, jdoubleArray latLons,
+                                                                             jobjectArray lines, jintArray colors)
+{
+  auto & framework = *frm();
+  auto const points = ReadPoints(env, latLons);
+  auto const count = points.size();
+  std::vector<jint> argb(env->GetArrayLength(colors));
+  env->GetIntArrayRegion(colors, 0, static_cast<jsize>(argb.size()), argb.data());
+  // The badges are as big as the screen's scale says, which is only known with the map there.
+  if (!framework.GetDrapeEngine() || static_cast<size_t>(env->GetArrayLength(lines)) != count ||
+      argb.size() != kColorsPerVehicle * count || (count == 0 && g_vehicleIds.empty()))
+    return;
+
+  auto es = framework.GetBookmarkManager().GetEditSession();
+  while (g_vehicleIds.size() > count)
+  {
+    es.DeleteUserMark(g_vehicleIds.back());
+    g_vehicleIds.pop_back();
+  }
+  for (size_t i = 0; i < count; ++i)
+  {
+    if (i == g_vehicleIds.size())
+      g_vehicleIds.push_back(es.CreateUserMark<VehicleMark>(points[i])->GetId());
+    auto const * vehicleColors = &argb[kColorsPerVehicle * i];
+    es.GetMarkForEdit<VehicleMark>(g_vehicleIds[i])
+        ->Set(points[i], GetString(env, lines, static_cast<jsize>(i)), ToColor(vehicleColors[0]),
+              ToColor(vehicleColors[1]), ToColor(vehicleColors[2]));
+  }
+}
+
+JNIEXPORT void Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeFrame(JNIEnv * env, jclass, jdoubleArray latLons)
+{
+  m2::RectD rect;
+  for (auto const & point : ReadPoints(env, latLons))
+    rect.Add(point);
+  if (!rect.IsValid())
+    return;
+  rect.Add(mercator::RectByCenterXYAndSizeInMeters(rect.Center(), kMinFrameMeters));
+  Frame(*frm(), rect);
 }
 
 JNIEXPORT void Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeDropAppRoute(JNIEnv *, jclass)

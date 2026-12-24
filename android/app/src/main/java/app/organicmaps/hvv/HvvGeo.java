@@ -1,6 +1,7 @@
 package app.organicmaps.hvv;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 /**
  * Distances along a line of latitude and longitude pairs. The line is laid flat on a plane that touches the earth at
@@ -128,18 +129,60 @@ final class HvvGeo
       {
         if (mAlong[i + 1] < from)
           continue;
-        final double dx = mX[i + 1] - mX[i];
-        final double dy = mY[i + 1] - mY[i];
-        final double segment = mAlong[i + 1] - mAlong[i];
-        double t = segment == 0 ? 0 : ((px - mX[i]) * dx + (py - mY[i]) * dy) / (segment * segment);
-        // The part of the first segment that lies before the start is left out.
-        final double tMin = segment == 0 ? 0 : Math.max(0, (from - mAlong[i]) / segment);
-        t = Math.max(tMin, Math.min(1, t));
-        final double distance = Math.hypot(px - (mX[i] + t * dx), py - (mY[i] + t * dy));
-        if (best == null || distance < best.mDistance)
-          best = new Projection(distance, mAlong[i] + t * segment);
+        final Projection here = onSegment(i, px, py, from);
+        if (best == null || here.mDistance < best.mDistance)
+          best = here;
       }
       return best;
+    }
+
+    /**
+     * Finds where the path first comes about as close to a position as it ever does from a distance along it on. A
+     * line that passes the same station twice is taken at its first pass, even if the second one comes a bit closer.
+     *
+     * @param slack how much further from the position than the closest pass the first one may be, in meters.
+     * @return the projection, or null for a path without points.
+     */
+    @Nullable
+    Projection projectFirst(double lat, double lon, double minAlong, double slack)
+    {
+      final Projection closest = project(lat, lon, minAlong);
+      if (closest == null || mX.length < 2)
+        return closest;
+      final double px = x(lon);
+      final double py = y(lat);
+      final double from = Math.max(0, Math.min(minAlong, length()));
+      Projection first = null;
+      for (int i = 0; i + 1 < mX.length; i++)
+      {
+        if (mAlong[i + 1] < from)
+          continue;
+        final Projection here = onSegment(i, px, py, from);
+        if (first == null ? here.mDistance <= closest.mDistance + slack : here.mDistance < first.mDistance)
+          first = here;
+        // Once the path leads away again, its first pass is over.
+        else if (first != null && here.mDistance > first.mDistance + slack)
+          break;
+      }
+      return first == null ? closest : first;
+    }
+
+    /** The point a distance along the path as latitude and longitude, or null for a path without points. */
+    @Nullable
+    double[] pointAt(double along)
+    {
+      final int n = mX.length;
+      if (n == 0)
+        return null;
+      int i = 0;
+      while (i + 2 < n && mAlong[i + 1] < along)
+        i++;
+      if (n == 1)
+        return new double[] {mLatLons[0], mLatLons[1]};
+      final double segment = mAlong[i + 1] - mAlong[i];
+      final double t = segment == 0 ? 0 : Math.max(0, Math.min(1, (along - mAlong[i]) / segment));
+      return new double[] {mLatLons[2 * i] + t * (mLatLons[2 * i + 2] - mLatLons[2 * i]),
+                           mLatLons[2 * i + 1] + t * (mLatLons[2 * i + 3] - mLatLons[2 * i + 1])};
     }
 
     /**
@@ -179,6 +222,21 @@ final class HvvGeo
       result[a + 2] = mLatLons[a] + bestT * (mLatLons[a + 2] - mLatLons[a]);
       result[a + 3] = mLatLons[a + 1] + bestT * (mLatLons[a + 3] - mLatLons[a + 1]);
       return result;
+    }
+
+    /**
+     * Where a point of the plane comes closest to one segment, leaving out what lies before a distance along the path.
+     */
+    @NonNull
+    private Projection onSegment(int i, double px, double py, double from)
+    {
+      final double dx = mX[i + 1] - mX[i];
+      final double dy = mY[i + 1] - mY[i];
+      final double segment = mAlong[i + 1] - mAlong[i];
+      double t = segment == 0 ? 0 : ((px - mX[i]) * dx + (py - mY[i]) * dy) / (segment * segment);
+      final double tMin = segment == 0 ? 0 : Math.max(0, (from - mAlong[i]) / segment);
+      t = Math.max(tMin, Math.min(1, t));
+      return new Projection(Math.hypot(px - (mX[i] + t * dx), py - (mY[i] + t * dy)), mAlong[i] + t * segment);
     }
 
     private double x(double lon)

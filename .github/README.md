@@ -11,6 +11,7 @@ I wanted HVV's live departures and connections on the map that I already use. I 
 - Live departures at stops.
 - Connections with live times in the public transport tab. You can choose when to leave or when to arrive, and you can leave out the trains that the Deutschlandticket doesn't cover.
 - Following a connection. A notification shows the next step with a countdown, and the phone sounds and vibrates differently for setting off, getting off, changing, and arriving. If a ride is canceled or a change won't work, the rest of the trip is planned again.
+- The bus or train that you wait for, moving on the map. HVV doesn't publish where its vehicles are, so the app works it out from the live times at their stops.
 - Disruptions on the rides that they affect.
 - Planning without internet in the HVV area, with HVV's timetable on the phone. The walks follow the streets on the downloaded maps.
 - A location arrow that also uses the gyroscope, so it points in the right direction more often.

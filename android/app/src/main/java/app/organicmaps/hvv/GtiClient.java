@@ -316,8 +316,8 @@ public final class GtiClient
 
   /**
    * Reads a departureCourse answer into the ride it was asked for: its times and delays where it is boarded and left,
-   * the stops on the way with theirs, its platform and whether it is canceled. Each course element is the way from
-   * one stop to the next.
+   * the stops on the way with theirs, its platform, whether it is canceled, and the way of its vehicle. Each course
+   * element is the way from one stop to the next.
    *
    * @return the ride, or null if the course doesn't pass the ride's stations in order.
    */
@@ -384,7 +384,49 @@ public final class GtiClient
                       last.optInt("arrDelay", 0), cancelled, ride.getPath(), ride.getColor())
         .withStops(stops)
         .withTrip(ride.getTripId(), ride.getFromStopId(), ride.getToStopId())
-        .withNotices(ride.getNotices());
+        .withNotices(ride.getNotices())
+        .withCourse(readCourse(elements, board, alight, ride));
+  }
+
+  /**
+   * Reads the way of a ride's vehicle from its first stop to the one where the ride is left. GTI gives the delays
+   * only with live data.
+   */
+  @NonNull
+  private static HvvCourse readCourse(@NonNull JSONArray elements, int board, int alight, @NonNull GtiLeg ride)
+  {
+    final List<GtiLeg.Stop> stops = new ArrayList<>();
+    final long[] planned = new long[alight + 2];
+    boolean live = false;
+    for (int i = 0; i <= alight + 1; i++)
+    {
+      final JSONObject arriving = i == 0 ? null : elements.optJSONObject(i - 1);
+      final JSONObject leaving = i > alight ? null : elements.optJSONObject(i);
+      JSONObject station = arriving == null ? null : arriving.optJSONObject("toStation");
+      if (station == null)
+        station = leaving == null ? new JSONObject() : leaving.optJSONObject("fromStation");
+      final JSONObject coordinate = station == null ? null : station.optJSONObject("coordinate");
+      long arrival = GtiLeg.UNKNOWN_TIME;
+      if (arriving != null)
+      {
+        live |= !arriving.isNull("arrDelay");
+        arrival = withDelay(GtiLeg.parseDateTime(optString(arriving, "arrTime")), arriving.optInt("arrDelay", 0));
+      }
+      planned[i] = GtiLeg.UNKNOWN_TIME;
+      if (leaving != null)
+      {
+        live |= !leaving.isNull("depDelay");
+        planned[i] = GtiLeg.parseDateTime(optString(leaving, "depTime"));
+      }
+      stops.add(new GtiLeg.Stop(
+          station == null ? null : optString(station, "name"), station == null ? null : optString(station, "id"),
+          coordinate == null ? Double.NaN : coordinate.optDouble("y", Double.NaN),
+          coordinate == null ? Double.NaN : coordinate.optDouble("x", Double.NaN), arrival,
+          leaving == null ? GtiLeg.UNKNOWN_TIME : withDelay(planned[i], leaving.optInt("depDelay", 0))));
+    }
+    return new HvvCourse(stops, board, planned, live, System.currentTimeMillis(),
+                         Collections.singletonList(new HvvCourse.Track(board, alight + 1, ride.getPath())))
+        .withTracksOf(ride.getCourse());
   }
 
   /** Whether an SDName of a course is the station by GTI's id or by its name. A line passes each name only once. */

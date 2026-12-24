@@ -152,8 +152,10 @@ final class TransitousSource implements TransitSource
     final String tripId = ride.getTripId();
     if (tripId == null)
       return null;
-    // The ride keeps the shape it was drawn with, so the trip comes without one.
-    final String query = "v6/trip?tripId=" + encode(tripId) + "&detailedLegs=false";
+    // The ride keeps the shape it was drawn with. The vehicle's way there is only asked for once.
+    final HvvCourse known = ride.getCourse();
+    final boolean detailed = known == null || !known.hasTrackFrom(0);
+    final String query = "v6/trip?tripId=" + encode(tripId) + "&detailedLegs=" + detailed;
     try
     {
       return parseTrip(new JSONObject(get(query)), ride, mLanguage);
@@ -478,12 +480,17 @@ final class TransitousSource implements TransitSource
     // The trip's stops in order. A trip that changes its line on the way comes as several legs.
     final JSONArray places = new JSONArray();
     boolean tripCancelled = false;
+    boolean live = false;
+    double[] way = new double[0];
     for (int i = 0; i < legs.length(); i++)
     {
       final JSONObject leg = legs.optJSONObject(i);
       if (leg == null || "WALK".equals(GtiClient.optString(leg, "mode")))
         continue;
       tripCancelled |= leg.optBoolean("cancelled", false);
+      live |= leg.optBoolean("realTime", false);
+      final double[] shape = shapeOf(leg);
+      way = way.length == 0 ? shape : HvvGeo.join(way, shape);
       final JSONObject from = leg.optJSONObject("from");
       final JSONObject last = places.length() == 0 ? null : places.optJSONObject(places.length() - 1);
       if (from != null && (last == null || !sameStop(last, GtiClient.optString(from, "stopId"), null)))
@@ -521,7 +528,31 @@ final class TransitousSource implements TransitSource
                       delaySeconds(scheduledEnd, end), cancelled, ride.getPath(), ride.getColor())
         .withStops(readStops(places, board + 1, alight))
         .withTrip(ride.getTripId(), ride.getFromStopId(), ride.getToStopId())
-        .withNotices(ride.getNotices());
+        .withNotices(ride.getNotices())
+        .withCourse(readCourse(places, board, alight, live, way, ride));
+  }
+
+  /**
+   * The way of a ride's vehicle from its first stop to the one where the ride is left.
+   *
+   * @param way the shape of the whole trip, or nothing if the answer came without it.
+   */
+  @NonNull
+  private static HvvCourse readCourse(@NonNull JSONArray places, int board, int alight, boolean live,
+                                      @NonNull double[] way, @NonNull GtiLeg ride)
+  {
+    final List<GtiLeg.Stop> stops = new ArrayList<>();
+    final long[] planned = new long[alight + 1];
+    for (int i = 0; i <= alight; i++)
+    {
+      final JSONObject place = places.optJSONObject(i) == null ? new JSONObject() : places.optJSONObject(i);
+      stops.add(readStop(place));
+      planned[i] = parseTime(GtiClient.optString(place, "scheduledDeparture"));
+    }
+    final HvvCourse.Track track =
+        way.length >= 4 ? new HvvCourse.Track(0, alight, way) : new HvvCourse.Track(board, alight, ride.getPath());
+    return new HvvCourse(stops, board, planned, live, System.currentTimeMillis(), Collections.singletonList(track))
+        .withTracksOf(ride.getCourse());
   }
 
   /**
@@ -557,14 +588,9 @@ final class TransitousSource implements TransitSource
   @NonNull
   private static double[] path(@NonNull JSONObject leg, @NonNull JSONObject from, @NonNull JSONObject to)
   {
-    final JSONObject geometry = leg.optJSONObject("legGeometry");
-    final String points = geometry == null ? null : GtiClient.optString(geometry, "points");
-    if (points != null)
-    {
-      final double[] decoded = decodePolyline(points, geometry.optInt("precision", 6));
-      if (decoded.length >= 4)
-        return decoded;
-    }
+    final double[] shape = shapeOf(leg);
+    if (shape.length >= 4)
+      return shape;
     final double fromLat = from.optDouble("lat", Double.NaN);
     final double fromLon = from.optDouble("lon", Double.NaN);
     final double toLat = to.optDouble("lat", Double.NaN);
@@ -572,6 +598,15 @@ final class TransitousSource implements TransitSource
     if (Double.isNaN(fromLat) || Double.isNaN(fromLon) || Double.isNaN(toLat) || Double.isNaN(toLon))
       return new double[0];
     return new double[] {fromLat, fromLon, toLat, toLon};
+  }
+
+  /** The leg's geometry, or nothing if it comes without one. */
+  @NonNull
+  private static double[] shapeOf(@NonNull JSONObject leg)
+  {
+    final JSONObject geometry = leg.optJSONObject("legGeometry");
+    final String points = geometry == null ? null : GtiClient.optString(geometry, "points");
+    return points == null ? new double[0] : decodePolyline(points, geometry.optInt("precision", 6));
   }
 
   /**
