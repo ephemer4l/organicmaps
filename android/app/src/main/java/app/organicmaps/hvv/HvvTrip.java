@@ -47,9 +47,21 @@ final class HvvTrip
     TOO_LATE
   }
 
+  /** What becomes of a stay at a stop on the way. */
+  enum StayTurn
+  {
+    NONE,
+    /** The user has set off, from a stay without a fixed end or well before it, and needs a connection from there. */
+    SET_OFF,
+    /** The user is still there although the ride they were to take has left. */
+    OVERSTAYED
+  }
+
   /** Where the user is in the connection, for the notification. */
   enum Phase
   {
+    /** At a stop on the way, without a connection to go on with yet. */
+    STAY,
     /** Not time to leave yet. */
     BEFORE,
     /** On the way to the first stop. */
@@ -124,6 +136,15 @@ final class HvvTrip
   static final double TRACK_DETOUR = 1.3;
   /** Within this distance of the destination the user has arrived. */
   static final double ARRIVE_M = 50;
+  /** The same for a stop on the way. Shops can be big, and it does no harm to begin the stay at the door. */
+  static final double ARRIVE_AT_STOP_M = 100;
+  /** This long after the walk to a stop should have ended, somebody this close to it has got there. */
+  static final long PROBABLY_MS = 2 * 60_000;
+  static final double PROBABLY_M = 300;
+  /** Somebody who has been at the destination for this long before their ride leaves has come there another way. */
+  static final long THERE_EARLY_FOR_MS = 60_000;
+  /** Nobody waits at a stop for this long after the ride has left. */
+  static final long OVERSTAYED_MS = 3 * 60_000;
   /** A walk after the last ride that is shorter than this is no walk: the user has arrived at the stop. */
   static final double SHORT_WALK_M = 150;
   /** Following ends this long after the connection should have arrived, without an alert. */
@@ -172,6 +193,10 @@ final class HvvTrip
   private final long mStartedAt;
   /** Whether positions count. Without them, the user arrives when the timetable says so. */
   private final boolean mUsesPosition;
+  private double mArriveMeters = ARRIVE_M;
+  /** The user's stay at the stop where this trip begins, until they have set off from there, or null. */
+  @Nullable
+  private HvvStay mStay;
 
   /** The ride the user is on or heading for, counted among the rides; past the last one after it. */
   private int mRide;
@@ -187,6 +212,7 @@ final class HvvTrip
   private Problem mEndProblem = Problem.NONE;
   private long mOffPathSince;
   private long mLateSince;
+  private long mThereSince;
 
   /** How fast the user walks, and how fast whoever planned the connection took them to walk, in meters per second. */
   private double mPace = HvvPace.USUAL;
@@ -249,6 +275,72 @@ final class HvvTrip
       mRide = k + 1;
     }
     mLeaveGiven = mRide > 0;
+  }
+
+  /** The user stays at a stop on the way, and there is no connection from there to the next place yet. */
+  @NonNull
+  static HvvTrip staying(@NonNull TransitSource.Destination next, @NonNull HvvStay stay, long now)
+  {
+    final HvvTrip trip = new HvvTrip(new GtiRoute(new ArrayList<>(), -1), next.mLat, next.mLon, next.mName, now, true);
+    trip.mStay = stay;
+    return trip;
+  }
+
+  /** Whether this is only a stay, without a connection to go on with. */
+  boolean isOnlyStay()
+  {
+    return mLegs.isEmpty();
+  }
+
+  /** The stay at the stop where this trip begins, or null if there is none or the user has set off. */
+  @Nullable
+  HvvStay getStay()
+  {
+    return mStay;
+  }
+
+  /** Makes this trip begin with a stay. The alert to leave then comes even if the first ride leaves next door. */
+  void setStay(@Nullable HvvStay stay)
+  {
+    mStay = stay;
+  }
+
+  void setArriveMeters(double meters)
+  {
+    mArriveMeters = meters;
+  }
+
+  boolean usesPosition()
+  {
+    return mUsesPosition;
+  }
+
+  /** Looks what becomes of the stay that this trip begins with. */
+  @NonNull
+  StayTurn checkStay(long now)
+  {
+    if (mStay == null || mEnded)
+      return StayTurn.NONE;
+    if (isOnlyStay() || isStayingOn(now))
+      return mStay.hasSetOff() || isThereEarly(now) ? StayTurn.SET_OFF : StayTurn.NONE;
+    if (mStay.hasSetOff() || mRide > 0)
+    {
+      mStay = null;
+      return StayTurn.NONE;
+    }
+    // Setting off can also mean to wait at a stop next door, so only the ride leaving without the user tells.
+    final long departure = mRides.length == 0 ? GtiLeg.UNKNOWN_TIME : rideLeg(0).getDepartureMillis();
+    final boolean hasLeft = departure != GtiLeg.UNKNOWN_TIME && now >= departure + OVERSTAYED_MS;
+    return hasLeft && mStay.isStillHere(now) ? StayTurn.OVERSTAYED : StayTurn.NONE;
+  }
+
+  /** Whether the time to leave the stop hasn't come yet. Where the next ride leaves may be right there. */
+  private boolean isStayingOn(long now)
+  {
+    if (mStay == null || mLeaveGiven || mOnBoard || mRide > 0)
+      return false;
+    final long leaveAt = getLeaveMillis();
+    return leaveAt != GtiLeg.UNKNOWN_TIME && now < leaveAt - LEAVE_EARLY_MS;
   }
 
   /**
@@ -322,6 +414,8 @@ final class HvvTrip
     mFixLon = lon;
     mFixAccuracy = accuracy;
     mFixTime = now;
+    if (mStay != null)
+      mStay.onLocation(lat, lon, accuracy, now);
   }
 
   /** Takes the last position of the trip that this one replaces, so that it knows at once where the user is. */
@@ -377,22 +471,22 @@ final class HvvTrip
   List<Event> update(long now)
   {
     final List<Event> events = new ArrayList<>();
-    if (mEnded)
+    if (mEnded || isOnlyStay())
       return events;
 
     checkProblems(events);
 
-    if (!mLeaveGiven && mRides.length > 0 && !mOnBoard)
+    if (!mLeaveGiven && (mRides.length > 0 || mStay != null) && !mOnBoard)
     {
       final long leaveAt = getLeaveMillis();
-      if (isAtStop(0, now))
+      if (mStay == null && isAtStop(0, now))
         // Whoever is at the stop already needs no telling to leave.
         mLeaveGiven = true;
       else if (leaveAt != GtiLeg.UNKNOWN_TIME && now >= leaveAt - LEAVE_EARLY_MS)
       {
         mLeaveGiven = true;
         // Whoever starts following later has seen the connection leave "now" already.
-        if (mStartedAt < leaveAt - LEAVE_EARLY_MS)
+        if (mStay != null || mStartedAt < leaveAt - LEAVE_EARLY_MS)
           events.add(new Event(Alert.LEAVE, 0, Problem.NONE));
       }
     }
@@ -451,7 +545,9 @@ final class HvvTrip
       break;
     }
 
-    if (!mEnded && mRide >= mRides.length)
+    if (!mEnded && mLeaveGiven && !mOnBoard && mRide < mRides.length && isThereEarly(now))
+      arrive(events);
+    if (!mEnded && mRide >= mRides.length && !isStayingOn(now))
     {
       final long end = getEndMillis();
       if (isNearDestination(now) || (!mUsesPosition && end != GtiLeg.UNKNOWN_TIME && now >= end))
@@ -469,6 +565,10 @@ final class HvvTrip
       return Phase.ARRIVED;
     if (mEnded)
       return Phase.ENDED;
+    if (isOnlyStay())
+      return Phase.STAY;
+    if (isStayingOn(now))
+      return Phase.BEFORE;
     if (mRide >= mRides.length)
       return Phase.TO_DEST;
     if (mOnBoard)
@@ -506,6 +606,19 @@ final class HvvTrip
     return mRide;
   }
 
+  /**
+   * Whether the user should have got to the end of the last walk by now although no position shows it, as happens
+   * inside a building. Somebody whom a good position shows elsewhere isn't there yet.
+   */
+  boolean isProbablyThere(long now)
+  {
+    final long end = getEndMillis();
+    if (!mUsesPosition || getPhase(now) != Phase.TO_DEST || end == GtiLeg.UNKNOWN_TIME || now < end + PROBABLY_MS)
+      return false;
+    return !hasFix(now, GOOD_ACCURACY_M)
+        || HvvDepartures.distanceMeters(mFixLat, mFixLon, mDestLat, mDestLon) <= PROBABLY_M;
+  }
+
   /** Whether the user is on the current ride. */
   boolean isOnBoard()
   {
@@ -530,7 +643,7 @@ final class HvvTrip
     if (mArrived || mEnded)
       return -1;
     if (mRides.length == 0)
-      return 0;
+      return mLegs.isEmpty() ? -1 : 0;
     if (mRide >= mRides.length)
     {
       final int after = mRides[mRides.length - 1] + 1;
@@ -594,6 +707,50 @@ final class HvvTrip
     return mDestName;
   }
 
+  /**
+   * When the user sets off if they haven't yet: when their stay ends, or when a connection that hasn't begun does. It
+   * is 0 if they are on their way.
+   */
+  long getSetOffMillis(long now)
+  {
+    if (mStay != null)
+      return mStay.getUntil();
+    final long leave = getPhase(now) == Phase.BEFORE ? getLeaveMillis() : 0;
+    return Math.max(0, leave);
+  }
+
+  /** When the connection was planned to begin, or {@link GtiLeg#UNKNOWN_TIME}. */
+  long getStartMillis()
+  {
+    return mLegs.isEmpty() ? GtiLeg.UNKNOWN_TIME : mLegs.get(0).getDepartureMillis();
+  }
+
+  /** Where the connection begins, or null if it doesn't say. */
+  @Nullable
+  double[] getStartPoint()
+  {
+    final double[] path = mLegs.isEmpty() ? new double[0] : mLegs.get(0).getPath();
+    return path.length >= 2 ? new double[] {path[0], path[1]} : null;
+  }
+
+  /** Where the user should be now by the plan if they aren't on a ride, or null if it doesn't say. */
+  @Nullable
+  double[] getPlannedPosition(long now)
+  {
+    if (mStay != null)
+      return new double[] {mStay.getPlace().mLat, mStay.getPlace().mLon};
+    if (mRide > 0)
+      return endPoint(mRide - 1);
+    final double[] stop = mRides.length == 0 ? null : boardingPoint(0);
+    final long leave = getLeaveMillis();
+    if (stop == null || leave == GtiLeg.UNKNOWN_TIME)
+      return getStartPoint();
+    long walk = 0;
+    for (int i = 0; i < mRides[0]; i++)
+      walk += getWalkMillis(mLegs.get(i));
+    return now < leave + walk ? getStartPoint() : stop;
+  }
+
   /** When the walk to the first stop has to begin, by the first ride's latest time, or {@link GtiLeg#UNKNOWN_TIME}. */
   long getLeaveMillis()
   {
@@ -648,6 +805,7 @@ final class HvvTrip
   {
     switch (getPhase(now))
     {
+    case STAY: return mStay == null || mStay.isOpen() ? GtiLeg.UNKNOWN_TIME : mStay.getUntil();
     case BEFORE: return getLeaveMillis();
     case TO_STOP:
     case AT_STOP:
@@ -670,9 +828,9 @@ final class HvvTrip
   long getNextAlertMillis(long now)
   {
     long next = Long.MAX_VALUE;
-    if (mEnded)
+    if (mEnded || isOnlyStay())
       return GtiLeg.UNKNOWN_TIME;
-    if (!mLeaveGiven && mRides.length > 0)
+    if (!mLeaveGiven && (mRides.length > 0 || mStay != null))
     {
       final long leave = getLeaveMillis();
       next = earliest(next, leave == GtiLeg.UNKNOWN_TIME ? leave : leave - LEAVE_EARLY_MS, now);
@@ -1077,12 +1235,34 @@ final class HvvTrip
                                <= STOP_NEAR_M + Math.min(mFixAccuracy, GOOD_ACCURACY_M);
   }
 
+  /**
+   * Whether the user has been at the destination for a while although the connection hasn't brought them there: an
+   * earlier vehicle may have, or it is next door to where they stay.
+   */
+  private boolean isThereEarly(long now)
+  {
+    if (!hasFix(now, GOOD_ACCURACY_M))
+      return false;
+    final double[] from = getPlannedPosition(now);
+    final double left = HvvDepartures.distanceMeters(mFixLat, mFixLon, mDestLat, mDestLon);
+    // Whoever is no nearer to it than to where the connection has them doesn't have to be there.
+    if (left > Math.min(mArriveMeters, ARRIVE_M + mFixAccuracy)
+        || (from != null && HvvDepartures.distanceMeters(mFixLat, mFixLon, from[0], from[1]) < left + ARRIVE_M))
+    {
+      mThereSince = 0;
+      return false;
+    }
+    if (mThereSince == 0)
+      mThereSince = mFixTime;
+    return mFixTime - mThereSince >= THERE_EARLY_FOR_MS;
+  }
+
   private boolean isNearDestination(long now)
   {
     if (!hasFix(now, USABLE_ACCURACY_M))
       return false;
     final double distance = HvvDepartures.distanceMeters(mFixLat, mFixLon, mDestLat, mDestLon);
-    return distance <= ARRIVE_M + Math.min(mFixAccuracy, ARRIVE_M);
+    return distance <= mArriveMeters + Math.min(mFixAccuracy, ARRIVE_M);
   }
 
   /** Whether a walk of any length is left after the last ride. */

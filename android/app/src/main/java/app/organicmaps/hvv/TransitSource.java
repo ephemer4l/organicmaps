@@ -6,6 +6,8 @@ import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
 import app.organicmaps.BuildConfig;
 import java.util.List;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
  * Where the HVV sections get their data: Hochbahn's GTI for a user with a Geofox login, and Transitous for everyone
@@ -34,6 +36,30 @@ interface TransitSource
       mLon = lon;
       mName = name;
       mIsStop = isStop;
+    }
+
+    boolean isSamePlace(@NonNull Destination other)
+    {
+      return mKey.equals(other.mKey);
+    }
+
+    @NonNull
+    JSONObject toJson() throws JSONException
+    {
+      final JSONObject json = new JSONObject();
+      json.put("key", mKey);
+      json.put("lat", mLat);
+      json.put("lon", mLon);
+      json.put("name", mName);
+      json.put("isStop", mIsStop);
+      return json;
+    }
+
+    @NonNull
+    static Destination fromJson(@NonNull JSONObject json) throws JSONException
+    {
+      return new Destination(json.getString("key"), json.getDouble("lat"), json.getDouble("lon"),
+                             json.getString("name"), json.optBoolean("isStop", false));
     }
   }
 

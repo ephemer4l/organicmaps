@@ -165,6 +165,30 @@
   <string name="hvv_step_wait_at">Wait at %1$s</string>
   <!-- %1$s is a distance, such as 350 m. -->
   <string name="hvv_step_distance_left">%1$s to go</string>
+  <!-- Stops on the way of a followed connection, such as a shop. %1$s is the name of the place. -->
+  <string name="hvv_stop_add">Add stop</string>
+  <string name="hvv_stop_hint">Pick a place and tap \"%1$s\".</string>
+  <string name="hvv_stop_ask">How long will you stay at %1$s?</string>
+  <!-- A place on the map without a name or an address. -->
+  <string name="hvv_stop_unnamed">the place on the map</string>
+  <string name="hvv_stop_open">I don\'t know yet</string>
+  <!-- %1$d is how long the user stays. -->
+  <string name="hvv_stop_minutes">%1$d min</string>
+  <string name="hvv_stop_hours">%1$d h</string>
+  <string name="hvv_stop_looking">Looking for a way with a stop at %1$s</string>
+  <string name="hvv_stop_added">Stop added: %1$s</string>
+  <string name="hvv_stop_no_way">Found no way to %1$s</string>
+  <string name="hvv_stop_no_signal">No signal, so the way to %1$s can\'t be looked up.</string>
+  <!-- The two go with "Found no way to …" for somebody who wants to go on from a stop. -->
+  <string name="hvv_stop_still_looking">The app keeps looking.</string>
+  <string name="hvv_stop_waiting">No signal. The way is looked up once it is back.</string>
+  <string name="hvv_stop_at">At %1$s</string>
+  <string name="hvv_stop_open_text">Set off when you like. The way on is looked up then.</string>
+  <string name="hvv_stop_searching_on">Looking for the way on</string>
+  <string name="hvv_stop_go_on">Go on now</string>
+  <!-- %1$d is minutes. -->
+  <string name="hvv_stop_longer">%1$d min longer</string>
+  <string name="hvv_stop_remove">Remove the stop at %1$s</string>
   <!-- Whether the user gets to the next stop in time at the pace they walk. %1$d is minutes. -->
   <string name="hvv_step_to_spare">%1$d min to spare</string>
   <string name="hvv_step_just_in_time">Just in time</string>

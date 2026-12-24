@@ -31,6 +31,8 @@ namespace
 float constexpr kStopMarkerScale = 2.2f;
 float constexpr kTransferMarkerScale = 4.0f;
 int constexpr kMinStopTitleZoom = 13;
+// The places where the user stops on the way.
+char constexpr kStopOnTheWayColor[] = "#1E88E5";
 // The app's own public transport routes stop growing at about this width, so that they don't cover the streets.
 float constexpr kMaxRouteWidthDp = 9.0f;
 // Stops of the same name closer together than this get one title.
@@ -53,6 +55,7 @@ struct Leg
   // The line color as "#RRGGBB", empty for a walk.
   std::string m_color;
   std::string m_fromName;
+  // Where a ride ends, or the place that a walk leads to if that is a stop on the way.
   std::string m_toName;
 };
 
@@ -391,15 +394,20 @@ bool Draw(::Framework & framework, Drawing & drawing, bool frame)
     style.m_endIndex = end;
     subroute->AddStyle(style);
 
+    auto & markers = subroute->m_markers;
     if (!isRide)
     {
       lastWasRide = false;
+      if (!leg.m_toName.empty())
+      {
+        markers.push_back(MakeStopMarker(polyline, end, df::GetTransitColorName(kStopOnTheWayColor)));
+        AddTitle(titles, polyline.GetPoint(end), leg.m_toName, kStopOnTheWayColor);
+      }
       continue;
     }
 
     auto const color = df::GetTransitColorName(leg.m_color);
     auto const startDir = (polyline.GetPoint(start + 1) - polyline.GetPoint(start)).Normalize();
-    auto & markers = subroute->m_markers;
     if (lastWasRide && !markers.empty() && markers.back().m_position == polyline.GetPoint(start))
       MakeTransferMarker(markers.back(), color, lastDir, startDir);
     else

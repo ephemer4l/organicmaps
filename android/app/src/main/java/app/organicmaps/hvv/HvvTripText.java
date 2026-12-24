@@ -38,9 +38,14 @@ final class HvvTripText
     final String distance = distanceLeft(context, trip, now);
     switch (trip.getPhase(now))
     {
+    case STAY: return stayLines(context, trip);
     case BEFORE:
+    {
+      final HvvStay stay = trip.getStay();
+      final String where = stay == null ? "" : context.getString(R.string.hvv_stop_at, stay.getPlace().mName);
       return new Lines(context.getString(R.string.hvv_step_leave_at, time(context, trip.getLeaveMillis())),
-                       leaveText(context, trip));
+                       lines(where, leaveText(context, trip), vehicleText(context, trip, 0, now)));
+    }
     case TO_STOP:
     {
       final GtiLeg next = trip.rideLeg(0);
@@ -102,6 +107,63 @@ final class HvvTripText
           context.getString(R.string.hvv_problem_missed, lineOf(missed), time(context, missed.getDepartureMillis())));
     }
     }
+  }
+
+  /** A stay at a stop on the way, as long as there is no connection to go on with. */
+  @NonNull
+  private static Lines stayLines(@NonNull Context context, @NonNull HvvTrip trip)
+  {
+    final HvvStay stay = trip.getStay();
+    if (stay == null)
+      return new Lines(context.getString(R.string.hvv_follow_channel), "");
+    if (stay.hasSetOff())
+      return new Lines(context.getString(R.string.hvv_stop_searching_on), trip.getDestName());
+    final String title = context.getString(R.string.hvv_stop_at, stay.getPlace().mName);
+    if (stay.isOpen())
+      return new Lines(title, context.getString(R.string.hvv_stop_open_text));
+    return new Lines(title, lines(context.getString(R.string.hvv_step_leave_at, time(context, stay.getUntil())),
+                                  context.getString(R.string.hvv_stop_searching_on)));
+  }
+
+  /** The alert for getting to a stop on the way: where the user is, and when and how to go on. */
+  @NonNull
+  static Lines atStop(@NonNull Context context, @NonNull HvvTrip trip, long now)
+  {
+    if (trip.isOnlyStay() || trip.getStay() == null)
+      return describe(context, trip, now);
+    return new Lines(context.getString(R.string.hvv_stop_at, trip.getStay().getPlace().mName),
+                     lines(context.getString(R.string.hvv_step_leave_at, time(context, trip.getLeaveMillis())),
+                           leaveText(context, trip)));
+  }
+
+  /**
+   * What has come of something that the user asked for about the stops: when they get to the goal now, and how much
+   * later that is, or when they leave.
+   */
+  @NonNull
+  static String fulfilled(@NonNull Context context, @NonNull HvvTourGuide.Wish wish, @NonNull HvvTrip trip,
+                          long goalBefore, long goalNow)
+  {
+    if (wish.mKind == HvvTourGuide.Wish.Kind.STAY_LONGER)
+      return context.getString(R.string.hvv_step_leave_at, time(context, trip.getLeaveMillis()));
+    final String added =
+        wish.mKind == HvvTourGuide.Wish.Kind.ADD ? context.getString(R.string.hvv_stop_added, wish.mPlace.mName) : "";
+    if (goalNow == GtiLeg.UNKNOWN_TIME)
+      return added;
+    final String arrive = context.getString(R.string.hvv_step_arrive_about, time(context, goalNow));
+    final long later = goalBefore == GtiLeg.UNKNOWN_TIME ? 0 : (goalNow - goalBefore) / 60_000;
+    return lines(added, later > 0 ? join(arrive, context.getString(R.string.hvv_replan_later, (int) later)) : arrive);
+  }
+
+  /** How long the user stays at a stop, as in "10 min" or "2 h". */
+  @NonNull
+  static String stayText(@NonNull Context context, int minutes)
+  {
+    if (minutes == HvvTour.OPEN)
+      return context.getString(R.string.hvv_stop_open);
+    if (minutes >= 60 && minutes % 60 == 0)
+      return context.getString(R.string.hvv_stop_hours, minutes / 60);
+    return context.getString(R.string.hvv_stop_minutes, minutes);
   }
 
   /** The words of an alert. */
@@ -200,8 +262,10 @@ final class HvvTripText
   private static String vehicleText(@NonNull Context context, @NonNull HvvTrip trip, int ride, @Nullable String stop,
                                     long now)
   {
+    if (!trip.isVehicleShown(ride, now))
+      return "";
     final GtiLeg leg = trip.rideLeg(ride);
-    final HvvCourse course = trip.isVehicleShown(ride, now) ? leg.getCourse() : null;
+    final HvvCourse course = leg.getCourse();
     final int away = course == null ? -1 : course.getStopsAway(now);
     if (away < 0)
       return "";
@@ -383,7 +447,7 @@ final class HvvTripText
   private static String leaveText(@NonNull Context context, @NonNull HvvTrip trip)
   {
     if (trip.getRideCount() == 0)
-      return trip.getDestName();
+      return context.getString(R.string.hvv_step_walk_to, trip.getDestName());
     final GtiLeg first = trip.rideLeg(0);
     final List<GtiLeg> legs = trip.getLegs();
     final GtiLeg walk = legs.get(0).isRide() ? null : legs.get(0);

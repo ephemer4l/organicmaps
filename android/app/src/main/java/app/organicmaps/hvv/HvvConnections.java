@@ -13,6 +13,7 @@ import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.util.concurrency.UiThread;
 import app.organicmaps.sdk.util.log.Logger;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 
@@ -447,7 +448,29 @@ public final class HvvConnections
 
     Drawing(@NonNull GtiRoute route)
     {
-      final List<GtiLeg> legs = route.getLegs();
+      this(route.getLegs(), new HashMap<>());
+    }
+
+    /** The legs of a followed connection, and those of the connections that go on from the stops of its tour. */
+    @NonNull
+    static Drawing of(@NonNull List<GtiLeg> followed, @NonNull HvvTour tour)
+    {
+      final List<GtiLeg> legs = new ArrayList<>(followed);
+      final HashMap<Integer, String> stops = new HashMap<>();
+      for (HvvTour.Stop stop : tour.getStops())
+      {
+        if (!legs.isEmpty())
+          stops.put(legs.size() - 1, stop.mPlace.mName);
+        if (stop.mOnward == null)
+          break;
+        legs.addAll(stop.mOnward.getLegs());
+      }
+      return new Drawing(legs, stops);
+    }
+
+    /** @param stops the names of the stops on the way that legs lead to, by the index of the leg. */
+    private Drawing(@NonNull List<GtiLeg> legs, @NonNull HashMap<Integer, String> stops)
+    {
       int coordinates = 0;
       for (GtiLeg leg : legs)
         coordinates += leg.getPath().length / 2 * 2;
@@ -466,7 +489,7 @@ public final class HvvConnections
         System.arraycopy(path, 0, mLatLons, offset, points * 2);
         offset += points * 2;
         mSizes[i] = points;
-        // Walks keep null here, which draws them dashed and without stop names.
+        // Walks have no color here, which draws them dashed. Only one to a stop on the way gets a name at its end.
         final String line = leg.getLine();
         if (leg.isRide() && line != null)
         {
@@ -474,6 +497,8 @@ public final class HvvConnections
           mFromNames[i] = leg.getFromName();
           mToNames[i] = leg.getToName();
         }
+        else
+          mToNames[i] = stops.get(i);
       }
     }
   }

@@ -31,6 +31,7 @@ import app.organicmaps.MwmActivity;
 import app.organicmaps.R;
 import app.organicmaps.api.Const;
 import app.organicmaps.bookmarks.ChooseBookmarkCategoryFragment;
+import app.organicmaps.hvv.HvvStops;
 import app.organicmaps.intent.Factory;
 import app.organicmaps.sdk.ChoosePositionMode;
 import app.organicmaps.sdk.Framework;
@@ -650,13 +651,21 @@ public class PlacePageController
 
   private void onRouteAddBtnClicked()
   {
-    if (mMapObject != null)
+    if (mMapObject == null)
+      return;
+    if (HvvStops.canAdd())
+      HvvStops.add((MwmActivity) requireActivity(), mMapObject);
+    else
       RoutingController.get().commitStopPick(mMapObject);
   }
 
   private void onRouteRemoveBtnClicked()
   {
-    if (mMapObject != null)
+    if (mMapObject == null)
+      return;
+    if (!RoutingController.get().isRoutePoint(mMapObject) && HvvStops.isStop(mMapObject))
+      HvvStops.remove((MwmActivity) requireActivity(), mMapObject);
+    else
       RoutingController.get().removeStop(mMapObject);
   }
 
@@ -713,6 +722,10 @@ public class PlacePageController
     {
       buttons.add(PlacePageButtons.ButtonType.ROUTE_REMOVE);
     }
+    else if (HvvStops.isStop(mapObject))
+    {
+      buttons.add(PlacePageButtons.ButtonType.ROUTE_REMOVE);
+    }
     else
     {
       if (showBackButton)
@@ -749,12 +762,14 @@ public class PlacePageController
       }
       else
       {
+        // A followed HVV connection can make stops too.
+        final boolean canAddStop = RoutingController.get().isStopPointAllowed() || HvvStops.canAdd();
         if (needToShowRoutingButtons)
           buttons.add(PlacePageButtons.ButtonType.ROUTE_FROM);
 
         // If we can show the add route button, put it in the place of the bookmark button
         // And move the bookmark button at the end
-        if (needToShowRoutingButtons && RoutingController.get().isStopPointAllowed())
+        if (needToShowRoutingButtons && canAddStop)
           buttons.add(PlacePageButtons.ButtonType.ROUTE_ADD);
         else if (mapObject.isTrackRecording())
         {
@@ -770,7 +785,7 @@ public class PlacePageController
         if (needToShowRoutingButtons)
         {
           buttons.add(PlacePageButtons.ButtonType.ROUTE_TO);
-          if (RoutingController.get().isStopPointAllowed())
+          if (canAddStop)
             buttons.add(mapObject.isBookmark() ? PlacePageButtons.ButtonType.BOOKMARK_DELETE
                                                : PlacePageButtons.ButtonType.BOOKMARK_SAVE);
         }

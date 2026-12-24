@@ -153,6 +153,51 @@ final class HvvRows
     return row;
   }
 
+  /** A row for a stop on the way that is still to come, with a button to remove it. */
+  @NonNull
+  static View stopRow(@NonNull ViewGroup parent, @NonNull HvvTour.Stop stop, @NonNull View.OnClickListener onRemove)
+  {
+    final Context context = parent.getContext();
+    final View row = LayoutInflater.from(context).inflate(R.layout.hvv_stop_row, parent, false);
+    ((TextView) row.findViewById(R.id.hvv_stop_name)).setText(stop.mPlace.mName);
+    String detail = context.getString(R.string.hvv_stop_open_text);
+    if (!stop.isOpen())
+    {
+      detail = HvvTripText.stayText(context, stop.mMinutes);
+      final long leave = stop.mOnward == null ? GtiLeg.UNKNOWN_TIME : stop.mOnward.getStartMillis();
+      if (leave != GtiLeg.UNKNOWN_TIME)
+        detail += SEPARATOR + context.getString(R.string.hvv_step_leave_at, HvvTripText.time(context, leave));
+    }
+    ((TextView) row.findViewById(R.id.hvv_stop_detail)).setText(detail);
+    final View remove = row.findViewById(R.id.hvv_stop_remove);
+    remove.setContentDescription(context.getString(R.string.hvv_stop_remove, stop.mPlace.mName));
+    remove.setOnClickListener(onRemove);
+    UiUtils.show(remove);
+    return row;
+  }
+
+  /**
+   * A row for the stop where the user is, with buttons to go on and to stay longer.
+   *
+   * @param onLonger the button to stay longer, or null while the stay has no end.
+   */
+  @NonNull
+  static View stayRow(@NonNull ViewGroup parent, @NonNull String name, @NonNull String detail,
+                      @NonNull View.OnClickListener onGoOn, @Nullable View.OnClickListener onLonger)
+  {
+    final Context context = parent.getContext();
+    final View row = LayoutInflater.from(context).inflate(R.layout.hvv_stop_row, parent, false);
+    ((TextView) row.findViewById(R.id.hvv_stop_name)).setText(name);
+    ((TextView) row.findViewById(R.id.hvv_stop_detail)).setText(detail);
+    row.findViewById(R.id.hvv_stop_go_on).setOnClickListener(onGoOn);
+    final TextView longer = row.findViewById(R.id.hvv_stop_longer);
+    longer.setText(context.getString(R.string.hvv_stop_longer, HvvTourGuide.LONGER_MIN));
+    longer.setOnClickListener(onLonger);
+    UiUtils.showIf(onLonger != null, longer);
+    UiUtils.show(row.findViewById(R.id.hvv_stop_actions));
+    return row;
+  }
+
   /** A line for each notice, such as "Construction work: Sperrung Barmbek – Ohlstedt". */
   @NonNull
   private static String noticesText(@NonNull Context context, @NonNull List<HvvNotice> notices)

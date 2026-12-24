@@ -32,7 +32,7 @@ public final class HvvRouteLayer
    * @param legSizes how many of the pairs belong to each leg.
    * @param legColors each leg's line color as "#RRGGBB", or null for a walk.
    * @param legFromNames the stop where each ride begins, or null.
-   * @param legToNames the stop where each ride ends, or null.
+   * @param legToNames the stop where each ride ends, the place that a walk leads to if it gets a mark there, or null.
    * @param frame whether to move the map so that it shows the whole connection.
    * @return false if the map is not ready or the legs have no length.
    */

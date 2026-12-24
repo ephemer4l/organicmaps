@@ -4,7 +4,9 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.json.JSONException;
 
 /** Hochbahn's GTI for a user with a Geofox login, or its mock for the username "mock". */
@@ -23,6 +25,17 @@ final class GtiSource implements TransitSource
   private static final long SEARCH_EARLY_MS = 60_000;
   /** A ride of the same line that leaves this close to the time is the same vehicle. */
   private static final long SAME_RIDE_MS = 60_000;
+
+  private static final int MAX_PLACES = 32;
+
+  /** The addresses found at points, by the points' keys. */
+  private static final Map<String, GtiPlace> sPlaces = new LinkedHashMap<>(16, 0.75f, true) {
+    @Override
+    protected boolean removeEldestEntry(Map.Entry<String, GtiPlace> eldest)
+    {
+      return size() > MAX_PLACES;
+    }
+  };
 
   @NonNull
   private final GtiClient mClient;
@@ -211,8 +224,25 @@ final class GtiSource implements TransitSource
   @NonNull
   private GtiPlace placeAt(double lat, double lon) throws GtiException, JSONException
   {
+    // Planning a way with stops asks about the same places over and over. The mock makes its places up.
+    final String key = mClient.isMock() ? null : HvvDepartures.stopKey(lat, lon);
+    synchronized (sPlaces)
+    {
+      final GtiPlace known = sPlaces.get(key);
+      if (known != null)
+        return known;
+    }
     final GtiPlace place = mClient.findPlaceAt(lat, lon);
-    return place != null ? place : GtiPlace.atCoordinate(lat, lon);
+    if (place == null)
+      return GtiPlace.atCoordinate(lat, lon);
+    if (key != null)
+    {
+      synchronized (sPlaces)
+      {
+        sPlaces.put(key, place);
+      }
+    }
+    return place;
   }
 
   @Override
