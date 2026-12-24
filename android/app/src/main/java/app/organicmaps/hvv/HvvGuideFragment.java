@@ -129,11 +129,11 @@ public class HvvGuideFragment extends BottomSheetDialogFragment implements HvvTr
       final View row;
       if (leg.isRide())
       {
-        row = HvvRows.legRow(mSteps, leg, stopsPassed(trip, ride, leg, now), null);
+        row = HvvRows.legRow(mSteps, leg, stopsPassed(trip, ride, leg, now), -1, null);
         ride++;
       }
       else
-        row = HvvRows.legRow(mSteps, leg, -1, trip.getExitAt(i));
+        row = HvvRows.legRow(mSteps, leg, -1, trip.getWalkMinutes(leg), trip.getExitAt(i));
       if (i == current)
         HvvRows.highlight(row);
       mSteps.addView(row);

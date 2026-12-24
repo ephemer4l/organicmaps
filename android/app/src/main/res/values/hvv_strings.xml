@@ -165,6 +165,10 @@
   <string name="hvv_step_wait_at">Wait at %1$s</string>
   <!-- %1$s is a distance, such as 350 m. -->
   <string name="hvv_step_distance_left">%1$s to go</string>
+  <!-- Whether the user gets to the next stop in time at the pace they walk. %1$d is minutes. -->
+  <string name="hvv_step_to_spare">%1$d min to spare</string>
+  <string name="hvv_step_just_in_time">Just in time</string>
+  <string name="hvv_step_too_slow">Walk faster, you are %1$d min short</string>
   <!-- Where the vehicle is that the user waits for. -->
   <plurals name="hvv_vehicle_stops_away">
     <item quantity="one">%d stop away</item>

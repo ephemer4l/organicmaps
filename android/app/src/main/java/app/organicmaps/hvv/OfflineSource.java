@@ -610,10 +610,10 @@ final class OfflineSource implements TransitSource
     return new OfflineRouter.Ends(stops, seconds);
   }
 
-  /** How long a walk takes, with the same pace and detour that following a connection reckons with. */
+  /** How long a walk takes at the user's pace, with the same detour that following a connection reckons with. */
   static int walkSeconds(double meters)
   {
-    return (int) Math.round(meters * HvvTrip.DETOUR / HvvTrip.WALK_SPEED);
+    return (int) Math.round(meters * HvvTrip.DETOUR / HvvPace.get());
   }
 
   /** A connection that the router found, as the sections show connections. */

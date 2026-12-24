@@ -12,6 +12,7 @@ I wanted HVV's live departures and connections on the map that I already use. I 
 - Connections with live times in the public transport tab. You can choose when to leave or when to arrive, and you can leave out the trains that the Deutschlandticket doesn't cover.
 - Following a connection. A notification shows the next step with a countdown, and the phone sounds and vibrates differently for setting off, getting off, changing, and arriving. If a ride is canceled or a change won't work, the rest of the trip is planned again.
 - The bus or train that you wait for, moving on the map. HVV doesn't publish where its vehicles are, so the app works it out from the live times at their stops.
+- Walks at your own pace. The app learns it on the walks of the connections that you follow, and it uses it for when to leave, for changes, and for new connections.
 - Disruptions on the rides that they affect.
 - Planning without internet in the HVV area, with HVV's timetable on the phone. The walks follow the streets on the downloaded maps.
 - A location arrow that also uses the gyroscope, so it points in the right direction more often.
@@ -22,7 +23,7 @@ Everything else is Organic Maps. The app is called HVV Organic Maps, and it is i
 
 In the HVV area, departures and connections come from Hochbahn's Geofox GTI. That needs a login, which Hochbahn gives out on request and which you enter in the app. Without a login, and everywhere else in Germany, they come from [Transitous](https://transitous.org).
 
-The server that answers learns which stops you open, and it learns the start, the destination, and the time of your trips. A trip that you plan offline stays on the phone. If you follow it while there is a network, the app looks up its live times.
+The server that answers learns which stops you open. When you search for a trip, it learns the start, the destination, the time, and about how fast you walk. A trip that you plan offline stays on the phone. If you follow it while there is a network, the app looks up its live times.
 
 The offline timetable is made from the GTFS data that HVV publishes on [Hamburg's transparency portal](https://transparenz.hamburg.de) (Hamburger Verkehrsverbund GmbH, [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0)). A workflow packs each new timetable into the [hvv-timetable](https://github.com/ephemer4l/organicmaps/releases/tag/hvv-timetable) release, and the app looks there once a day.
 

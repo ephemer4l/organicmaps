@@ -40,6 +40,8 @@ import java.util.List;
  * next one, or more often while they watch a vehicle on the map, and keeps a notification with the next step and a
  * button to stop. Route planning may show other connections meanwhile, and the followed one stays on the map.
  *
+ * <p>The walks of the connection also teach {@link HvvPace} how fast the user walks.
+ *
  * <p>A missed ride, a canceled one, one that the user won't get to in time, or a change that the live times have
  * broken sends it looking for another connection, and it then follows that one instead. On a ride the search starts
  * at the ride's next stop, so the new connection may keep the user on board or get them off there. Elsewhere it
@@ -212,6 +214,8 @@ public class HvvTripService extends Service implements LocationListener
                         !madeUp);
     sDestination = destination;
     sSource = source;
+    HvvPace.load(context);
+    setPace(sTrip, source);
     drawFollowed(route);
     HvvTripStore.save(context, route, destination, source == null ? "" : source.getId(), madeUp);
     HvvAlerts.createChannels(context);
@@ -290,6 +294,14 @@ public class HvvTripService extends Service implements LocationListener
     notifyListeners();
   }
 
+  /** Tells a new trip how fast the user walks and how fast its source took them to walk. */
+  @MainThread
+  private static void setPace(@NonNull HvvTrip trip, @Nullable TransitSource source)
+  {
+    trip.setPlannedPace(source == null ? HvvPace.USUAL : source.getPlanningPace());
+    trip.setPace(HvvPace.get(), HvvPace.getPresent(System.currentTimeMillis()));
+  }
+
   @MainThread
   private static void drawFollowed(@NonNull GtiRoute route)
   {
@@ -353,6 +365,7 @@ public class HvvTripService extends Service implements LocationListener
   {
     mHandler.removeCallbacksAndMessages(null);
     releaseWakeLock();
+    HvvPace.onWalkEnded(this);
     sInForeground = false;
     // Ended by Android rather than by the user: the file keeps the connection for when the app is opened again.
     if (sTrip != null && sTrip == mTrip)
@@ -418,8 +431,13 @@ public class HvvTripService extends Service implements LocationListener
     long ageMs = 0;
     if (location.getElapsedRealtimeNanos() > 0)
       ageMs = Math.max(0, (SystemClock.elapsedRealtimeNanos() - location.getElapsedRealtimeNanos()) / 1_000_000);
-    trip.onLocation(location.getLatitude(), location.getLongitude(),
-                    location.hasAccuracy() ? location.getAccuracy() : Float.MAX_VALUE, now - ageMs);
+    final float accuracy = location.hasAccuracy() ? location.getAccuracy() : Float.MAX_VALUE;
+    trip.onLocation(location.getLatitude(), location.getLongitude(), accuracy, now - ageMs);
+    if (trip.isWalking(now))
+      HvvPace.onWalking(location.getLatitude(), location.getLongitude(), accuracy, now - ageMs);
+    else
+      HvvPace.onWalkEnded(this);
+    trip.setPace(HvvPace.get(), HvvPace.getPresent(now));
     process(now);
   }
 
@@ -632,6 +650,7 @@ public class HvvTripService extends Service implements LocationListener
     final HvvTrip nextTrip =
         new HvvTrip(next, destination.mLat, destination.mLon, destination.mName, now, !source.isMadeUp());
     nextTrip.copyPositionFrom(trip);
+    setPace(nextTrip, found.mSource);
     // This gets the user on board the ride they are on already, so that the alert below tells the right step.
     final List<HvvTrip.Event> first = nextTrip.update(now);
     sTrip = nextTrip;

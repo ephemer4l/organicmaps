@@ -76,7 +76,7 @@ final class GtiSource implements TransitSource
       final GtiStation station =
           to.mIsStop ? HvvDepartures.findStation(this, to.mKey, to.mLat, to.mLon, to.mName) : null;
       final GtiPlace dest = station != null ? GtiPlace.fromStation(station) : placeAt(to.mLat, to.mLon);
-      return mClient.getRoutes(start, dest, count, options);
+      return mClient.getRoutesAtPace(start, dest, count, options);
     }
     catch (JSONException e)
     {
@@ -198,6 +198,12 @@ final class GtiSource implements TransitSource
     {
       return null;
     }
+  }
+
+  @Override
+  public double getPlanningPace()
+  {
+    return mClient.isMock() ? HvvPace.USUAL : HvvPace.fromGti(GtiClient.paceWord());
   }
 
   /** The address that GTI knows at a point, or the bare point if it knows none. */

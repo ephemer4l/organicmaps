@@ -45,11 +45,12 @@ final class HvvTripText
     {
       final GtiLeg next = trip.rideLeg(0);
       final String stop = next.getFromName();
+      final String way = join(distance, spareText(context, trip, now));
       final String vehicle = vehicleText(context, trip, 0, now);
       if (trip.getLegs().get(0).isRide() || stop == null)
-        return new Lines(takeTitle(context, next), lines(distance, leavesText(context, next), vehicle));
+        return new Lines(takeTitle(context, next), lines(way, leavesText(context, next), vehicle));
       return new Lines(context.getString(R.string.hvv_step_walk_to, stop),
-                       lines(distance, lineLeavesText(context, next), vehicle));
+                       lines(way, lineLeavesText(context, next), vehicle));
     }
     case AT_STOP:
     {
@@ -77,7 +78,8 @@ final class HvvTripText
     case CHANGE:
     {
       final Lines change = changeLines(context, trip, ride);
-      return new Lines(change.mTitle, lines(distance, change.mText, vehicleText(context, trip, ride, now)));
+      return new Lines(change.mTitle, lines(join(distance, spareText(context, trip, now)), change.mText,
+                                            vehicleText(context, trip, ride, now)));
     }
     case TO_DEST:
     {
@@ -217,6 +219,20 @@ final class HvvTripText
     return late > 0 ? join(text, context.getString(R.string.hvv_vehicle_late, late)) : text;
   }
 
+  /** Whether the user gets to the next stop in time at the pace they walk, as in "3 min to spare", or nothing. */
+  @NonNull
+  static String spareText(@NonNull Context context, @NonNull HvvTrip trip, long now)
+  {
+    final long spare = trip.getSpareMillis(now);
+    if (spare == GtiLeg.UNKNOWN_TIME)
+      return "";
+    if (spare < 0)
+      return context.getString(R.string.hvv_step_too_slow, (int) ((59_999 - spare) / 60_000));
+    final int minutes = (int) (spare / 60_000);
+    return minutes == 0 ? context.getString(R.string.hvv_step_just_in_time)
+                        : context.getString(R.string.hvv_step_to_spare, minutes);
+  }
+
   /** A distance to walk rounded as a person would say it. */
   @NonNull
   static String formatDistance(@NonNull Context context, double meters)
@@ -229,7 +245,7 @@ final class HvvTripText
   @NonNull
   private static String distanceLeft(@NonNull Context context, @NonNull HvvTrip trip, long now)
   {
-    final double meters = trip.getDistanceLeftMeters(now);
+    final double meters = trip.getWalkLeftMeters(now);
     return Double.isNaN(meters) ? "" : context.getString(R.string.hvv_step_distance_left,
                                                           formatDistance(context, meters));
   }
@@ -296,7 +312,7 @@ final class HvvTripText
     final String street = walk.getStreetName();
     if (street != null)
       return context.getString(then ? R.string.hvv_step_then_head_for : R.string.hvv_step_head_for, street);
-    final int minutes = walk.getDurationMinutes();
+    final int minutes = trip.getWalkMinutes(walk);
     if (then && minutes > 0)
       return context.getString(R.string.hvv_step_then_walk, minutes, trip.getDestName());
     return "";
@@ -317,7 +333,7 @@ final class HvvTripText
     else if (walk != null)
     {
       final String exit = trip.getExitAfter(ride - 1);
-      final int minutes = walk.getDurationMinutes();
+      final int minutes = trip.getWalkMinutes(walk);
       final String stop = next.getFromName();
       if (exit != null)
         text += "\n" + context.getString(R.string.hvv_step_take_exit, exit);
@@ -372,10 +388,10 @@ final class HvvTripText
     final List<GtiLeg> legs = trip.getLegs();
     final GtiLeg walk = legs.get(0).isRide() ? null : legs.get(0);
     final String stop = first.getFromName();
-    if (walk == null || stop == null || walk.getDurationMinutes() <= 0)
+    final int minutes = walk == null ? -1 : trip.getWalkMinutes(walk);
+    if (stop == null || minutes <= 0)
       return lineLeavesText(context, first);
-    return context.getString(R.string.hvv_step_walk_minutes_to, walk.getDurationMinutes(), stop) + "\n"
-        + lineLeavesText(context, first);
+    return context.getString(R.string.hvv_step_walk_minutes_to, minutes, stop) + "\n" + lineLeavesText(context, first);
   }
 
   @NonNull

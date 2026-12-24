@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The button over the map while a connection is followed. Its first row shows the step the user is at and opens the
-     guide. The second one tells how far away the vehicle is that the user waits for, and moves the map to both. -->
+     guide. The second one shows how the way to the next stop is going, for the user and for the vehicle, and moves the
+     map to both. -->
 <com.google.android.material.card.MaterialCardView
   xmlns:android="http://schemas.android.com/apk/res/android"
   xmlns:app="http://schemas.android.com/apk/res-auto"

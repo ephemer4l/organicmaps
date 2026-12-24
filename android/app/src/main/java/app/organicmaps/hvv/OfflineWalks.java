@@ -165,7 +165,7 @@ final class OfflineWalks
       final double apart = HvvDepartures.distanceMeters(lat, lon, mTable.stopLat(mStops[i]), mTable.stopLon(mStops[i]));
       if (apart > NEIGHBOUR_M)
         continue;
-      final int between = (int) (apart * 1.5 / HvvTrip.WALK_SPEED);
+      final int between = (int) (apart * 1.5 / HvvPace.get());
       mSeconds[i] = Math.max(mSeconds[index] - between, Math.min(mSeconds[index] + between, mSeconds[i]));
     }
     return Math.abs(mSeconds[index] - before) > SAME_WALK_S;
@@ -183,10 +183,10 @@ final class OfflineWalks
     return mOutwards ? new double[] {mLat, mLon, lat, lon} : new double[] {lat, lon, mLat, mLon};
   }
 
-  /** How long a way takes at the pace that following a connection reckons with. */
+  /** How long a way takes at the user's pace. */
   static int secondsOf(@NonNull double[] way)
   {
-    return (int) Math.round(new HvvGeo.Path(way).length() / HvvTrip.WALK_SPEED);
+    return (int) Math.round(new HvvGeo.Path(way).length() / HvvPace.get());
   }
 
   private int indexOf(int stop)

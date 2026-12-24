@@ -128,11 +128,10 @@ final class HvvTrip
   static final double SHORT_WALK_M = 150;
   /** Following ends this long after the connection should have arrived, without an alert. */
   static final long GIVE_UP_MS = 20 * 60_000;
-  /** How fast a change is walked, in meters per second. */
-  static final double WALK_SPEED = 1.2;
-  /** How fast someone in a hurry gets to a stop in meters per second, and how much longer the way is than a line. */
-  static final double HURRY_SPEED = 2.0;
+  /** How much longer the way to a stop is than the straight line. */
   static final double DETOUR = 1.2;
+  /** A position this close to a walk's path is on it. */
+  static final double ON_WALK_M = 40;
   /** A ride that is caught this long after it leaves by the timetable is still caught: vehicles wait a little. */
   static final long CATCH_SLACK_MS = 60_000;
   /** Positions jump, so being too late takes this long to be sure of. */
@@ -188,6 +187,12 @@ final class HvvTrip
   private Problem mEndProblem = Problem.NONE;
   private long mOffPathSince;
   private long mLateSince;
+
+  /** How fast the user walks, and how fast whoever planned the connection took them to walk, in meters per second. */
+  private double mPace = HvvPace.USUAL;
+  private double mPlannedPace = HvvPace.USUAL;
+  /** How fast they are walking right now, or NaN. */
+  private double mPresentPace = Double.NaN;
 
   private boolean mHasFix;
   private double mFixLat;
@@ -284,6 +289,28 @@ final class HvvTrip
   {
     if (legIndex >= 0 && legIndex < mExits.length)
       mExits[legIndex] = exit;
+  }
+
+  /** Sets the pace that the times of the connection's walks were planned with. */
+  void setPlannedPace(double pace)
+  {
+    mPlannedPace = pace;
+  }
+
+  /** @param present how fast the user is walking right now, or NaN if that can't be told. */
+  void setPace(double pace, double present)
+  {
+    mPace = pace;
+    mPresentPace = present;
+  }
+
+  /** Whether the user should be walking now: to the first stop, from one ride to the next or to the destination. */
+  boolean isWalking(long now)
+  {
+    if (!mUsesPosition)
+      return false;
+    final Phase phase = getPhase(now);
+    return phase == Phase.TO_STOP || phase == Phase.CHANGE || phase == Phase.TO_DEST;
   }
 
   void onLocation(double lat, double lon, float accuracy, long now)
@@ -577,7 +604,7 @@ final class HvvTrip
       return GtiLeg.UNKNOWN_TIME;
     long walk = 0;
     for (int i = 0; i < mRides[0]; i++)
-      walk += Math.max(0, durationMillis(mLegs.get(i)));
+      walk += getWalkMillis(mLegs.get(i));
     return departure - walk;
   }
 
@@ -591,8 +618,25 @@ final class HvvTrip
       return GtiLeg.UNKNOWN_TIME;
     long walk = 0;
     for (GtiLeg leg : legsAfter(mRides.length - 1))
-      walk += Math.max(0, durationMillis(leg));
+      walk += getWalkMillis(leg);
     return arrival + walk;
+  }
+
+  /** How long a walk takes at the user's own pace, or 0 if the plan doesn't say how long it takes. */
+  long getWalkMillis(@NonNull GtiLeg walk)
+  {
+    final long planned = durationMillis(walk);
+    if (planned <= 0 || walk.isRide())
+      return Math.max(0, planned);
+    // Whatever else the plan reckoned with, such as the stairs of a station, stays as it is.
+    final double meters = new HvvGeo.Path(walk.getPath()).length();
+    return Math.max(0, planned + Math.round(meters * (1 / mPace - 1 / mPlannedPace) * 1000));
+  }
+
+  /** The same in minutes, or -1 if the plan doesn't say. */
+  int getWalkMinutes(@NonNull GtiLeg walk)
+  {
+    return walk.getDurationMinutes() < 0 ? -1 : (int) Math.round(getWalkMillis(walk) / 60_000.0);
   }
 
   /**
@@ -666,6 +710,44 @@ final class HvvTrip
     return stop == null ? Double.NaN : HvvDepartures.distanceMeters(mFixLat, mFixLon, stop[0], stop[1]);
   }
 
+  /**
+   * How far the user still has to walk to the next stop or to the destination: along the planned walk while they are
+   * on it, and otherwise about as far as streets lead there. It is NaN while riding or without a recent position.
+   */
+  double getWalkLeftMeters(long now)
+  {
+    final double line = getDistanceLeftMeters(now);
+    if (Double.isNaN(line))
+      return Double.NaN;
+    final int index = getCurrentLegIndex();
+    final GtiLeg walk = index < 0 ? null : mLegs.get(index);
+    if (walk != null && !walk.isRide() && walk.getPath().length >= 6)
+    {
+      final HvvGeo.Path path = new HvvGeo.Path(walk.getPath());
+      final HvvGeo.Projection at = path.project(mFixLat, mFixLon, 0);
+      if (at.mDistance <= ON_WALK_M + mFixAccuracy)
+        return Math.max(line, path.length() - at.mAlong);
+    }
+    return line * DETOUR;
+  }
+
+  /**
+   * How long before the next ride leaves the user gets to its stop at the pace they walk, or how much too late if it
+   * is negative. It is {@link GtiLeg#UNKNOWN_TIME} unless they are on their way there and a good position shows where.
+   */
+  long getSpareMillis(long now)
+  {
+    final Phase phase = getPhase(now);
+    if ((phase != Phase.TO_STOP && phase != Phase.CHANGE) || !hasFix(now, GOOD_ACCURACY_M))
+      return GtiLeg.UNKNOWN_TIME;
+    final long departure = rideLeg(mRide).getDepartureMillis();
+    final double meters = getWalkLeftMeters(now);
+    if (departure == GtiLeg.UNKNOWN_TIME || Double.isNaN(meters))
+      return GtiLeg.UNKNOWN_TIME;
+    final double pace = Double.isNaN(mPresentPace) ? mPace : mPresentPace;
+    return departure - now - Math.round(meters / pace * 1000);
+  }
+
   /** The latest position if it is recent and good enough to search another connection from, or null. */
   @Nullable
   double[] getSearchPosition(long now)
@@ -737,7 +819,7 @@ final class HvvTrip
     for (GtiLeg leg : legsAfter(ride))
     {
       if (!"CHANGE_SAME_PLATFORM".equals(leg.getType()))
-        walk += (long) (new HvvGeo.Path(leg.getPath()).length() / WALK_SPEED * 1000);
+        walk += (long) (new HvvGeo.Path(leg.getPath()).length() / mPace * 1000);
     }
     return departure - arrival - walk;
   }
@@ -950,7 +1032,7 @@ final class HvvTrip
       return false;
     }
     final double distance = HvvDepartures.distanceMeters(mFixLat, mFixLon, stop[0], stop[1]) - mFixAccuracy;
-    final long needed = (long) (Math.max(0, distance) * DETOUR / HURRY_SPEED * 1000);
+    final long needed = (long) (Math.max(0, distance) * DETOUR / (mPace * HvvPace.HURRY) * 1000);
     if (distance <= STOP_NEAR_M || mFixTime + needed <= departure + CATCH_SLACK_MS)
     {
       mLateSince = 0;

@@ -104,10 +104,12 @@ final class HvvRows
    * a ride comes below, and tapping it shows the whole text.
    *
    * @param stopsPassed for a ride, how many of its stops on the way to list as passed; -1 lists none of them.
+   * @param minutes how long a walk takes, or -1 if that is unknown.
    * @param exit the exit that a walk leaves its station by, or null.
    */
   @NonNull
-  static View legRow(@NonNull ViewGroup parent, @NonNull GtiLeg leg, int stopsPassed, @Nullable String exit)
+  static View legRow(@NonNull ViewGroup parent, @NonNull GtiLeg leg, int stopsPassed, int minutes,
+                     @Nullable String exit)
   {
     final Context context = parent.getContext();
     final View row = LayoutInflater.from(context).inflate(R.layout.hvv_leg_row, parent, false);
@@ -139,7 +141,7 @@ final class HvvRows
     else
     {
       UiUtils.show(walk);
-      title.setText(walkTitle(context, leg));
+      title.setText(walkTitle(context, leg, minutes));
       final List<String> parts = new ArrayList<>();
       final String to = leg.getToName();
       if (to != null)
@@ -212,9 +214,8 @@ final class HvvRows
   }
 
   @NonNull
-  private static String walkTitle(@NonNull Context context, @NonNull GtiLeg leg)
+  private static String walkTitle(@NonNull Context context, @NonNull GtiLeg leg, int minutes)
   {
-    final int minutes = leg.getDurationMinutes();
     switch (leg.getType())
     {
     case "CHANGE_SAME_PLATFORM": return context.getString(R.string.hvv_leg_change_same_platform);

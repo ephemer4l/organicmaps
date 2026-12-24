@@ -83,6 +83,7 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
     mWayText = mButton.findViewById(R.id.hvv_follow_chip_way_text);
     mButton.findViewById(R.id.hvv_follow_chip_step).setOnClickListener(v -> showGuide());
     mWay.setOnClickListener(v -> showWay());
+    HvvPace.load(activity);
     final int margin = activity.getResources().getDimensionPixelSize(R.dimen.nav_frame_padding);
     ViewCompat.setOnApplyWindowInsetsListener(mButton, (view, insets) -> {
       final Insets bars =
@@ -173,7 +174,8 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
   private void renderWay(@NonNull HvvTrip trip, long now)
   {
     final int ride = trip.getAwaitedRide(now);
-    final String text = ride < 0 ? "" : HvvTripText.vehicleRow(mActivity, trip, ride, now);
+    final String vehicle = ride < 0 ? "" : HvvTripText.vehicleRow(mActivity, trip, ride, now);
+    final String text = HvvTripText.join(HvvTripText.spareText(mActivity, trip, now), vehicle);
     if (!text.contentEquals(mWayText.getText()))
       mWayText.setText(text);
     UiUtils.showIf(!text.isEmpty(), mWay);

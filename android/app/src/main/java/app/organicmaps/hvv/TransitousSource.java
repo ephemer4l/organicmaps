@@ -110,7 +110,7 @@ final class TransitousSource implements TransitSource
       throws GtiException
   {
     // The language is for the notices about disruptions. Few of them come in English.
-    final String query = planQuery(from, to, count, options) + "&language=" + mLanguage;
+    final String query = planQuery(from, to, count, options) + paceQuery(getPlanningPace()) + "&language=" + mLanguage;
     try
     {
       return parseRoutes(new JSONObject(get(query)), count, to.mName, mLanguage);
@@ -142,6 +142,21 @@ final class TransitousSource implements TransitSource
     if (options.mRegionalOnly)
       query.append("&transitModes=").append(REGIONAL_MODES);
     return query.toString();
+  }
+
+  /** The part of a plan request that tells how fast the user walks. MOTIS reckons with the usual pace by itself. */
+  @VisibleForTesting
+  @NonNull
+  static String paceQuery(double pace)
+  {
+    return pace == HvvPace.USUAL ? "" : "&pedestrianSpeed=" + pace;
+  }
+
+  /** The pace rounded to a tenth, which is as much as a stranger needs to know. */
+  @Override
+  public double getPlanningPace()
+  {
+    return Math.round(HvvPace.get() * 10) / 10.0;
   }
 
   @WorkerThread

@@ -237,6 +237,12 @@ interface TransitSource
     return false;
   }
 
+  /** How fast the source takes the user to walk when it times the walks of a connection, in meters per second. */
+  default double getPlanningPace()
+  {
+    return HvvPace.get();
+  }
+
   /** How often a departure board from this source is refreshed while it is on screen. */
   long getRefreshIntervalMs();
 

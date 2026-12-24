@@ -41,6 +41,8 @@ public final class GtiClient
   private static final int CONNECT_TIMEOUT_MS = 10_000;
   private static final int READ_TIMEOUT_MS = 15_000;
   private static final int HTTP_TOO_MANY_REQUESTS = 429;
+  /** Whether GTI takes a word for the user's pace, which it does as long as it hasn't refused one. */
+  private static volatile boolean sTakesPace = true;
 
   @NonNull
   private final String mUser;
@@ -125,6 +127,56 @@ public final class GtiClient
                            @NonNull TransitSource.Options options) throws GtiException
   {
     return parseRoutes(call("getRoute", routeRequest(start, dest, count, options)), count);
+  }
+
+  /**
+   * The same with the walks timed for the user's own pace. If GTI doesn't take the word for it, the connections are
+   * those for the usual pace, now and later on.
+   */
+  @WorkerThread
+  @NonNull
+  List<GtiRoute> getRoutesAtPace(@NonNull GtiPlace start, @NonNull GtiPlace dest, int count,
+                                 @NonNull TransitSource.Options options) throws GtiException
+  {
+    final int word = paceWord();
+    if (word == 0)
+      return getRoutes(start, dest, count, options);
+    try
+    {
+      return parseRoutes(call("getRoute", withPace(routeRequest(start, dest, count, options), word)), count);
+    }
+    catch (GtiException e)
+    {
+      if (e.getKind() != GtiException.Kind.SERVER)
+        throw e;
+      final List<GtiRoute> routes = getRoutes(start, dest, count, options);
+      sTakesPace = false;
+      return routes;
+    }
+  }
+
+  /** GTI's word for the pace that connections are searched for. */
+  static int paceWord()
+  {
+    return sTakesPace ? HvvPace.toGti(HvvPace.get()) : 0;
+  }
+
+  @VisibleForTesting
+  @NonNull
+  static JSONObject withPace(@NonNull JSONObject request, int word) throws GtiException
+  {
+    try
+    {
+      final JSONObject penalty = new JSONObject();
+      penalty.put("name", "AnyHandicap");
+      penalty.put("value", String.valueOf(word));
+      request.put("penalties", new JSONArray().put(penalty));
+    }
+    catch (JSONException e)
+    {
+      throw new GtiException(GtiException.Kind.SERVER, "Could not build the getRoute request", e);
+    }
+    return request;
   }
 
   /**

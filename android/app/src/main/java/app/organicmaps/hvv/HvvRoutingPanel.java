@@ -288,7 +288,7 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
         if (isSelected && HvvConnections.isExpanded())
         {
           for (GtiLeg leg : routes.get(i).getLegs())
-            mRows.addView(HvvRows.legRow(mRows, leg, -1, null));
+            mRows.addView(HvvRows.legRow(mRows, leg, -1, leg.getDurationMinutes(), null));
         }
       }
     }

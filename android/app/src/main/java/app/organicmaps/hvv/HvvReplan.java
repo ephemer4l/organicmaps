@@ -226,7 +226,7 @@ final class HvvReplan
         return departure == GtiLeg.UNKNOWN_TIME || board.mArrivalMillis == GtiLeg.UNKNOWN_TIME
             || departure >= board.mArrivalMillis + walk + MIN_CHANGE_MS;
       }
-      walk += (long) (new HvvGeo.Path(leg.getPath()).length() / HvvTrip.WALK_SPEED * 1000);
+      walk += (long) (new HvvGeo.Path(leg.getPath()).length() / HvvPace.get() * 1000);
     }
     return true;
   }
