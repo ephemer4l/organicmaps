@@ -45,6 +45,8 @@ public class LocationHelper
   private static final long INTERVAL_NOT_FOLLOW_MS = 3000;
   private static final long INTERVAL_NAVIGATION_MS = 100;
   private static final long INTERVAL_TRACK_RECORDING = 100;
+  // Often enough to notice that somebody who waits sets off.
+  private static final long INTERVAL_IDLE_MS = 10_000;
   // Below this speed, a direction of travel that is off by more degrees than this is worse than none.
   private static final float MAX_WALKING_SPEED_MPS = 2.5f;
   private static final float MAX_WALKING_BEARING_ERROR = 20;
@@ -80,6 +82,7 @@ public class LocationHelper
   private long mLocationRevision;
   private boolean mSimulating;
   private long mInterval;
+  private boolean mIsIdle;
   private boolean mInFirstRun;
   private boolean mActive;
   private boolean mNativeFallback;
@@ -600,6 +603,9 @@ public class LocationHelper
     if (TrackRecorder.nativeIsTrackRecordingEnabled())
       return INTERVAL_TRACK_RECORDING;
 
+    if (mIsIdle)
+      return INTERVAL_IDLE_MS;
+
     final int mode = Map.isEngineCreated() ? LocationState.getMode() : LocationState.NOT_FOLLOW_NO_POSITION;
     return switch (mode)
     {
@@ -607,6 +613,22 @@ public class LocationHelper
       case LocationState.NOT_FOLLOW, LocationState.NOT_FOLLOW_NO_POSITION -> INTERVAL_NOT_FOLLOW_MS;
       default -> throw new IllegalArgumentException("Unsupported location mode: " + mode);
     };
+  }
+
+  /**
+   * Polls less often while nobody looks at the map and the user only waits, which saves the battery. Navigation and
+   * track recording keep their own interval.
+   * The host must have a coarse or fine location permission before calling.
+   */
+  @UiThread
+  @RequiresPermission(anyOf = {ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION})
+  public void setIdle(boolean idle)
+  {
+    if (mIsIdle == idle)
+      return;
+    mIsIdle = idle;
+    if (isActive())
+      restartWithNewMode();
   }
 
   /**

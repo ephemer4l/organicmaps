@@ -252,9 +252,25 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
 
   /** Tells whether the map is on screen. The live times of the vehicles on it are asked for more often then. */
   @MainThread
-  static void setWatched(boolean watched)
+  static void setWatched(@NonNull Context context, boolean watched)
   {
     sIsWatched = watched;
+    updateIdle(context);
+  }
+
+  /**
+   * Has positions come less often while the user stays at a stop or waits for the time to leave, unless they look at
+   * the map.
+   */
+  @MainThread
+  private static void updateIdle(@NonNull Context context)
+  {
+    final MwmApplication app = MwmApplication.from(context);
+    if (!app.getOrganicMaps().arePlatformAndCoreInitialized() || !LocationUtils.checkLocationPermission(context))
+      return;
+    final HvvTrip.Phase phase = sTrip == null ? HvvTrip.Phase.ENDED : sTrip.getPhase(System.currentTimeMillis());
+    final boolean waits = phase == HvvTrip.Phase.STAY || phase == HvvTrip.Phase.BEFORE;
+    app.getLocationHelper().setIdle(waits && !sIsWatched && app.getDisplayManager().isDeviceDisplayUsed());
   }
 
   @MainThread
@@ -491,6 +507,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     if (sTrip != null && sTrip == mTrip)
       forget(this, false);
     mTrip = null;
+    updateIdle(this);
     final MwmApplication app = MwmApplication.from(this);
     if (mListening && app.getOrganicMaps().arePlatformAndCoreInitialized())
     {
@@ -605,6 +622,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
         return;
       }
       updateNotification(now);
+      updateIdle(this);
       if (!trip.isEnded())
         refreshIfDue(trip, now);
     }

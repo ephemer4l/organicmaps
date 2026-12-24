@@ -130,7 +130,7 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
   {
     OfflineUpdater.checkIfDue(mActivity);
     HvvTripService.addListener(this);
-    HvvTripService.setWatched(true);
+    HvvTripService.setWatched(mActivity, true);
     mWasFollowing = HvvTripService.isFollowing();
     render();
     mHandler.postDelayed(mTick, TICK_MS);
@@ -143,7 +143,7 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
   public void onStop(@NonNull LifecycleOwner owner)
   {
     HvvTripService.removeListener(this);
-    HvvTripService.setWatched(false);
+    HvvTripService.setWatched(mActivity, false);
     mHandler.removeCallbacks(mTick);
     mHandler.removeCallbacks(mStep);
     // They would stand still where they are until the map is back.
