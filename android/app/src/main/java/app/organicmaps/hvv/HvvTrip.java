@@ -818,8 +818,13 @@ final class HvvTrip
     long walk = 0;
     for (GtiLeg leg : legsAfter(ride))
     {
-      if (!"CHANGE_SAME_PLATFORM".equals(leg.getType()))
-        walk += (long) (new HvvGeo.Path(leg.getPath()).length() / mPace * 1000);
+      if ("CHANGE_SAME_PLATFORM".equals(leg.getType()))
+        continue;
+      final long byLength = (long) (new HvvGeo.Path(leg.getPath()).length() / mPace * 1000);
+      // Some plans count the wait for the next ride as part of the change. One that allows less time than the length
+      // of the way seems to take knows the station better.
+      final long byPlan = getWalkMillis(leg);
+      walk += byPlan > 0 ? Math.min(byPlan, byLength) : byLength;
     }
     return departure - arrival - walk;
   }
