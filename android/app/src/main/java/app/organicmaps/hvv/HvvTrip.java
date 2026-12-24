@@ -376,10 +376,12 @@ final class HvvTrip
 
     while (mRide < mRides.length)
     {
-      final GtiLeg ride = rideLeg(mRide);
+      final long departure = rideLeg(mRide).getDepartureMillis();
+      // A late vehicle gets later and later, so new live times can put off a departure that seemed to be past.
+      if (mOnBoard && now < departure && !isUnderWay(now))
+        mOnBoard = false;
       if (!mOnBoard)
       {
-        final long departure = ride.getDepartureMillis();
         if (departure == GtiLeg.UNKNOWN_TIME || now < departure)
           break;
         mOnBoard = true;
@@ -795,6 +797,12 @@ final class HvvTrip
       return GtiLeg.UNKNOWN_TIME;
     return departure == GtiLeg.UNKNOWN_TIME ? arrival - GET_OFF_BEFORE_MS
                                             : Math.max(departure, arrival - GET_OFF_BEFORE_MS);
+  }
+
+  /** Whether the user has been seen on the way of the current ride, beyond the stop where it is boarded. */
+  private boolean isUnderWay(long now)
+  {
+    return mReached[mRide] > 0 || (hasFix(now, USABLE_ACCURACY_M) && isOnLine(mRide, now));
   }
 
   private boolean isGetOffDue(int ride, @Nullable Projection seen, long now)
