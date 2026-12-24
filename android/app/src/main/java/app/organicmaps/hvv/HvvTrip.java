@@ -43,6 +43,8 @@ final class HvvTrip
     CHANGE_AT_RISK,
     /** The user is far from the ride they should be on; following this connection ends. */
     MISSED,
+    /** The user is still at the stop although the ride has left, or should have by the timetable. */
+    LEFT_BEHIND,
     /** The user is too far from the first stop to get there before the ride leaves. */
     TOO_LATE
   }
@@ -132,6 +134,32 @@ final class HvvTrip
   /** Missing a ride takes this long after its departure and this long off its path. */
   static final long MISSED_GRACE_MS = 120_000;
   static final long OFF_PATH_FOR_MS = 60_000;
+  /** Somebody whom good positions keep at the stop this long after the ride has left isn't on it. */
+  static final long LEFT_BEHIND_MS = 75_000;
+  /** The same where no live times tell whether the ride has left. It may just be late. */
+  static final long LEFT_BEHIND_UNSURE_MS = 5 * 60_000;
+  /** The positions have to show that for this long. */
+  static final long LEFT_BEHIND_FOR_MS = 30_000;
+  /** Live times that were asked for this long after a ride was to leave would tell if it hadn't. */
+  static final long LEFT_FOR_SURE_MS = 20_000;
+  /** A vehicle can be held up near the stop, so only this close to it is the user at the stop for sure. */
+  static final double AT_STOP_M = 60;
+  /** Platforms are long. Further away, the user hasn't got on if they have moved less than this since. */
+  static final double STANDING_M = 40;
+  /** The button to say that a ride has left without the user goes away this long after it has left. */
+  static final long CAN_MISS_MS = 5 * 60_000;
+  /** A vehicle that leaves this close to the time of the ride is the one that was planned. */
+  static final long SAME_VEHICLE_MS = 2 * 60_000;
+  /** It takes a vehicle about this long to get so far from a stop that somebody on it isn't at the stop any more. */
+  static final long PULL_AWAY_MS = 20_000;
+  /** Nobody gets this far along a line in this time on foot. */
+  static final double RIDING_M = 250;
+  static final long RIDING_WITHIN_MS = 75_000;
+  /** One position may be wrong, so another one has to show the same this much later. */
+  static final long RIDING_FOR_MS = 5_000;
+  /** In a tunnel, a phone can repeat its last position. A real one always jitters by more than this. */
+  static final double JITTER_M = 0.2;
+  static final long JITTER_MS = 15_000;
   /** How much longer than the straight line the track between two stops can be. */
   static final double TRACK_DETOUR = 1.3;
   /** Within this distance of the destination the user has arrived. */
@@ -214,6 +242,21 @@ final class HvvTrip
   private long mLateSince;
   private long mThereSince;
 
+  // What the positions tell about getting on the current ride. Each ride begins with nothing.
+  /** Whether the ride has left without the user, and whether that is sure. */
+  private boolean mLeftBehind;
+  private boolean mLeftForSure;
+  /** Where the user was when the ride left, or NaN. */
+  private double mLeftLat = Double.NaN;
+  private double mLeftLon = Double.NaN;
+  private long mStandingSince;
+  /** When the user was last seen at the stop where the ride is boarded, or 0. */
+  private long mAtStopAt;
+  /** How far along the ride's path the user was at a time, to tell whether they are on a vehicle. */
+  private double mRidingFrom;
+  private long mRidingFromAt;
+  private long mRidingSince;
+
   /** How fast the user walks, and how fast whoever planned the connection took them to walk, in meters per second. */
   private double mPace = HvvPace.USUAL;
   private double mPlannedPace = HvvPace.USUAL;
@@ -225,6 +268,7 @@ final class HvvTrip
   private double mFixLon;
   private float mFixAccuracy;
   private long mFixTime;
+  private long mJitteredAt;
 
   /**
    * @param destLat where the connection ends, for knowing when the user is there.
@@ -409,6 +453,8 @@ final class HvvTrip
   {
     if (!mUsesPosition)
       return;
+    if (!mHasFix || HvvDepartures.distanceMeters(lat, lon, mFixLat, mFixLon) > JITTER_M)
+      mJitteredAt = now;
     mHasFix = true;
     mFixLat = lat;
     mFixLon = lon;
@@ -501,14 +547,26 @@ final class HvvTrip
     {
       final long departure = rideLeg(mRide).getDepartureMillis();
       // A late vehicle gets later and later, so new live times can put off a departure that seemed to be past.
-      if (mOnBoard && now < departure && !isUnderWay(now))
-        mOnBoard = false;
-      if (!mOnBoard)
+      if ((mOnBoard || mLeftBehind) && now < departure && !isUnderWay(now))
       {
-        if (departure == GtiLeg.UNKNOWN_TIME || now < departure)
-          break;
-        mOnBoard = true;
-        mOffPathSince = 0;
+        mOnBoard = false;
+        forgetBoarding();
+      }
+      if (!mOnBoard && !hasBoarded(departure, now))
+      {
+        if (mLeftBehind && now > departure + GIVE_UP_MS)
+        {
+          mEnded = true;
+          mEndProblem = Problem.MISSED;
+          events.add(new Event(Alert.PROBLEM, mRide, Problem.MISSED));
+          return events;
+        }
+        break;
+      }
+      if (isLeftBehind(departure, now))
+      {
+        events.addAll(missRide());
+        break;
       }
 
       observeStops(mRide, now);
@@ -524,6 +582,7 @@ final class HvvTrip
         mGetOffGiven[mRide] = true;
         mRide++;
         mOnBoard = false;
+        forgetBoarding();
         if (mRide < mRides.length)
         {
           events.add(new Event(Alert.CHANGE, mRide, Problem.NONE));
@@ -573,7 +632,7 @@ final class HvvTrip
       return Phase.TO_DEST;
     if (mOnBoard)
       return mGetOffGiven[mRide] ? Phase.GET_OFF : Phase.RIDE;
-    if (isAtStop(mRide, now))
+    if (mLeftBehind || isAtStop(mRide, now))
       return Phase.AT_STOP;
     if (mRide > 0)
       return Phase.CHANGE;
@@ -617,6 +676,48 @@ final class HvvTrip
       return false;
     return !hasFix(now, GOOD_ACCURACY_M)
         || HvvDepartures.distanceMeters(mFixLat, mFixLon, mDestLat, mDestLon) <= PROBABLY_M;
+  }
+
+  /** Whether the current ride has left without the user, as far as that is known. */
+  boolean isLeftBehind()
+  {
+    return mLeftBehind;
+  }
+
+  /** Whether live times or the user have told that it has left. Otherwise it may only be late. */
+  boolean hasLeftForSure()
+  {
+    return mLeftForSure;
+  }
+
+  /**
+   * Whether the user can say that the ride they should be on has left without them. Below the ground, no position
+   * tells that.
+   */
+  boolean canMissRide(long now)
+  {
+    return mUsesPosition && !mEnded && mOnBoard && !isUnderWay(now)
+        && now <= rideLeg(mRide).getDepartureMillis() + CAN_MISS_MS;
+  }
+
+  /** The user says that the ride has left without them. */
+  @NonNull
+  List<Event> sayMissedRide(long now)
+  {
+    if (!canMissRide(now))
+      return new ArrayList<>();
+    mLeftForSure = true;
+    return missRide();
+  }
+
+  @NonNull
+  private List<Event> missRide()
+  {
+    mOnBoard = false;
+    mLeftBehind = true;
+    final List<Event> events = new ArrayList<>();
+    events.add(new Event(Alert.PROBLEM, mRide, Problem.LEFT_BEHIND));
+    return events;
   }
 
   /** Whether the user is on the current ride. */
@@ -1017,6 +1118,7 @@ final class HvvTrip
     case CANCELLED: return event.mRide >= mRide && event.mRide < mRides.length && rideLeg(event.mRide).isCancelled();
     case CHANGE_AT_RISK: return event.mRide > mRide && getChangeMarginMillis(event.mRide - 1) < 0;
     case TOO_LATE: return mRide == event.mRide && !mOnBoard;
+    case LEFT_BEHIND: return mRide == event.mRide && mLeftBehind;
     default: return mEnded;
     }
   }
@@ -1066,6 +1168,114 @@ final class HvvTrip
       return GtiLeg.UNKNOWN_TIME;
     return departure == GtiLeg.UNKNOWN_TIME ? arrival - GET_OFF_BEFORE_MS
                                             : Math.max(departure, arrival - GET_OFF_BEFORE_MS);
+  }
+
+  /** Forgets what the positions have told about getting on a ride. */
+  private void forgetBoarding()
+  {
+    mLeftBehind = false;
+    mLeftForSure = false;
+    mLeftLat = Double.NaN;
+    mLeftLon = Double.NaN;
+    mStandingSince = 0;
+    mAtStopAt = 0;
+    mRidingFromAt = 0;
+    mRidingSince = 0;
+  }
+
+  /**
+   * Gets the user on board the current ride when it leaves. If the positions show them on another vehicle of its line,
+   * an earlier one or a late one, that one becomes the ride.
+   */
+  private boolean hasBoarded(long departure, long now)
+  {
+    if (departure == GtiLeg.UNKNOWN_TIME)
+      return false;
+    if (isRiding(now))
+    {
+      final long shift = mAtStopAt - PULL_AWAY_MS - departure;
+      if (Math.abs(shift) > SAME_VEHICLE_MS)
+        setLeg(mRides[mRide], rideLeg(mRide).shiftedBy(shift));
+    }
+    else if (now < departure || mLeftBehind)
+      return false;
+    else if (hasFix(now, GOOD_ACCURACY_M))
+    {
+      mLeftLat = mFixLat;
+      mLeftLon = mFixLon;
+    }
+    mOnBoard = true;
+    mLeftBehind = false;
+    mOffPathSince = 0;
+    return true;
+  }
+
+  /**
+   * Whether the user moves along the current ride's track as fast as only a vehicle does, after they have been at the
+   * stop where it is boarded.
+   */
+  private boolean isRiding(long now)
+  {
+    final HvvGeo.Path path = mRidePaths[mRide];
+    if (!mLeaveGiven || path == null || !hasFix(now, GOOD_ACCURACY_M))
+      return false;
+    if (isAtStop(mRide, now))
+    {
+      mAtStopAt = mFixTime;
+      mRidingFrom = STOP_NEAR_M;
+      mRidingFromAt = mFixTime;
+      mRidingSince = 0;
+      return false;
+    }
+    final HvvGeo.Projection at = mAtStopAt == 0 ? null : path.project(mFixLat, mFixLon, 0);
+    if (at == null || at.mDistance > ON_PATH_M)
+    {
+      mRidingSince = 0;
+      return false;
+    }
+    final double way = at.mAlong - mRidingFrom;
+    final long time = mFixTime - mRidingFromAt;
+    if (way < RIDING_M || way * RIDING_WITHIN_MS < RIDING_M * time)
+    {
+      mRidingSince = 0;
+      // A vehicle can stand in traffic for a while and move on then.
+      if (time > RIDING_WITHIN_MS)
+      {
+        mRidingFrom = at.mAlong;
+        mRidingFromAt = mFixTime;
+      }
+      return false;
+    }
+    if (mRidingSince == 0)
+      mRidingSince = mFixTime;
+    return mFixTime - mRidingSince >= RIDING_FOR_MS;
+  }
+
+  /** Whether good positions keep the user at the stop although the ride they should be on has left. */
+  private boolean isLeftBehind(long departure, long now)
+  {
+    final double[] stop = boardingPoint(mRide);
+    // Somebody who is still at a shop next to the stop is staying there for longer.
+    if (stop == null || departure == GtiLeg.UNKNOWN_TIME || mReached[mRide] > 0 || !hasFix(now, HOLD_ACCURACY_M)
+        || mFixTime - mJitteredAt > JITTER_MS || (mStay != null && mStay.isStillHere(now)))
+      return false;
+    final double fromStop = HvvDepartures.distanceMeters(mFixLat, mFixLon, stop[0], stop[1]);
+    final boolean isStanding = !Double.isNaN(mLeftLat) && fromStop <= STOP_NEAR_M
+                            && HvvDepartures.distanceMeters(mFixLat, mFixLon, mLeftLat, mLeftLon) <= STANDING_M;
+    if (fromStop > AT_STOP_M && !isStanding)
+    {
+      mStandingSince = 0;
+      return false;
+    }
+    if (mStandingSince == 0)
+      mStandingSince = mFixTime;
+    final HvvCourse course = rideLeg(mRide).getCourse();
+    final boolean isSure = course != null && course.isLiveSince(departure + LEFT_FOR_SURE_MS, now);
+    if (mFixTime - mStandingSince < LEFT_BEHIND_FOR_MS
+        || mFixTime < departure + (isSure ? LEFT_BEHIND_MS : LEFT_BEHIND_UNSURE_MS))
+      return false;
+    mLeftForSure = isSure;
+    return true;
   }
 
   /** Whether the user has been seen on the way of the current ride, beyond the stop where it is boarded. */
@@ -1185,7 +1395,7 @@ final class HvvTrip
    */
   private boolean isTooLate(long now)
   {
-    if (mTooLateGiven || mRide != 0 || mOnBoard || mRides.length == 0)
+    if (mTooLateGiven || mRide != 0 || mOnBoard || mLeftBehind || mRides.length == 0)
       return false;
     final long departure = rideLeg(0).getDepartureMillis();
     final double[] stop = boardingPoint(0);

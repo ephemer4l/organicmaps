@@ -375,6 +375,31 @@ public final class GtiLeg
   }
 
   /**
+   * The same ride with another vehicle of the line that runs earlier or later by some time. It has no name for its
+   * trip, since the source's live times under the old one are those of the other vehicle.
+   */
+  @NonNull
+  GtiLeg shiftedBy(long millis)
+  {
+    List<Stop> stops = null;
+    if (mStops != null)
+    {
+      stops = new ArrayList<>();
+      for (Stop stop : mStops)
+        stops.add(new Stop(stop.mName, stop.mId, stop.mLat, stop.mLon, shift(stop.mArrivalMillis, millis),
+                           shift(stop.mDepartureMillis, millis)));
+    }
+    return new GtiLeg(mType, mLine, mDirection, mFromName, mToName, mPlatform, shift(getDepartureMillis(), millis),
+                      shift(getArrivalMillis(), millis), 0, 0, mCancelled, mPath, mColor, stops, null, mFromStopId,
+                      mToStopId, mStreetName, mSurfacePoint, mLevelsKnown, mNotices, null);
+  }
+
+  private static long shift(long time, long by)
+  {
+    return time == UNKNOWN_TIME ? time : time + by;
+  }
+
+  /**
    * The ride carried on by the next part of the same trip. Another search found that part from the stop where this
    * ride is left, and the stop becomes one on the way.
    */

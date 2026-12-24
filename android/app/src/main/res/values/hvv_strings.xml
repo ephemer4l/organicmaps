@@ -247,6 +247,10 @@
   <string name="hvv_problem_change_text">Your %1$s gets there at %2$s.</string>
   <!-- %1$s is a line and %2$s the time it left. -->
   <string name="hvv_problem_missed">You missed the %1$s at %2$s</string>
+  <!-- The same where nobody knows whether it has left. -->
+  <string name="hvv_problem_left_behind">The %1$s at %2$s hasn\'t come, or it left without you</string>
+  <!-- A button in the notification right after a ride has left. -->
+  <string name="hvv_follow_missed">I missed it</string>
   <string name="hvv_problem_missed_text">Following has stopped. Plan the route again to find another connection.</string>
   <string name="hvv_problem_waiting">No signal. The search for another connection starts once it is back.</string>
   <string name="hvv_step_searching">Looking for another connection</string>

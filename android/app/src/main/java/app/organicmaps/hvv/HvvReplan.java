@@ -149,6 +149,20 @@ final class HvvReplan
     return same ? null : best;
   }
 
+  /** The connections that don't begin with a ride that has left already, which a source can still offer for a while. */
+  @NonNull
+  static List<GtiRoute> withoutRide(@NonNull List<GtiRoute> found, @NonNull GtiLeg left)
+  {
+    final List<GtiRoute> others = new ArrayList<>();
+    for (GtiRoute route : found)
+    {
+      final GtiLeg first = route.getRides().isEmpty() ? null : route.getRides().get(0);
+      if (first == null || !isSameLine(left, first) || !isClose(left.getDepartureMillis(), first.getDepartureMillis()))
+        others.add(route);
+    }
+    return others;
+  }
+
   /**
    * The index of the board's stop among the ride's stops on the way, or their number for the stop where the ride is
    * left. The latest times may have come with a different list of stops since the board was found, so the stop is

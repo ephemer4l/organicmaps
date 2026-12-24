@@ -61,6 +61,9 @@ final class HvvTripText
     {
       final GtiLeg next = trip.rideLeg(ride);
       final String stop = next.getFromName();
+      if (trip.isLeftBehind())
+        return new Lines(stop == null ? takeTitle(context, next) : context.getString(R.string.hvv_step_wait_at, stop),
+                         leftBehindText(context, trip, next));
       final String vehicle = vehicleText(context, trip, ride, now);
       if (stop == null)
         return new Lines(takeTitle(context, next), lines(leavesText(context, next), vehicle));
@@ -436,10 +439,20 @@ final class HvvTripText
                                                 stop);
       return new Lines(context.getString(R.string.hvv_problem_too_late, line, departure), text);
     }
+    case LEFT_BEHIND:
+      return new Lines(leftBehindText(context, trip, leg), context.getString(R.string.hvv_problem_search_again));
     default:
       return new Lines(context.getString(R.string.hvv_problem_missed, line, departure),
                        context.getString(R.string.hvv_problem_missed_text));
     }
+  }
+
+  /** The user is still at the stop: they missed the ride, or it hasn't come. */
+  @NonNull
+  private static String leftBehindText(@NonNull Context context, @NonNull HvvTrip trip, @NonNull GtiLeg ride)
+  {
+    return context.getString(trip.hasLeftForSure() ? R.string.hvv_problem_missed : R.string.hvv_problem_left_behind,
+                             lineOf(ride), time(context, ride.getDepartureMillis()));
   }
 
   /** Before leaving: the walk to the first stop, and the ride from there. */

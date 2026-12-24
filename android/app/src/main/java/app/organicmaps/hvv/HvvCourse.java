@@ -188,6 +188,12 @@ final class HvvCourse
     return mLive && now - mAskedAt <= FRESH_MS;
   }
 
+  /** Whether the times are recent live ones that the source was asked for at a moment or later. */
+  boolean isLiveSince(long millis, long now)
+  {
+    return isLive(now) && mAskedAt >= millis;
+  }
+
   /** Where the vehicle is, or null before it sets off, after its last stop, or where a stop has no position. */
   @Nullable
   Place locate(long now)
