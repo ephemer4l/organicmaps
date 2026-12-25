@@ -72,7 +72,7 @@ public final class HvvConnections
   /** The places that the connections lead to. */
   @Nullable
   private static HvvTour sTour;
-  private static boolean sIsFromTransitous;
+  private static boolean sCanLeaveOutLongDistance;
   /** Who the connections come from, and where the credit for them links to. */
   @Nullable
   private static String sCreditName;
@@ -277,10 +277,10 @@ public final class HvvConnections
     return new TransitSource.Options(sTimeMillis, sArriveBy, isRegionalOnly(context));
   }
 
-  /** Whether Transitous has part in the connections. Only Transitous can leave out the long-distance trains. */
+  /** Whether one of the sources of the connections can leave out the long-distance trains. */
   public static boolean canLeaveOutLongDistance()
   {
-    return sIsFromTransitous;
+    return sCanLeaveOutLongDistance;
   }
 
   @NonNull
@@ -471,7 +471,7 @@ public final class HvvConnections
       return;
     final List<String> names = new ArrayList<>();
     sCreditUrl = null;
-    sIsFromTransitous = false;
+    sCanLeaveOutLongDistance = false;
     for (TransitSource source : sources)
     {
       final String name = source.getCreditName();
@@ -479,7 +479,7 @@ public final class HvvConnections
         names.add(name);
       if (sCreditUrl == null)
         sCreditUrl = source.getCreditUrl();
-      sIsFromTransitous |= source.getId().equals(TransitousSource.ID);
+      sCanLeaveOutLongDistance |= source.canLeaveOutLongDistance();
     }
     sCreditName = names.isEmpty() ? null : TextUtils.join(", ", names);
   }
@@ -508,7 +508,7 @@ public final class HvvConnections
     sIsTooLate = false;
     sLoading = false;
     sTour = null;
-    sIsFromTransitous = false;
+    sCanLeaveOutLongDistance = false;
     sCreditName = null;
     sCreditUrl = null;
     sExpanded = false;

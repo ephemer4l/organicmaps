@@ -6,6 +6,12 @@ on:
       - hvv
     paths-ignore:
       - '**.md'
+  # Whoever adds their city gets an APK to try it.
+  pull_request:
+    branches:
+      - hvv
+    paths-ignore:
+      - '**.md'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

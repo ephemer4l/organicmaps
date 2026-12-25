@@ -5,14 +5,19 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
 import app.organicmaps.BuildConfig;
+import app.organicmaps.cities.Cities;
+import app.organicmaps.cities.City;
+import app.organicmaps.cities.HttpApi;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Where the HVV sections get their data: Hochbahn's GTI for a user with a Geofox login, and Transitous for everyone
- * else. Outside the HVV area Transitous is the only source. Without internet, HVV's timetable in the app plans
- * connections inside the area. They all answer in the same model classes.
+ * Where the app gets its public transport from: Hochbahn's GTI in the HVV area for a user with a Geofox login, the API
+ * of a {@link City} that covers the place, and Transitous everywhere else. Without internet, HVV's timetable in the app
+ * plans connections inside the HVV area. They all answer in the same model classes.
  */
 interface TransitSource
 {
@@ -135,6 +140,32 @@ interface TransitSource
     return new GtiSource(new GtiClient(credentials.getUser(), credentials.getPassword(), HvvDepartures.gtiLanguage()));
   }
 
+  /** The API of a city on the list that covers all of the given places, or null if there is none with its keys. */
+  @Nullable
+  static TransitSource city(@NonNull Context context, @NonNull double... latLons)
+  {
+    for (City city : Cities.getAll())
+    {
+      boolean covers = true;
+      for (int i = 0; covers && i + 1 < latLons.length; i += 2)
+        covers = city.covers(latLons[i], latLons[i + 1]);
+      final TransitSource source = covers ? of(context, city) : null;
+      if (source != null)
+        return source;
+    }
+    return null;
+  }
+
+  /** The source for a city, or null while one of its keys is missing. */
+  @Nullable
+  static TransitSource of(@NonNull Context context, @NonNull City city)
+  {
+    final Map<String, String> keys = CityKeys.load(context, city);
+    if (keys == null)
+      return null;
+    return new CitySource(city, new HttpApi(BuildConfig.VERSION_NAME, Locale.getDefault().getLanguage(), keys));
+  }
+
   @NonNull
   static TransitSource transitous()
   {
@@ -148,26 +179,38 @@ interface TransitSource
     return new OfflineSource(context, HvvDepartures.gtiLanguage());
   }
 
-  /** The source for a stop: the current one inside the HVV area, and Transitous elsewhere. */
+  /** The source for a stop: GTI in the HVV area with a login, else the city that covers it, and else Transitous. */
   @NonNull
   static TransitSource forPlace(@NonNull Context context, double lat, double lon)
   {
-    return HvvDepartures.isInArea(lat, lon) ? current(context) : transitous();
+    return forPlaces(context, lat, lon);
   }
 
-  /** The source for a search: the current one when both ends lie in the HVV area, and Transitous otherwise. */
+  /** The source for a search. It has to know both ends, so Transitous is asked for anything longer. */
   @NonNull
   static TransitSource forTrip(@NonNull Context context, double fromLat, double fromLon, double toLat, double toLon)
   {
-    return HvvDepartures.isInArea(fromLat, fromLon) && HvvDepartures.isInArea(toLat, toLon) ? current(context)
-                                                                                            : transitous();
+    return forPlaces(context, fromLat, fromLon, toLat, toLon);
+  }
+
+  @NonNull
+  static TransitSource forPlaces(@NonNull Context context, @NonNull double... latLons)
+  {
+    boolean isInArea = true;
+    for (int i = 0; i + 1 < latLons.length; i += 2)
+      isInArea &= HvvDepartures.isInArea(latLons[i], latLons[i + 1]);
+    final TransitSource current = isInArea ? current(context) : transitous();
+    if (!current.getId().equals(TransitousSource.ID))
+      return current;
+    final TransitSource city = city(context, latLons);
+    return city == null ? current : city;
   }
 
   /**
    * The source with the given id, so that a followed connection keeps asking the source that found it.
    *
-   * @return the source, or null if it can't be had any more. GTI can't be had once the login is removed, and the
-   *     timetable can't be had on a phone without one.
+   * @return the source, or null if it can't be had any more. GTI and a city can't be had once their login is removed,
+   *     and the timetable can't be had on a phone without one.
    */
   @Nullable
   static TransitSource byId(@NonNull Context context, @NonNull String id)
@@ -181,7 +224,9 @@ interface TransitSource
       final TransitSource current = current(context);
       return current.getId().equals(id) ? current : null;
     }
-    return null;
+    final String cityId = CitySource.cityOf(id);
+    final City city = cityId == null ? null : Cities.byId(cityId);
+    return city == null ? null : of(context, city);
   }
 
   /**
@@ -207,14 +252,23 @@ interface TransitSource
     // GTI's rides keep a key in JSON.
     if (trip.startsWith("{"))
       return GtiSource.ID;
-    return trip.startsWith(OfflineSource.TRIP_PREFIX) ? OfflineSource.ID : TransitousSource.ID;
+    if (trip.startsWith(OfflineSource.TRIP_PREFIX))
+      return OfflineSource.ID;
+    final String city = CitySource.idOfTrip(trip);
+    return city == null ? TransitousSource.ID : city;
   }
 
-  /** The source to ask when this one finds no connection. GTI only knows the HVV area, so Transitous comes after it. */
+  /** The source to ask when this one finds no connection. Transitous comes after those that only know one area. */
   @Nullable
   static TransitSource fallbackFor(@NonNull TransitSource source)
   {
-    return source.getId().equals(GtiSource.ID) && !source.isMadeUp() ? transitous() : null;
+    final boolean isLocal = source.getId().equals(GtiSource.ID) || isCity(source);
+    return isLocal && !source.isMadeUp() ? transitous() : null;
+  }
+
+  static boolean isCity(@NonNull TransitSource source)
+  {
+    return CitySource.cityOf(source.getId()) != null;
   }
 
   /** Tells the sources apart in caches. */
@@ -259,6 +313,12 @@ interface TransitSource
    * following one goes by the timetable alone.
    */
   default boolean isMadeUp()
+  {
+    return false;
+  }
+
+  /** Whether the source can leave out the long-distance trains, as {@link Options#mRegionalOnly} asks it to. */
+  default boolean canLeaveOutLongDistance()
   {
     return false;
   }

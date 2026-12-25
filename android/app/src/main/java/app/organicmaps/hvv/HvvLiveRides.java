@@ -27,7 +27,7 @@ final class HvvLiveRides
    * average, and Transitous gets new times about twice a minute at best.
    */
   private static final long GTI_WATCHED_MS = 10_000;
-  private static final long TRANSITOUS_WATCHED_MS = 30_000;
+  private static final long WATCHED_MS = 30_000;
   /**
    * The countdown shows with the app closed too. It has to be right around the time that the ride leaves, and a bus can
    * lose minutes in a minute.
@@ -59,7 +59,7 @@ final class HvvLiveRides
     if (!(watched || isSoon) || source == null || source.equals(OfflineSource.ID))
       return REFRESH_MS;
     if (!source.equals(GtiSource.ID))
-      return TRANSITOUS_WATCHED_MS;
+      return WATCHED_MS;
     return watched ? GTI_WATCHED_MS : GTI_SOON_MS;
   }
 

@@ -9,6 +9,8 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import app.organicmaps.R;
+import app.organicmaps.cities.Cities;
+import app.organicmaps.cities.City;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.util.UiUtils;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -18,12 +20,25 @@ final class HvvCredentialsDialog
 {
   private HvvCredentialsDialog() {}
 
+  /** Shows the dialog for what the data at a place needs: the keys of a city's API, or the Geofox login. */
+  static void show(@NonNull Context context, double lat, double lon, @NonNull Runnable onChanged)
+  {
+    for (City city : Cities.getAll())
+    {
+      if (HvvDepartures.isInArea(lat, lon) || !city.covers(lat, lon) || city.getKeys().isEmpty())
+        continue;
+      HvvKeysDialog.show(context, city, onChanged);
+      return;
+    }
+    show(context, onChanged);
+  }
+
   /**
    * Shows the dialog.
    *
    * @param onChanged runs after the credentials have been saved or deleted.
    */
-  static void show(@NonNull Context context, @NonNull Runnable onChanged)
+  private static void show(@NonNull Context context, @NonNull Runnable onChanged)
   {
     final View view = LayoutInflater.from(context).inflate(R.layout.hvv_credentials_dialog, null);
     final EditText user = view.findViewById(R.id.hvv_credentials_user);
@@ -71,7 +86,7 @@ final class HvvCredentialsDialog
    * Stations and connections found with the old credentials, such as the mock's, must not mix with new ones. Route
    * planning that shows such connections searches again.
    */
-  private static void forgetAnswers()
+  static void forgetAnswers()
   {
     HvvDepartures.forgetStations();
     final RoutingController routing = RoutingController.get();
@@ -82,7 +97,7 @@ final class HvvCredentialsDialog
   }
 
   @NonNull
-  private static String textOf(@NonNull EditText field)
+  static String textOf(@NonNull EditText field)
   {
     final Editable text = field.getText();
     return text == null ? "" : text.toString();

@@ -2,6 +2,7 @@ package app.organicmaps.hvv;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import java.util.Arrays;
 
 /**
  * Distances along a line of latitude and longitude pairs. The line is laid flat on a plane that touches the earth at
@@ -265,6 +266,21 @@ final class HvvGeo
       final double t = segment == 0 ? 0 : Math.max(0, Math.min(1, (along - mAlong[i]) / segment));
       return new double[] {mLatLons[2 * i] + t * (mLatLons[2 * i + 2] - mLatLons[2 * i]),
                            mLatLons[2 * i + 1] + t * (mLatLons[2 * i + 3] - mLatLons[2 * i + 1])};
+    }
+
+    /** The part of the path between two distances along it. */
+    @NonNull
+    double[] between(double from, double to)
+    {
+      int first = 0;
+      while (first < size() && mAlong[first] <= from)
+        first++;
+      int end = first;
+      while (end < size() && mAlong[end] < to)
+        end++;
+      final double[] begin = pointAt(from);
+      return begin == null ? new double[0]
+                           : join(join(begin, Arrays.copyOfRange(mLatLons, 2 * first, 2 * end)), pointAt(to));
     }
 
     /**

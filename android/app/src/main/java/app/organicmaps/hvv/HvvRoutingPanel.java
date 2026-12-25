@@ -95,7 +95,7 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     });
     // Changed credentials plan the route again on their own.
     mCredit.setOnLongClickListener(v -> {
-      HvvCredentialsDialog.show(v.getContext(), () -> {});
+      changeCredentials();
       return true;
     });
   }
@@ -167,7 +167,7 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     if (unclear != null)
       HvvStops.askPlannedStay(mFrame.getContext(), unclear);
     else if (error != null && error.getKind() == GtiException.Kind.AUTH)
-      HvvCredentialsDialog.show(mFrame.getContext(), () -> {});
+      changeCredentials();
     else if (error != null && error.getKind() == GtiException.Kind.NETWORK)
     {
       HvvConnections.setOffline(true);
@@ -175,6 +175,14 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     }
     else if (error != null || isEmpty(HvvConnections.getPlans()))
       searchAgain();
+  }
+
+  /** Shows the login for the connections. A source has to know both of their ends, so the goal tells which one. */
+  private void changeCredentials()
+  {
+    final HvvTour tour = HvvConnections.getTour();
+    if (tour != null)
+      HvvCredentialsDialog.show(mFrame.getContext(), tour.getGoal().mLat, tour.getGoal().mLon, () -> {});
   }
 
   /**

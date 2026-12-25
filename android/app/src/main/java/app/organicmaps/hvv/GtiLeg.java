@@ -807,6 +807,12 @@ public final class GtiLeg
     return mDepartureMillis;
   }
 
+  /** The timetable's arrival, without any delay, or {@link #UNKNOWN_TIME}. */
+  long getPlannedArrivalMillis()
+  {
+    return mArrivalMillis;
+  }
+
   /** The expected departure, with the delay, or {@link #UNKNOWN_TIME}. */
   public long getDepartureMillis()
   {

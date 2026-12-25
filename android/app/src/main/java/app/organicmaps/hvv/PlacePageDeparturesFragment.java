@@ -15,6 +15,7 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.WorkerThread;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Observer;
@@ -94,6 +95,60 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
   /** Grows with every request and every change of stop, so that late answers for an old request are dropped. */
   private int mGeneration;
 
+  /** What a source has answered about a stop. */
+  private static final class Board
+  {
+    @NonNull
+    final TransitSource mSource;
+    @Nullable
+    final GtiStation mStation;
+    /** Whether the source has told which station the stop belongs to, or that it has none there. */
+    final boolean mIsSearched;
+    @Nullable
+    final List<GtiDeparture> mDepartures;
+    @Nullable
+    final GtiException mError;
+
+    private Board(@NonNull TransitSource source, @Nullable GtiStation station, boolean isSearched,
+                  @Nullable List<GtiDeparture> departures, @Nullable GtiException error)
+    {
+      mSource = source;
+      mStation = station;
+      mIsSearched = isSearched;
+      mDepartures = departures;
+      mError = error;
+    }
+
+    /** @param known the station if it has been searched for already. */
+    @WorkerThread
+    @NonNull
+    static Board ask(@NonNull TransitSource source, @NonNull String stopKey, double lat, double lon,
+                     @NonNull String stopName, @Nullable GtiStation known, boolean isSearched)
+    {
+      GtiStation station = known;
+      try
+      {
+        if (!isSearched)
+          station = HvvDepartures.findStation(source, stopKey, lat, lon, stopName);
+        final List<GtiDeparture> departures =
+            station == null ? null : source.getDepartures(station, ROWS_EXPANDED, LOOK_AHEAD_MINUTES);
+        return new Board(source, station, true, departures, null);
+      }
+      catch (GtiException e)
+      {
+        return new Board(source, station, isSearched || station != null, null, e);
+      }
+    }
+
+    /** Whether somebody else has to be asked, because the source doesn't know the stop or fails on its side. */
+    boolean isUseless()
+    {
+      if (mError == null)
+        return mStation == null;
+      return mError.getKind() != GtiException.Kind.AUTH && mError.getKind() != GtiException.Kind.NETWORK;
+    }
+  }
+
   /** Whether the place page should carry this section for the given object at all. */
   public static boolean isShownFor(@Nullable MapObject mapObject)
   {
@@ -130,7 +185,7 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     final View header = view.findViewById(R.id.hvv_departures_header);
     header.setOnClickListener(v -> onHeaderClicked());
     header.setOnLongClickListener(v -> {
-      HvvCredentialsDialog.show(requireContext(), this::onCredentialsChanged);
+      changeCredentials();
       return true;
     });
     render();
@@ -259,76 +314,49 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     final boolean stationSearched = mStationSearched;
     final TransitSource source = mSource;
     HvvDepartures.execute(() -> {
-      GtiStation station = knownStation;
-      boolean searched = false;
-      List<GtiDeparture> departures = null;
-      GtiException error = null;
-      try
-      {
-        if (!stationSearched)
-        {
-          station = HvvDepartures.findStation(source, stopKey, lat, lon, stopName);
-          searched = true;
-        }
-        if (station != null)
-          departures = source.getDepartures(station, ROWS_EXPANDED, LOOK_AHEAD_MINUTES);
-      }
-      catch (GtiException e)
-      {
-        error = e;
-      }
-      final GtiStation foundStation = station;
-      final boolean foundSearched = searched;
-      final List<GtiDeparture> foundDepartures = departures;
-      final GtiException foundError = error;
-      UiThread.run(() -> onLoaded(generation, foundStation, foundSearched, foundDepartures, foundError));
+      Board board = Board.ask(source, stopKey, lat, lon, stopName, knownStation, stationSearched);
+      // A city doesn't have to know every stop, or any departures at all.
+      if (TransitSource.isCity(source) && board.isUseless())
+        board = Board.ask(TransitSource.transitous(), stopKey, lat, lon, stopName, null, false);
+      final Board found = board;
+      UiThread.run(() -> onLoaded(generation, found));
     });
   }
 
-  private void onLoaded(int generation, @Nullable GtiStation station, boolean stationSearched,
-                        @Nullable List<GtiDeparture> departures, @Nullable GtiException error)
+  private void onLoaded(int generation, @NonNull Board board)
   {
     if (generation != mGeneration || mFrame == null)
       return;
 
     mLoading = false;
-    if (stationSearched)
+    mSource = board.mSource;
+    mStation = board.mStation;
+    mStationSearched = board.mIsSearched;
+    mError = board.mError;
+    if (board.mDepartures != null)
     {
-      mStation = station;
-      mStationSearched = true;
-    }
-    if (error == null)
-    {
-      mError = null;
-      if (departures != null)
-      {
-        mDepartures = departures;
-        mUpdatedAtMillis = System.currentTimeMillis();
-      }
-    }
-    else
-    {
-      mError = error;
+      mDepartures = board.mDepartures;
+      mUpdatedAtMillis = System.currentTimeMillis();
     }
     render();
 
     if (!mStarted)
       return;
-    if (error == null)
+    if (mError == null)
     {
       if (mStation != null)
         scheduleRefresh(refreshIntervalMs());
     }
-    else if (error.getKind() == GtiException.Kind.RATE_LIMIT)
+    else if (mError.getKind() == GtiException.Kind.RATE_LIMIT)
       scheduleRefresh(RATE_LIMIT_BACKOFF_MS);
-    else if (error.getKind() != GtiException.Kind.AUTH)
+    else if (mError.getKind() != GtiException.Kind.AUTH)
       scheduleRefresh(refreshIntervalMs());
   }
 
   private void onHeaderClicked()
   {
     if (mError != null && mError.getKind() == GtiException.Kind.AUTH)
-      HvvCredentialsDialog.show(requireContext(), this::onCredentialsChanged);
+      changeCredentials();
     else if (mError == null && mDepartures != null && mDepartures.size() > ROWS_COLLAPSED)
     {
       mExpanded = !mExpanded;
@@ -338,6 +366,12 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
       showTimetable();
     else if (!mLoading)
       load();
+  }
+
+  private void changeCredentials()
+  {
+    if (mStop != null)
+      HvvCredentialsDialog.show(requireContext(), mStop.getLat(), mStop.getLon(), this::onCredentialsChanged);
   }
 
   /** Whether the board shows the timetable in the app. */

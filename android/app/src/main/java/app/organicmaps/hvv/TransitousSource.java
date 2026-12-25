@@ -4,6 +4,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
+import app.organicmaps.cities.Shape;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -179,6 +180,12 @@ final class TransitousSource implements TransitSource
     {
       throw unreadable(e);
     }
+  }
+
+  @Override
+  public boolean canLeaveOutLongDistance()
+  {
+    return true;
   }
 
   @Override
@@ -475,7 +482,7 @@ final class TransitousSource implements TransitSource
   {
     final JSONObject polyline = step == null ? null : step.optJSONObject("polyline");
     final String points = polyline == null ? null : GtiClient.optString(polyline, "points");
-    return points == null ? new double[0] : decodePolyline(points, polyline.optInt("precision", 6));
+    return points == null ? new double[0] : Shape.ofPolyline(points, polyline.optInt("precision", 6));
   }
 
   /**
@@ -621,58 +628,8 @@ final class TransitousSource implements TransitSource
   {
     final JSONObject geometry = leg.optJSONObject("legGeometry");
     final String points = geometry == null ? null : GtiClient.optString(geometry, "points");
-    return points == null ? new double[0] : decodePolyline(points, geometry.optInt("precision", 6));
-  }
-
-  /**
-   * Decodes a polyline in Google's encoding into latitude and longitude pairs. MOTIS stores the coordinates with
-   * the given number of decimal places, 6 for its current API.
-   */
-  @VisibleForTesting
-  @NonNull
-  static double[] decodePolyline(@NonNull String encoded, int precision)
-  {
-    final double factor = Math.pow(10, precision);
-    final List<double[]> points = new ArrayList<>();
-    final int[] cursor = {0};
-    long lat = 0;
-    long lon = 0;
-    while (cursor[0] < encoded.length())
-    {
-      final Long dLat = nextValue(encoded, cursor);
-      final Long dLon = dLat == null ? null : nextValue(encoded, cursor);
-      if (dLon == null)
-        break;
-      lat += dLat;
-      lon += dLon;
-      points.add(new double[] {lat / factor, lon / factor});
-    }
-    final double[] path = new double[points.size() * 2];
-    for (int i = 0; i < points.size(); i++)
-    {
-      path[2 * i] = points.get(i)[0];
-      path[2 * i + 1] = points.get(i)[1];
-    }
-    return path;
-  }
-
-  /** The next signed number of an encoded polyline, or null where the text breaks off. */
-  @Nullable
-  private static Long nextValue(@NonNull String encoded, @NonNull int[] cursor)
-  {
-    long result = 0;
-    int shift = 0;
-    int chunk;
-    do
-    {
-      if (cursor[0] >= encoded.length() || shift > 60)
-        return null;
-      chunk = encoded.charAt(cursor[0]++) - 63;
-      result |= (long) (chunk & 0x1f) << shift;
-      shift += 5;
-    }
-    while (chunk >= 0x20);
-    return (result & 1) != 0 ? ~(result >> 1) : (result >> 1);
+    // MOTIS stores the coordinates with six decimal places in its current API.
+    return points == null ? new double[0] : Shape.ofPolyline(points, geometry.optInt("precision", 6));
   }
 
   /** GTI's coarse vehicle type for a MOTIS mode, so that the sections treat both sources alike. */

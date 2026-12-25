@@ -23,15 +23,19 @@ Everything else is Organic Maps. The app is called HVV Organic Maps, and it is i
 
 ## Data
 
-In the HVV area, departures and connections come from Hochbahn's Geofox GTI. That needs a login, which Hochbahn gives out on request and which you enter in the app. Without a login, and everywhere else in Germany, they come from [Transitous](https://transitous.org).
+In the HVV area, departures and connections come from Hochbahn's Geofox GTI. That needs a login, which Hochbahn gives out on request and which you enter in the app. Without a login, and everywhere else, they come from [Transitous](https://transitous.org), or from the API of a city that somebody has added.
 
 The server that answers learns which stops you open. When you search for a trip, it learns the start, the destination, the time, and about how fast you walk. A trip that you plan offline stays on the phone. If you follow it while there is a network, the app looks up its live times.
 
 The offline timetable is made from the GTFS data that HVV publishes on [Hamburg's transparency portal](https://transparenz.hamburg.de) (Hamburger Verkehrsverbund GmbH, [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0)). A workflow packs each new timetable into the [hvv-timetable](https://github.com/ephemer4l/organicmaps/releases/tag/hvv-timetable) release, and the app looks there once a day.
 
+## Other cities
+
+If your city has an API of its own, you can add it with one Java class and one line in a list. [Adding a city](../docs/ADDING_A_CITY.md) shows how, and a script tries your class without a phone. The app finds the walks, draws the rides, and follows them. It asks Transitous for whatever your API doesn't know.
+
 ## Building
 
-The [HVV Build](https://github.com/ephemer4l/organicmaps/actions/workflows/hvv-build.yaml) workflow builds an APK for arm64 phones whenever a push changes the code on the `hvv` branch. The APK is signed with the debug key of this repository, which is public. To sign it with a key of your own, set the secrets `HVV_KEYSTORE` (a PKCS #12 file in base64) and `HVV_KEYSTORE_PASSWORD`.
+The [HVV Build](https://github.com/ephemer4l/organicmaps/actions/workflows/hvv-build.yaml) workflow builds an APK for arm64 phones whenever a push changes the code on the `hvv` branch, and for each pull request. The APK is signed with the debug key of this repository, which is public. To sign it with a key of your own, set the secrets `HVV_KEYSTORE` (a PKCS #12 file in base64) and `HVV_KEYSTORE_PASSWORD`.
 
 All my changes are on `hvv`, and most of the code is in folders with that name. When Organic Maps has a new release, I merge its tag. For the release of December 23, 2026, that was:
 

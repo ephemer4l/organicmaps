@@ -11,7 +11,7 @@
   <!-- %1$s is the station name, %2$s the time of the last successful update. -->
   <string name="hvv_departures_stale">%1$s · not updated since %2$s</string>
   <string name="hvv_departures_stale_offline">%1$s · not updated since %2$s. Tap to see the timetable.</string>
-  <string name="hvv_departures_error_auth">HVV didn\'t accept your Geofox credentials. Tap to change them.</string>
+  <string name="hvv_departures_error_auth">Your login wasn\'t accepted. Tap to change it.</string>
   <string name="hvv_departures_error_rate">Too many requests. The board will try again in two minutes.</string>
   <string name="hvv_departures_error_network">The server can\'t be reached. Tap to try again.</string>
   <string name="hvv_departures_error_offline">The server can\'t be reached. Tap to see the timetable.</string>
@@ -25,10 +25,16 @@
   <!-- %1$s is who the data comes from, such as HVV or Transitous. -->
   <string name="hvv_data_credit">Data: %1$s</string>
   <string name="hvv_credentials_title">Geofox API access</string>
-  <string name="hvv_credentials_message">Enter the username and password that Hochbahn sent you. They stay on this phone, and the password is stored encrypted. To change them later, long-press the departures header or the data credit under the connections in route planning. Without a login, the app uses data from Transitous, and outside the HVV area it always does. With the username \"mock\" and any password, it shows made-up data.</string>
+  <string name="hvv_credentials_message">Enter the username and password that Hochbahn sent you. They stay on this phone, and the password is stored encrypted. To change them later, long-press the departures header or the data credit under the connections in route planning. Without a login, the app uses data from Transitous. With the username \"mock\" and any password, it shows made-up data.</string>
   <string name="hvv_credentials_user">Username</string>
   <string name="hvv_credentials_missing">Enter both the username and the password.</string>
   <string name="hvv_credentials_not_saved">The password could not be stored securely.</string>
+  <!-- The keys for the API of a city. %1$s is who the data comes from, such as VBB. -->
+  <string name="hvv_keys_title">Access to %1$s</string>
+  <string name="hvv_keys_message">With this, the app gets its data straight from %1$s. It is stored encrypted on this phone. Without it, the app uses data from Transitous.</string>
+  <string name="hvv_keys_missing">Fill in every field.</string>
+  <!-- A button that opens the page where users get the keys. -->
+  <string name="hvv_keys_get">Get access</string>
   <string name="hvv_connections_loading">Looking for connections…</string>
   <string name="hvv_connections_none">No connection to this place was found. Tap to search again.</string>
   <string name="hvv_connections_none_to">No connection to %1$s was found. Tap to search again.</string>
