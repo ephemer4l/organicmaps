@@ -35,6 +35,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 /**
  * Follows a connection in the background, so that its alerts come with the screen off. It feeds the trip with
@@ -48,6 +50,9 @@ import java.util.Objects;
  * broken sends it looking for another connection, and it then follows that one instead. On a ride the search starts
  * at the ride's next stop, so the new connection may keep the user on board or get them off there. Elsewhere it
  * starts where the user is.
+ *
+ * <p>On a walk, {@link HvvDetour} notices when the user has left the way, and the downloaded maps have another one from
+ * there. They can also say themselves that the way is blocked.
  *
  * <p>Without a network, the timetable in the app plans the rest inside the HVV area, and its rides get their live
  * times once the network is back. Where the timetable can't help, the search is repeated once there is a network.
@@ -73,6 +78,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   private static final String ACTION_GO_ON = "app.organicmaps.hvv.GO_ON";
   private static final String ACTION_STAY_LONGER = "app.organicmaps.hvv.STAY_LONGER";
   private static final String ACTION_MISSED = "app.organicmaps.hvv.MISSED";
+  private static final String ACTION_BLOCKED = "app.organicmaps.hvv.BLOCKED";
   /** How often the trip is moved on when no position comes, as in a tunnel. */
   private static final long TICK_MS = 10_000;
   /** The same while the user looks at the map. */
@@ -152,6 +158,8 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   /** What the user asks for about the stops, on its way to the service. */
   private static final List<HvvTourGuide.Wish> sWishes = new ArrayList<>();
   private static final List<Listener> sListeners = new ArrayList<>();
+  /** Searches for ways to walk. Nobody can wait for a slow answer from the network before that. */
+  private static final Executor sWayExecutor = Executors.newSingleThreadExecutor();
   /** Whether the service is running and has got to the foreground. Only then is stopping it safe. */
   private static boolean sInForeground;
   /** Whether the map is on screen, where the user can watch the vehicles. */
@@ -179,6 +187,8 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   private PendingIntent mLongerIntent;
   @Nullable
   private PendingIntent mMissedIntent;
+  @Nullable
+  private PendingIntent mBlockedIntent;
   /** The notification as last shown, so that it is only updated when it changes. */
   @Nullable
   private String mShown;
@@ -197,6 +207,10 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   /** A problem that came up while another search was under way, and that is looked at after it. */
   @Nullable
   private Unanswered mWaiting;
+  /** Whether the user is still on the way of the walk that they are on, the index of that walk, or -1 on none. */
+  private final HvvDetour mDetour = new HvvDetour();
+  private int mWatchedWalk = -1;
+  private boolean mSearchingWay;
   /** How often each ride from the timetable was looked up in the live source in vain, by the name of its trip. */
   private final HashMap<String, Integer> mLiveSearches = new HashMap<>();
 
@@ -224,6 +238,22 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   static boolean canAddStop()
   {
     return sTrip != null && sTour != null && sTrip.usesPosition() && sTour.getStops().size() < HvvTour.MAX_STOPS;
+  }
+
+  /** Whether the user is walking, and can say that they don't get through. */
+  static boolean isOnWalk()
+  {
+    final long now = System.currentTimeMillis();
+    return sTrip != null && sTrip.isWalking(now) && sTrip.getWalkIndex(now) >= 0;
+  }
+
+  /** Searches for another way to walk, since the user doesn't get through right ahead. */
+  @MainThread
+  static void goAround(@NonNull Context context)
+  {
+    // The service is there as long as a connection is followed.
+    if (sTrip != null)
+      context.startService(new Intent(context, HvvTripService.class).setAction(ACTION_BLOCKED));
   }
 
   /** Asks for another stop on the way, or for something else about the stops. */
@@ -492,6 +522,8 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
         // The position has to keep coming in the background now.
         app.getLocationHelper().restartWithNewMode();
       }
+      if (ACTION_BLOCKED.equals(action))
+        goAround(sTrip, System.currentTimeMillis());
       if (ACTION_MISSED.equals(action))
       {
         final long now = System.currentTimeMillis();
@@ -585,7 +617,72 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     else
       HvvPace.onWalkEnded(this);
     trip.setPace(HvvPace.get(), HvvPace.getPresent(now));
+    watchWalk(trip, location, accuracy, now);
     process(now);
+  }
+
+  /** Searches for another way to walk as soon as the user has left the one on the map. */
+  private void watchWalk(@NonNull HvvTrip trip, @NonNull Location location, float accuracy, long now)
+  {
+    final int index = trip.getWalkIndex(now);
+    if (index != mWatchedWalk)
+    {
+      mWatchedWalk = index;
+      mDetour.reset();
+    }
+    if (index < 0 || mSearchingWay)
+      return;
+    final GtiLeg walk = trip.getLeg(index);
+    final HvvDetour.Search search =
+        mDetour.onPosition(walk.getPath(), trip.getWayFrom(index), trip.getWayTo(index), location.getLatitude(),
+                           location.getLongitude(), accuracy, now);
+    if (search != null && (trip.getPhase(now) != HvvTrip.Phase.BEFORE || search.hasSetOff()))
+      searchWay(trip, index, search, false);
+  }
+
+  /** The user doesn't get through ahead, and wants to walk another way. */
+  private void goAround(@NonNull HvvTrip trip, long now)
+  {
+    final int index = trip.getWalkIndex(now);
+    final double[] here = trip.getSearchPosition(now);
+    if (index < 0 || here == null || mSearchingWay)
+      return;
+    mWatchedWalk = index;
+    searchWay(trip, index, mDetour.onBlocked(trip.getLeg(index).getPath(), trip.getWayFrom(index), here[0], here[1]),
+              true);
+  }
+
+  /** @param isAsked whether the user has asked for it, and is told if there is no other way. */
+  private void searchWay(@NonNull HvvTrip trip, int index, @NonNull HvvDetour.Search search, boolean isAsked)
+  {
+    mSearchingWay = true;
+    final GtiLeg walk = trip.getLeg(index);
+    final HvvDetour.Finder finder = HvvCurbs.finderTo(walk, trip.getRideAfterWalk(index));
+    sWayExecutor.execute(() -> {
+      double[] found = null;
+      try
+      {
+        found = HvvDetour.find(search, finder);
+      }
+      catch (RuntimeException e)
+      {
+        Logger.e(TAG, "Could not find another way to walk", e);
+      }
+      final double[] way = found;
+      UiThread.run(() -> {
+        mSearchingWay = false;
+        if (way == null && isAsked)
+          Toast.makeText(this, R.string.hvv_way_none, Toast.LENGTH_LONG).show();
+        if (way == null || sTrip != trip || trip != mTrip || trip.getLeg(index) != walk)
+          return;
+        mDetour.onFound(search);
+        trip.setWay(index, way, search.mReached);
+        drawFollowed();
+        save(this);
+        process(System.currentTimeMillis());
+        notifyListeners();
+      });
+    });
   }
 
   private void tick()
@@ -1112,8 +1209,8 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
       when = GtiLeg.UNKNOWN_TIME;
     final HvvStay stay = sTrip == null ? null : sTrip.getStay();
     final boolean canMiss = sTrip != null && sTrip.canMissRide(now);
-    final String shown =
-        lines.mTitle + '\n' + lines.mText + '\n' + when + '\n' + (stay == null ? -1 : stay.getUntil()) + '\n' + canMiss;
+    final String shown = lines.mTitle + '\n' + lines.mText + '\n' + when + '\n' + (stay == null ? -1 : stay.getUntil())
+                       + '\n' + canMiss + '\n' + isOnWalk();
     if (shown.equals(mShown))
       return;
     mShown = shown;
@@ -1157,6 +1254,8 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     }
     if (sTrip != null && sTrip.canMissRide(System.currentTimeMillis()))
       builder.addAction(0, getString(R.string.hvv_follow_missed), getMissedIntent());
+    else if (stay == null && isOnWalk())
+      builder.addAction(0, getString(R.string.hvv_way_blocked), getBlockedIntent());
     builder.addAction(0, getString(R.string.hvv_follow_stop), getStopIntent());
     if (when != GtiLeg.UNKNOWN_TIME && when > System.currentTimeMillis())
       builder.setShowWhen(true).setWhen(when).setUsesChronometer(true).setChronometerCountDown(true);
@@ -1385,6 +1484,17 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
       mMissedIntent = PendingIntent.getService(this, 5, intent, PendingIntent.FLAG_UPDATE_CURRENT | immutable());
     }
     return mMissedIntent;
+  }
+
+  @NonNull
+  private PendingIntent getBlockedIntent()
+  {
+    if (mBlockedIntent == null)
+    {
+      final Intent intent = new Intent(this, HvvTripService.class).setAction(ACTION_BLOCKED);
+      mBlockedIntent = PendingIntent.getService(this, 6, intent, PendingIntent.FLAG_UPDATE_CURRENT | immutable());
+    }
+    return mBlockedIntent;
   }
 
   @NonNull

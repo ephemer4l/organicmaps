@@ -147,6 +147,24 @@ final class HvvCurbs
   }
 
   /**
+   * Finds ways from anywhere to where a walk leads.
+   *
+   * @param next the ride that the walk leads to, or null if it leads to the destination.
+   */
+  @NonNull
+  static HvvDetour.Finder finderTo(@NonNull GtiLeg walk, @Nullable GtiLeg next)
+  {
+    final double[] path = walk.getPath();
+    final double[] end = {path[path.length - 2], path[path.length - 1]};
+    return (lat, lon, closed) -> {
+      final List<Place> stop = next == null ? null : placesAt(next, true, MAPS);
+      final double[] goals = toArray(stop == null ? placeOf(end[0], end[1]) : stop);
+      final double[] way = HvvWalks.nativeFind(new double[] {lat, lon, 0}, goals, closed);
+      return way == null || way.length < 4 ? way : HvvGeo.join(way, end);
+    };
+  }
+
+  /**
    * @param from where the connections begin.
    * @param to where they lead.
    * @param pace how fast the source of the connections takes the user to walk, in meters per second.

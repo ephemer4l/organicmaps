@@ -154,6 +154,14 @@ final class HvvRows
     return row;
   }
 
+  /** Adds a button to the row of a walk that searches for another way around what is right ahead. */
+  static void addBlockedButton(@NonNull View row, @NonNull View.OnClickListener onBlocked)
+  {
+    final View button = row.findViewById(R.id.hvv_leg_blocked);
+    button.setOnClickListener(onBlocked);
+    UiUtils.show(button);
+  }
+
   /** The legs of a connection that route planning has found, with its stops in between. */
   static void addPlan(@NonNull ViewGroup parent, @NonNull HvvPlan plan)
   {

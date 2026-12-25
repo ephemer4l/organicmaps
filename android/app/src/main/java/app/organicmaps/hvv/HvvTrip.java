@@ -181,6 +181,8 @@ final class HvvTrip
   static final double DETOUR = 1.2;
   /** A position this close to a walk's path is on it. */
   static final double ON_WALK_M = 40;
+  /** This close to where a walk leads, the user sees it. */
+  static final double WALK_ENDS_M = 35;
   /** A ride that is caught this long after it leaves by the timetable is still caught: vehicles wait a little. */
   static final long CATCH_SLACK_MS = 60_000;
   /** Positions jump, so being too late takes this long to be sure of. */
@@ -282,6 +284,10 @@ final class HvvTrip
   private double mPlannedPace = HvvPace.USUAL;
   /** How fast they are walking right now, or NaN. */
   private double mPresentPace = Double.NaN;
+
+  /** The walk that goes on along another way than planned, and how far along its path that begins. */
+  private int mWay = -1;
+  private double mWayFrom;
 
   private boolean mHasFix;
   private double mFixLat;
@@ -441,6 +447,87 @@ final class HvvTrip
   {
     // Two points are just the ends of the ride, and a train can run far from the straight line between them.
     return ride.getPath().length >= 6 ? new HvvGeo.Path(ride.getPath()) : null;
+  }
+
+  /**
+   * Lets a walk go on along another way from where the user is.
+   *
+   * @param reached how far they got on the old one.
+   */
+  void setWay(int index, @NonNull double[] way, double reached)
+  {
+    final GtiLeg walk = mLegs.get(index);
+    final double[] path = HvvDetour.join(walk.getPath(), reached, way);
+    final double length = new HvvGeo.Path(path).length();
+    final double more = length - new HvvGeo.Path(walk.getPath()).length();
+    final long planned = durationMillis(walk);
+    // The first walk has to begin earlier if it is longer, and the others end later.
+    final boolean fromBegin = index > 0 || mRides.length == 0;
+    mLegs.set(index, planned <= 0 ? walk.withPath(path)
+                                  : walk.withWay(path, Math.max(0, Math.round(planned / 1000.0 + more / mPlannedPace)),
+                                                 fromBegin));
+    mWay = index;
+    mWayFrom = length - new HvvGeo.Path(way).length();
+  }
+
+  /** How far along the path of a walk the part begins that still lies ahead since the last change of its way. */
+  double getWayFrom(int index)
+  {
+    return index == mWay ? mWayFrom : 0;
+  }
+
+  /** How far along the path of a walk its street part ends. What comes after an entrance leads through the station. */
+  double getWayTo(int index)
+  {
+    final HvvGeo.Path path = new HvvGeo.Path(mLegs.get(index).getPath());
+    final GtiLeg next = getRideAfterWalk(index);
+    final boolean isToTrain = next != null && "TRAIN".equals(next.getType());
+    return isToTrain && path.size() > 2 ? path.alongAt(path.size() - 2) : path.length();
+  }
+
+  /**
+   * The index of the walk that the user is on, or -1 if they are on none. Somebody who waits at the stop or is about to
+   * get there is on none any more.
+   */
+  int getWalkIndex(long now)
+  {
+    if (!mUsesPosition || mOnBoard || mLeftBehind || isOnlyStay() || !hasFix(now, USABLE_ACCURACY_M))
+      return -1;
+    final int index = getCurrentLegIndex();
+    if (index < 0 || mLegs.get(index).isRide() || mLegs.get(index).getPath().length < 4 || isInStation(index)
+        || getDistanceLeftMeters(now) <= WALK_ENDS_M)
+      return -1;
+    return index;
+  }
+
+  /** Whether a walk leads from one train to another in the same station. The map hardly knows the ways in there. */
+  private boolean isInStation(int index)
+  {
+    final GtiLeg before = index == 0 ? null : mLegs.get(index - 1);
+    final GtiLeg next = getRideAfterWalk(index);
+    if (before == null || next == null || !"TRAIN".equals(before.getType()) || !"TRAIN".equals(next.getType()))
+      return false;
+    final double[] path = mLegs.get(index).getPath();
+    final int n = path.length;
+    return HvvDepartures.distanceMeters(path[0], path[1], path[n - 2], path[n - 1]) < HvvExits.SAME_STATION_M;
+  }
+
+  /** The ride that the walk at an index leads to, or null if it leads to the destination. */
+  @Nullable
+  GtiLeg getRideAfterWalk(int index)
+  {
+    for (int i = index + 1; i < mLegs.size(); i++)
+    {
+      if (mLegs.get(i).isRide())
+        return mLegs.get(i);
+    }
+    return null;
+  }
+
+  @NonNull
+  GtiLeg getLeg(int index)
+  {
+    return mLegs.get(index);
   }
 
   /** Remembers the exit that the walk at a leg index leaves its station by. */
@@ -1014,7 +1101,7 @@ final class HvvTrip
     if (walk != null && !walk.isRide() && walk.getPath().length >= 6)
     {
       final HvvGeo.Path path = new HvvGeo.Path(walk.getPath());
-      final HvvGeo.Projection at = path.project(mFixLat, mFixLon, 0);
+      final HvvGeo.Projection at = path.project(mFixLat, mFixLon, getWayFrom(index));
       if (at.mDistance <= ON_WALK_M + mFixAccuracy)
         return Math.max(line, path.length() - at.mAlong);
     }

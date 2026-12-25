@@ -186,7 +186,11 @@ public class HvvGuideFragment extends BottomSheetDialogFragment implements HvvTr
         ride++;
       }
       else
+      {
         row = HvvRows.legRow(mSteps, leg, -1, trip.getWalkMinutes(leg), trip.getExitAt(i));
+        if (i == current && HvvTripService.isOnWalk())
+          HvvRows.addBlockedButton(row, v -> HvvTripService.goAround(requireContext()));
+      }
       if (marksStep && i == current)
         HvvRows.highlight(row);
       mSteps.addView(row);

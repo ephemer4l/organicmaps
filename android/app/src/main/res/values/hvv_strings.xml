@@ -120,6 +120,9 @@
   <string name="hvv_follow_stop">Stop following</string>
   <string name="hvv_follow_show">Show the connection you follow</string>
   <string name="hvv_guide_show_on_map">Show on map</string>
+  <!-- A button while walking, for a construction site or the like. It searches for another way. -->
+  <string name="hvv_way_blocked">Way blocked</string>
+  <string name="hvv_way_none">Found no other way</string>
   <!-- %1$s is the destination. -->
   <string name="hvv_guide_to">To %1$s</string>
   <string name="hvv_follow_channel">Following a connection</string>

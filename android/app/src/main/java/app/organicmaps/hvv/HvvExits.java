@@ -21,7 +21,7 @@ final class HvvExits
   /** A walk that the source only gives as a straight line passes no closer to its exit than this. */
   private static final double NEAR_STRAIGHT_PATH_M = 80;
   /** A change between two platforms of one station stays within this distance and leaves by no exit. */
-  private static final double SAME_STATION_M = 200;
+  static final double SAME_STATION_M = 200;
 
   private HvvExits() {}
 
