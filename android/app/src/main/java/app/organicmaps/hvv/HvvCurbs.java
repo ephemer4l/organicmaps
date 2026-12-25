@@ -44,6 +44,9 @@ final class HvvCurbs
     /** The entrances of underground stations around a place. */
     @NonNull
     List<HvvExits.Entrance> findEntrances(double lat, double lon, double radiusMeters);
+
+    /** Whether a way leads through a place where the user doesn't get through. */
+    boolean isBlocked(@NonNull double[] path);
   }
 
   private static final Streets MAPS = new Streets() {
@@ -72,6 +75,12 @@ final class HvvCurbs
     public List<HvvExits.Entrance> findEntrances(double lat, double lon, double radiusMeters)
     {
       return HvvExits.parse(HvvRouteLayer.nativeGetStationEntrances(lat, lon, radiusMeters));
+    }
+
+    @Override
+    public boolean isBlocked(@NonNull double[] path)
+    {
+      return HvvBlocked.isOn(path);
     }
   };
 
@@ -222,7 +231,8 @@ final class HvvCurbs
     final double[] path = betweenRides(before, way, after);
     final double length = new HvvGeo.Path(path).length();
     final double known = new HvvGeo.Path(walk.getPath()).length();
-    if (length > known + (begin.get(0).mIsKnown && end.get(0).mIsKnown ? MAX_LONGER_M : -MIN_GAIN_M))
+    if (length > known + (begin.get(0).mIsKnown && end.get(0).mIsKnown ? MAX_LONGER_M : -MIN_GAIN_M)
+        && !streets.isBlocked(walk.getPath()))
       return walk;
     // A change takes the time that the source gives it. Who gets there sooner has some more of it to spare.
     final GtiLeg better = before != null && after != null

@@ -84,6 +84,16 @@ private:
   std::vector<double> m_along;
 };
 
+// The area that has everything within a distance of some places.
+m2::RectD GetArea(std::vector<WalkFinder::Place> const & from, std::vector<WalkFinder::Place> const & to, double meters)
+{
+  m2::RectD rect;
+  for (auto const * places : {&from, &to})
+    for (auto const & place : *places)
+      rect.Add(mercator::RectByCenterXYAndSizeInMeters(mercator::FromLatLon(place.m_point), meters));
+  return rect;
+}
+
 // Goes on with another walk from where one ends.
 void Append(WalkFinder::Walk & walk, WalkFinder::Walk && next)
 {
@@ -112,6 +122,24 @@ WalkFinder::WalkFinder(DataSource & dataSource, storage::CountryInfoGetter const
   m_router = std::make_unique<routing::IndexRouter>(routing::VehicleType::Pedestrian, false /* loadAltitudes */,
                                                     getParent, getCountry, getRect, std::move(numMwmIds),
                                                     std::move(numMwmTree), m_noTraffic, dataSource);
+}
+
+void WalkFinder::SetBlocked(Closed blocked)
+{
+  std::lock_guard lock(m_blockedMutex);
+  m_blocked = std::move(blocked);
+}
+
+WalkFinder::Closed WalkFinder::GetClosed(Closed const & closed, m2::RectD const & area) const
+{
+  auto result = closed;
+  std::lock_guard lock(m_blockedMutex);
+  std::copy_if(m_blocked.begin(), m_blocked.end(), std::back_inserter(result), [&area](auto const & line)
+  {
+    return area.IsPointInside(mercator::FromLatLon(line.first)) ||
+           area.IsPointInside(mercator::FromLatLon(line.second));
+  });
+  return result;
 }
 
 std::optional<WalkFinder::Path> WalkFinder::Find(std::vector<Place> const & from, std::vector<Place> const & to,
@@ -265,8 +293,8 @@ std::optional<Result> WalkFinder::FindNearby(std::vector<Place> const & from, st
 {
   if (distance > kNearbyMeters)
     return std::nullopt;
-  auto const & closed = conditions.m_closed;
   auto const firstMargin = std::max(kMarginMeters, kMarginFactor * distance);
+  auto const closed = GetClosed(conditions.m_closed, GetArea(from, to, firstMargin));
   std::optional<Result> best;
   for (auto const factor : {1.0, 2.0, 4.0})
   {
@@ -303,20 +331,13 @@ std::optional<Result> WalkFinder::FindNearby(std::vector<Place> const & from, st
 WalkFinder::Surroundings const & WalkFinder::GetSurroundings(std::vector<Place> const & from,
                                                              std::vector<Place> const & to, double margin)
 {
-  auto const getRect = [&](double meters)
-  {
-    m2::RectD rect;
-    for (auto const * places : {&from, &to})
-      for (auto const & place : *places)
-        rect.Add(mercator::RectByCenterXYAndSizeInMeters(mercator::FromLatLon(place.m_point), meters));
-    return rect;
-  };
   // A map can have been downloaded, updated or deleted since they were read.
   auto const maps = std::make_pair(GetMap(mercator::FromLatLon(from.front().m_point)),
                                    GetMap(mercator::FromLatLon(to.front().m_point)));
-  if (!m_surroundings || m_surroundings->m_maps != maps || !m_surroundings->m_rect.IsRectInside(getRect(margin)))
+  if (!m_surroundings || m_surroundings->m_maps != maps ||
+      !m_surroundings->m_rect.IsRectInside(GetArea(from, to, margin)))
   {
-    auto const rect = getRect(margin + kSpareMeters);
+    auto const rect = GetArea(from, to, margin + kSpareMeters);
     WalkPlane const plane(rect.Center());
     m_surroundings.emplace(Surroundings{maps, rect, plane, m_reader.Read(rect, plane)});
   }

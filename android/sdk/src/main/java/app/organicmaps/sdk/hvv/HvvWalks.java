@@ -35,6 +35,14 @@ public final class HvvWalks
   @Nullable
   public static native double[] nativeFind(@NonNull double[] from, @NonNull double[] to, @Nullable double[] closed);
 
+  /**
+   * Lets all searches go around ways that nobody gets through for a while, besides what is closed for a single one.
+   * {@link #nativePrepare} has to run before.
+   *
+   * @param lines lines across these ways, as {@link #nativeFind} takes them. They replace the ones from before.
+   */
+  public static native void nativeSetBlocked(@NonNull double[] lines);
+
   /** Tells how many meters per second the user walks, which the times in route planning and navigation go by. */
   public static native void nativeSetPace(double pace);
 

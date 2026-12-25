@@ -192,6 +192,7 @@ public final class RegularTripWork extends Worker
         HvvPace.load(app);
         HvvWalks.nativePrepare();
         HvvWalks.nativeSetPace(HvvPace.get());
+        HvvBlocked.apply(app);
         done.countDown();
       });
     });

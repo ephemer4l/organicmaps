@@ -83,7 +83,9 @@ public final class WalkNavigation implements LocationListener
       Toast.makeText(context, R.string.hvv_way_none, Toast.LENGTH_LONG).show();
       return;
     }
-    self.search(self.mDetour.onBlocked(way, 0, location.getLatitude(), location.getLongitude()), way, true);
+    final double lat = location.getLatitude();
+    final double lon = location.getLongitude();
+    self.search(self.mDetour.onBlocked(way, 0, lat, lon, HvvBlocked.isNear(context, lat, lon)), way, true);
   }
 
   private void onNavigationStateChanged(boolean isNavigating)
@@ -119,6 +121,7 @@ public final class WalkNavigation implements LocationListener
         Math.max(0, (SystemClock.elapsedRealtimeNanos() - location.getElapsedRealtimeNanos()) / 1_000_000);
     if (!HvvTripService.isFollowing())
       HvvPace.onWalking(location.getLatitude(), location.getLongitude(), accuracy, now - ageMs);
+    HvvBlocked.onPosition(mContext, location);
     if (mIsSearching)
       return;
     final HvvDetour.Search search = mDetour.onPosition(way, 0, new HvvGeo.Path(way).length(), location.getLatitude(),
@@ -162,6 +165,9 @@ public final class WalkNavigation implements LocationListener
         if (other == null || getWay() != way)
           return;
         mDetour.onFound(search);
+        HvvBlocked.remember(mContext, search.getClosed(), isAsked);
+        if (isAsked)
+          Toast.makeText(mContext, R.string.hvv_blocked_remembered, Toast.LENGTH_LONG).show();
         HvvWalks.nativeLeaveFollowedWay(search.mLat, search.mLon, other.mClosed, mDetour.getClosed());
       });
     });

@@ -199,6 +199,15 @@ final class OfflineWalks
     return -1;
   }
 
+  /** Forgets the ways found last, since they may be blocked by now, or open again. */
+  static void forgetWays()
+  {
+    synchronized (sCache)
+    {
+      sCache.clear();
+    }
+  }
+
   /**
    * Finds the best way from one of some places to one of some others, as {@link HvvWalks#nativeFind} takes them. The
    * ways found last are kept.

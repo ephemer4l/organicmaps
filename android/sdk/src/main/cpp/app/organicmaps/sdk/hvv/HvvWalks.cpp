@@ -78,6 +78,12 @@ JNIEXPORT void Java_app_organicmaps_sdk_hvv_HvvWalks_nativePrepare(JNIEnv *, jcl
   });
 }
 
+JNIEXPORT void Java_app_organicmaps_sdk_hvv_HvvWalks_nativeSetBlocked(JNIEnv * env, jclass, jdoubleArray lines)
+{
+  if (auto * finder = g_finder.load())
+    finder->SetBlocked(GetClosed(env, lines));
+}
+
 JNIEXPORT void Java_app_organicmaps_sdk_hvv_HvvWalks_nativeSetPace(JNIEnv *, jclass, jdouble pace)
 {
   GetGuidance()->SetPace(pace);

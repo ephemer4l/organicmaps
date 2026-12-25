@@ -628,6 +628,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     else
       HvvPace.onWalkEnded(this);
     trip.setPace(HvvPace.get(), HvvPace.getPresent(now));
+    HvvBlocked.onPosition(this, location);
     watchWalk(trip, location, accuracy, now);
     process(now);
   }
@@ -658,8 +659,9 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     if (index < 0 || here == null || mSearchingWay)
       return;
     mWatchedWalk = index;
-    searchWay(trip, index, mDetour.onBlocked(trip.getLeg(index).getPath(), trip.getWayFrom(index), here[0], here[1]),
-              true);
+    final boolean isKnown = HvvBlocked.isNear(this, here[0], here[1]);
+    searchWay(trip, index,
+              mDetour.onBlocked(trip.getLeg(index).getPath(), trip.getWayFrom(index), here[0], here[1], isKnown), true);
   }
 
   /** @param isAsked whether the user has asked for it, and is told if there is no other way. */
@@ -686,6 +688,9 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
         if (way == null || sTrip != trip || trip != mTrip || trip.getLeg(index) != walk)
           return;
         mDetour.onFound(search);
+        HvvBlocked.remember(this, search.getClosed(), isAsked);
+        if (isAsked)
+          Toast.makeText(this, R.string.hvv_blocked_remembered, Toast.LENGTH_LONG).show();
         trip.setWay(index, way.mPath, search.mReached);
         drawFollowed();
         save(this);

@@ -69,6 +69,9 @@ public:
   // Has to be made on the main thread, where the list of countries can change. Everything has to outlive the finder.
   WalkFinder(DataSource & dataSource, storage::CountryInfoGetter const & countries, storage::Storage const & storage);
 
+  // All walks go around these lines from now on, besides what is closed for a single one. Any thread may set them.
+  void SetBlocked(Closed blocked);
+
   // The best way from one of the places to one of the others. It is empty if there is none, and nothing if the maps
   // can't tell. A short walk goes around what is closed. Any thread may ask, and one waits for the other.
   std::optional<Path> Find(std::vector<Place> const & from, std::vector<Place> const & to, Closed const & closed);
@@ -101,6 +104,8 @@ private:
                                    Conditions const & conditions, Convert && convert);
   std::optional<Walk> FindNearby(m2::PointD const & from, m2::PointD const & to, Conditions const & conditions);
   Surroundings const & GetSurroundings(std::vector<Place> const & from, std::vector<Place> const & to, double margin);
+  // What is closed for a search in an area: what its conditions say, and what is blocked there for all of them.
+  Closed GetClosed(Closed const & closed, m2::RectD const & area) const;
   // The map that covers a point, or a dead id if it isn't downloaded.
   MwmSet::MwmId GetMap(m2::PointD const & point) const;
 
@@ -111,6 +116,9 @@ private:
   traffic::TrafficCache const m_noTraffic;
   std::mutex m_mutex;
   std::unique_ptr<routing::IndexRouter> m_router;
+  // A search can take a while, so these have a lock of their own.
+  std::mutex mutable m_blockedMutex;
+  Closed m_blocked;
   WalkMapReader m_reader;
   std::optional<Surroundings> m_surroundings;
 };

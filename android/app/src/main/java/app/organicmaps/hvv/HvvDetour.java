@@ -75,6 +75,13 @@ final class HvvDetour
     {
       return mClosed != null;
     }
+
+    /** The line across the old way where the user doesn't get through, or null if they have only missed a turn. */
+    @Nullable
+    double[] getClosed()
+    {
+      return mClosed;
+    }
   }
 
   /** Another way to walk. */
@@ -260,15 +267,16 @@ final class HvvDetour
    * The user says that they don't get through right ahead.
    *
    * @param path the way of the walk, and from where on it lies ahead, as for a position.
+   * @param isKnown whether they have said so right there on an earlier walk.
    */
   @NonNull
-  Search onBlocked(@NonNull double[] path, double from, double lat, double lon)
+  Search onBlocked(@NonNull double[] path, double from, double lat, double lon, boolean isKnown)
   {
     watch(path, from);
     final HvvGeo.Path way = new HvvGeo.Path(path);
     final double along = project(way, from, lat, lon, OFF_M).mAlong;
     // Whoever says so again right there doesn't get through on the other side of the street either.
-    boolean isAgain = false;
+    boolean isAgain = isKnown;
     for (double[] line : mClosed)
       isAgain |= HvvDepartures.distanceMeters((line[0] + line[2]) / 2, (line[1] + line[3]) / 2, lat, lon) <= STREET_M;
     if (isAgain)
@@ -332,7 +340,8 @@ final class HvvDetour
     final Iterator<double[]> lines = mClosed.iterator();
     while (lines.hasNext())
     {
-      if (crosses(last.mLat, last.mLon, lat, lon, lines.next()))
+      final double[] line = lines.next();
+      if (HvvGeo.cross(last.mLat, last.mLon, lat, lon, line[0], line[1], line[2], line[3]))
         lines.remove();
     }
   }
@@ -490,21 +499,6 @@ final class HvvDetour
     final double dLat = direction[0] * aside / M_PER_DEGREE;
     final double dLon = direction[1] * aside / M_PER_DEGREE / Math.cos(Math.toRadians(lat));
     return new double[] {lat + dLat, lon - dLon, lat - dLat, lon + dLon};
-  }
-
-  private static boolean crosses(double lat1, double lon1, double lat2, double lon2, @NonNull double[] line)
-  {
-    final double from = side(line[0], line[1], line[2], line[3], lat1, lon1);
-    final double to = side(line[0], line[1], line[2], line[3], lat2, lon2);
-    final double a = side(lat1, lon1, lat2, lon2, line[0], line[1]);
-    final double b = side(lat1, lon1, lat2, lon2, line[2], line[3]);
-    return from * to < 0 && a * b < 0;
-  }
-
-  /** On which side of the line from a to b the point p is. */
-  private static double side(double aLat, double aLon, double bLat, double bLon, double pLat, double pLon)
-  {
-    return (bLon - aLon) * (pLat - aLat) - (bLat - aLat) * (pLon - aLon);
   }
 
   private static double lengthOf(@NonNull double[] way)

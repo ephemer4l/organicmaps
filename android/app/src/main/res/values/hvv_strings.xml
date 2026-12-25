@@ -129,6 +129,13 @@
   <!-- A button while walking, for a construction site or the like. It searches for another way. -->
   <string name="hvv_way_blocked">Way blocked</string>
   <string name="hvv_way_none">Found no other way</string>
+  <!-- Ways that the user doesn't get through, and that routes lead around -->
+  <string name="hvv_blocked_ways">Blocked ways</string>
+  <string name="hvv_blocked_remembered">Your routes go around it for two weeks, or until you walk through there.</string>
+  <!-- Date -->
+  <string name="hvv_blocked_until">Until %1$s. Tap if you get through again.</string>
+  <string name="hvv_blocked_open">Is it open again?</string>
+  <string name="hvv_blocked_open_yes">Yes</string>
   <!-- %1$s is the destination. -->
   <string name="hvv_guide_to">To %1$s</string>
   <string name="hvv_follow_channel">Following a connection</string>

@@ -27,6 +27,23 @@ final class HvvGeo
 
   private HvvGeo() {}
 
+  /** Whether the line from a to b crosses the one from c to d. Both are given by the latitude and longitude of ends. */
+  static boolean cross(double aLat, double aLon, double bLat, double bLon, double cLat, double cLon, double dLat,
+                       double dLon)
+  {
+    final double a = side(cLat, cLon, dLat, dLon, aLat, aLon);
+    final double b = side(cLat, cLon, dLat, dLon, bLat, bLon);
+    final double c = side(aLat, aLon, bLat, bLon, cLat, cLon);
+    final double d = side(aLat, aLon, bLat, bLon, dLat, dLon);
+    return a * b < 0 && c * d < 0;
+  }
+
+  /** On which side of the line from a to b the point p is. */
+  private static double side(double aLat, double aLon, double bLat, double bLon, double pLat, double pLon)
+  {
+    return (bLon - aLon) * (pLat - aLat) - (bLat - aLat) * (pLon - aLon);
+  }
+
   /** One path followed by another that begins where the first one ends. The shared point comes once. */
   @NonNull
   static double[] join(@NonNull double[] first, @NonNull double[] second)
