@@ -2,9 +2,11 @@ package app.organicmaps.hvv;
 
 import android.graphics.Color;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.CompoundButton;
 import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -18,9 +20,13 @@ import app.organicmaps.util.ThemeUtils;
 import app.organicmaps.util.UiUtils;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
+import java.time.DayOfWeek;
+import java.time.format.TextStyle;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
-/** The user's places. A tap plans the way to one of them, and holding one changes it. */
+/** The user's places and regular trips. A tap plans the way to a place, and holding a place changes it. */
 public final class MyPlacesSheet extends BottomSheetDialogFragment
 {
   static final String TAG = "MY_PLACES_SHEET_TAG";
@@ -32,6 +38,12 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
   private GridLayout mPlaces;
   @Nullable
   private View mHint;
+  @Nullable
+  private ViewGroup mTrips;
+  @Nullable
+  private View mAddTrip;
+  @Nullable
+  private View mTripsHint;
 
   @Nullable
   @Override
@@ -47,6 +59,10 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
     super.onViewCreated(view, savedInstanceState);
     mPlaces = view.findViewById(R.id.my_places_grid);
     mHint = view.findViewById(R.id.my_places_hint);
+    mTrips = view.findViewById(R.id.regular_trips_list);
+    mAddTrip = view.findViewById(R.id.regular_trips_add);
+    mTripsHint = view.findViewById(R.id.regular_trips_hint);
+    RegularTrips.setListener(this::renderTrips);
     render();
   }
 
@@ -64,8 +80,12 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
   public void onDestroyView()
   {
     super.onDestroyView();
+    RegularTrips.setListener(null);
     mPlaces = null;
     mHint = null;
+    mTrips = null;
+    mAddTrip = null;
+    mTripsHint = null;
   }
 
   private void render()
@@ -97,6 +117,57 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
         addItem(R.drawable.ic_plus, ThemeUtils.getColor(activity, R.attr.iconTint), getString(R.string.my_place_add));
     add.setOnClickListener(v -> add(activity, places.isEmpty() ? MyPlace.Icon.HOME : MyPlace.Icon.STAR));
     UiUtils.showIf(!places.isEmpty(), mHint);
+    renderTrips();
+  }
+
+  private void renderTrips()
+  {
+    if (mTrips == null || mAddTrip == null || mTripsHint == null || !isAdded())
+      return;
+    final MwmActivity activity = (MwmActivity) requireActivity();
+    mTrips.removeAllViews();
+    for (RegularTrip trip : RegularTrips.get(activity))
+      addTrip(activity, trip, mTrips);
+    // A trip goes from one place to another.
+    final boolean canAdd = MyPlaces.get(activity).size() >= 2;
+    UiUtils.showIf(canAdd, mAddTrip);
+    UiUtils.showIf(!canAdd, mTripsHint);
+    mAddTrip.setOnClickListener(v -> RegularTripDialog.show(activity, null));
+  }
+
+  private void addTrip(@NonNull MwmActivity activity, @NonNull RegularTrip trip, @NonNull ViewGroup list)
+  {
+    final MyPlace from = MyPlaces.byId(activity, trip.mFromId);
+    final MyPlace to = MyPlaces.byId(activity, trip.mToId);
+    if (from == null || to == null)
+      return;
+    final View item = getLayoutInflater().inflate(R.layout.regular_trip_item, list, false);
+    ((TextView) item.findViewById(R.id.regular_trip_title))
+        .setText(getString(R.string.regular_trip_from_to, from.mName, to.mName));
+    ((TextView) item.findViewById(R.id.regular_trip_detail)).setText(detailOf(activity, trip));
+    final CompoundButton isOn = item.findViewById(R.id.regular_trip_on);
+    isOn.setChecked(trip.mIsOn);
+    isOn.setOnCheckedChangeListener((button, checked) -> RegularTrips.put(activity, trip.turned(checked)));
+    item.setOnClickListener(v -> RegularTripDialog.show(activity, trip));
+    list.addView(item);
+  }
+
+  /** For example "Mon, Tue, Wed, there by 9:00", and when to leave the next time. */
+  @NonNull
+  private String detailOf(@NonNull MwmActivity activity, @NonNull RegularTrip trip)
+  {
+    final Locale locale = Locale.getDefault();
+    final List<String> days = new ArrayList<>();
+    for (DayOfWeek day : trip.getDays())
+      days.add(day.getDisplayName(TextStyle.SHORT, locale));
+    final String when = getString(R.string.regular_trip_when, TextUtils.join(", ", days),
+                                  RegularTripDialog.formatMinute(activity, trip.mArriveMinute));
+    if (!trip.mIsOn)
+      return when;
+    final RegularTripRun run = RegularTrips.getRun(activity, trip.mId);
+    final boolean isKnown = run.mLeave > System.currentTimeMillis();
+    return isKnown ? when + "\n" + getString(R.string.regular_trip_next, HvvUi.formatTimeAndDay(activity, run.mLeave))
+                   : when;
   }
 
   /** A place that most people have, but this user not yet. */

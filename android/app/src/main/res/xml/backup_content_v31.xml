@@ -9,5 +9,6 @@
     <include domain="file" path="settings.ini"/>
     <!-- Where the user lives and works goes to their next phone, but not to the cloud. -->
     <include domain="sharedpref" path="my_places.xml"/>
+    <include domain="sharedpref" path="regular_trips.xml"/>
   </device-transfer>
 </data-extraction-rules>

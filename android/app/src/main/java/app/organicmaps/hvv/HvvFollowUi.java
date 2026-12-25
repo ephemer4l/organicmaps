@@ -71,6 +71,10 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
   };
   @NonNull
   private final MyPlacesUi mPlaces;
+  /** The regular trip to follow as soon as the map is ready, or null. */
+  @Nullable
+  private String mPendingTrip;
+  private boolean mIsMapReady;
   private boolean mWasFollowing;
   /** The guide was asked for before it could be shown: before following resumed, or before the activity started. */
   private boolean mGuidePending;
@@ -111,6 +115,8 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
     HvvWalks.nativeSetPace(HvvPace.get());
     HvvRoads.nativePrepare();
     HvvTripService.resume(mActivity);
+    mIsMapReady = true;
+    followPendingTrip();
     // The map may have been made again after the connections were drawn.
     if (Map.isEngineCreated())
       HvvRouteLayer.nativeRestore();
@@ -127,10 +133,33 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
     if (intent == null)
       return;
     mPlaces.onIntent(intent);
+    if (RegularTripAlerts.ACTION_FOLLOW.equals(intent.getAction()))
+    {
+      intent.setAction(null);
+      mPendingTrip = intent.getStringExtra(RegularTripReceiver.EXTRA_TRIP_ID);
+      if (mIsMapReady)
+        followPendingTrip();
+      return;
+    }
     if (!ACTION_SHOW_GUIDE.equals(intent.getAction()))
       return;
     // The guide opens only once, and an activity made again with the same intent doesn't open it again.
     intent.setAction(null);
+    mGuidePending = true;
+    showPendingGuide();
+  }
+
+  /** Follows the connection that the notification of a regular trip told about, and shows its guide. */
+  private void followPendingTrip()
+  {
+    final String id = mPendingTrip;
+    mPendingTrip = null;
+    if (id == null)
+      return;
+    RegularTripAlerts.cancel(mActivity, id);
+    final HvvTripStore.Saved found = RegularTrips.getRun(mActivity, id).mFound;
+    if (found == null || !HvvTripService.follow(mActivity, found))
+      return;
     mGuidePending = true;
     showPendingGuide();
   }

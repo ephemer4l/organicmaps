@@ -302,6 +302,9 @@ def allowedPermissions = [
     "name='android.permission.POST_PROMOTED_NOTIFICATIONS'",
     // wake lock
     "name='android.permission.WAKE_LOCK'",
+    // when to leave for a regular trip
+    "name='android.permission.USE_EXACT_ALARM'",
+    "name='android.permission.SCHEDULE_EXACT_ALARM' maxSdkVersion='32'",
     // updates of the app from its own releases
     "name='android.permission.REQUEST_INSTALL_PACKAGES'",
     "name='android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION'",

@@ -488,7 +488,7 @@ final class HvvTripText
 
   /** For example "U3 toward Barmbek leaves at 14:39 · Gleis 2". */
   @NonNull
-  private static String lineLeavesText(@NonNull Context context, @NonNull GtiLeg ride)
+  static String lineLeavesText(@NonNull Context context, @NonNull GtiLeg ride)
   {
     final String direction = ride.getDirection();
     final String departure = time(context, ride.getDepartureMillis());

@@ -333,4 +333,33 @@
   <string name="my_place_music">Music</string>
   <string name="my_place_station">Station</string>
   <string name="my_place_star">Favorite</string>
+  <!-- Trips that the user makes every week, and when to leave for them. -->
+  <string name="regular_trips">Regular trips</string>
+  <string name="regular_trips_hint">With two places, you can add a trip that you make every week. The app then tells you when to leave.</string>
+  <string name="regular_trips_channel_description">Tells you when to leave for the trips that you make every week.</string>
+  <string name="regular_trip_add">Add a regular trip</string>
+  <string name="regular_trip_add_title">Add a regular trip</string>
+  <string name="regular_trip_edit_title">Change the trip</string>
+  <string name="regular_trip_from">From</string>
+  <string name="regular_trip_to">To</string>
+  <string name="regular_trip_from_to">%1$s → %2$s</string>
+  <!-- Time -->
+  <string name="regular_trip_be_there">Be there by %1$s</string>
+  <string name="regular_trip_tell">Tell me</string>
+  <string name="regular_trip_notice">%1$d min before I have to leave</string>
+  <!-- Days, time -->
+  <string name="regular_trip_when">%1$s, there by %2$s</string>
+  <!-- Time, with the day in front unless it is today -->
+  <string name="regular_trip_next">Next time, leave at %1$s</string>
+  <string name="regular_trip_same_place">A trip has to go to another place.</string>
+  <string name="regular_trip_no_day">Choose at least one day.</string>
+  <!-- Time, place -->
+  <string name="regular_trip_leave">Leave at %1$s for %2$s</string>
+  <string name="regular_trip_leave_earlier">Leave earlier, at %1$s, for %2$s</string>
+  <string name="regular_trip_leave_later">You can leave later, at %1$s, for %2$s</string>
+  <string name="regular_trip_arrives">%1$s at %2$s</string>
+  <string name="regular_trip_late">%1$s only at %2$s, there is nothing earlier</string>
+  <string name="regular_trip_offline">These are the times of the timetable, without delays.</string>
+  <string name="regular_trip_follow">Follow</string>
+  <string name="regular_trip_skip">Not today</string>
 </resources>

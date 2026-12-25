@@ -39,6 +39,44 @@
         android:text="@string/my_places_hint"
         android:textAlignment="center"
         android:textAppearance="@style/MwmTextAppearance.Body4" />
+
+      <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/margin_base"
+        android:layout_marginTop="@dimen/margin_base"
+        android:layout_marginEnd="@dimen/margin_base"
+        android:text="@string/regular_trips"
+        android:textAppearance="@style/MwmTextAppearance.Title" />
+
+      <LinearLayout
+        android:id="@+id/regular_trips_list"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical" />
+
+      <TextView
+        android:id="@+id/regular_trips_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/margin_base"
+        android:layout_marginTop="@dimen/margin_quarter"
+        android:layout_marginEnd="@dimen/margin_base"
+        android:text="@string/regular_trips_hint"
+        android:textAppearance="@style/MwmTextAppearance.Body3" />
+
+      <TextView
+        android:id="@+id/regular_trips_add"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?clickableBackground"
+        android:gravity="center_vertical"
+        android:minHeight="@dimen/height_item_oneline"
+        android:paddingStart="@dimen/margin_base"
+        android:paddingEnd="@dimen/margin_base"
+        android:text="@string/regular_trip_add"
+        android:textAppearance="@style/MwmTextAppearance.Body2"
+        android:textColor="?colorAccent" />
     </LinearLayout>
   </androidx.core.widget.NestedScrollView>
 </LinearLayout>

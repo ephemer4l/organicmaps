@@ -389,6 +389,17 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
       HvvTripStore.delete(context);
   }
 
+  /** Follows a connection that was found before the app was opened, unless it's over by now. */
+  @MainThread
+  static boolean follow(@NonNull Context context, @NonNull HvvTripStore.Saved found)
+  {
+    final HvvTripStore.Saved left = found.at(System.currentTimeMillis());
+    if (left == null)
+      return false;
+    final TransitSource source = TransitSource.byId(context, left.mSourceId);
+    return start(context, left.mRoute, left.mTour, left.mStay, source, left.mMadeUp);
+  }
+
   /** Stops following. */
   @MainThread
   public static void stop(@NonNull Context context)

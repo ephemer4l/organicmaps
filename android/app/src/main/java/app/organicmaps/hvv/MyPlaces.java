@@ -79,6 +79,7 @@ final class MyPlaces
     else
       places.add(place);
     store(context, places);
+    RegularTrips.onPlaceChanged(context, place.mId);
   }
 
   static void remove(@NonNull Context context, @NonNull String id)
@@ -90,6 +91,7 @@ final class MyPlaces
         places.add(place);
     }
     store(context, places);
+    RegularTrips.onPlaceChanged(context, id);
   }
 
   private static void store(@NonNull Context context, @NonNull List<MyPlace> places)
