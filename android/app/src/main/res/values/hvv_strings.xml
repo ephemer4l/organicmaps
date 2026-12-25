@@ -277,6 +277,28 @@
   <string name="hvv_step_stay_on">Stay on the %1$s to %2$s</string>
   <!-- %1$d is minutes. -->
   <string name="hvv_replan_later">%1$d min later than planned</string>
+  <!-- Updates of the app itself, from its repository on GitHub. The settings and a notification channel have this name. -->
+  <string name="hvv_update_channel">App updates</string>
+  <string name="hvv_update_automatic">Update automatically</string>
+  <string name="hvv_update_automatic_text">The app looks for a new version once a day on Wi-Fi, and it installs it while you don\'t use the app.</string>
+  <string name="hvv_update_look">Look for an update</string>
+  <!-- %1$s is a version such as 2026.12.25-45. -->
+  <string name="hvv_update_version">This is version %1$s.</string>
+  <!-- %1$s is a day and a time. -->
+  <string name="hvv_update_looked_at">Last looked on %1$s</string>
+  <string name="hvv_update_looking">Looking…</string>
+  <string name="hvv_update_none">You have the newest version.</string>
+  <!-- %1$s is a version and %2$s its size. -->
+  <string name="hvv_update_offer">Version %1$s is out (%2$s)</string>
+  <string name="hvv_update_install">Install</string>
+  <string name="hvv_update_downloading">Downloading. The app closes when the new version is installed.</string>
+  <string name="hvv_update_installed">Updated to %1$s</string>
+  <string name="hvv_update_ready">An update is ready</string>
+  <string name="hvv_update_ready_text">Tap to install it.</string>
+  <!-- %1$s is a version. -->
+  <string name="hvv_update_allow_text">Tap to let the app install version %1$s. You only have to allow it once.</string>
+  <string name="hvv_update_failed">The app couldn\'t be updated</string>
+  <string name="hvv_update_other_key">The new version is signed with another key. Uninstall this app, and install the new one by hand once.</string>
   <!-- Added to a new plan that was made without a network. -->
   <string name="hvv_replan_offline">No signal, so this goes by the timetable.</string>
 </resources>

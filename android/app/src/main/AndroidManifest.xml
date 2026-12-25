@@ -38,6 +38,9 @@
     the application must request the Manifest.permission.WAKE_LOCK permission.
   //-->
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
+  <!-- Only the builds that keep themselves up to date use these two, for installing their own updates. -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+  <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
@@ -558,6 +561,13 @@
       android:enabled="true"
       android:stopWithTask="false"
       />
+
+    <receiver android:name=".hvv.AppUpdateReceiver"
+      android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+      </intent-filter>
+    </receiver>
 
     <activity
       android:name=".widget.TrackRecordingStartActivity"

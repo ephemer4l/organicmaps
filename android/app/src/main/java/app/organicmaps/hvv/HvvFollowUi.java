@@ -131,6 +131,7 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
   public void onStart(@NonNull LifecycleOwner owner)
   {
     OfflineUpdater.checkIfDue(mActivity);
+    AppUpdateWork.schedule(mActivity);
     HvvTripService.addListener(this);
     HvvTripService.setWatched(mActivity, true);
     mWasFollowing = HvvTripService.isFollowing();
@@ -150,6 +151,7 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
     mHandler.removeCallbacks(mStep);
     // They would stand still where they are until the map is back.
     mVehicles.clear();
+    AppUpdateWork.installSoon(mActivity);
   }
 
   @Override

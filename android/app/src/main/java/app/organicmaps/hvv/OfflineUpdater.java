@@ -6,24 +6,11 @@ import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
-import app.organicmaps.BuildConfig;
 import app.organicmaps.sdk.util.concurrency.UiThread;
 import app.organicmaps.sdk.util.log.Logger;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
-import java.security.DigestInputStream;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.List;
-import java.util.Locale;
-import java.util.zip.GZIPInputStream;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -44,9 +31,6 @@ final class OfflineUpdater
   private static final long RETRY_INTERVAL_MS = 60 * 60_000L;
   /** Without a timetable for the day this far ahead, the app looks for one on mobile data too. */
   private static final long NEEDED_AHEAD_MS = 3 * 24 * 60 * 60_000L;
-  private static final int CONNECT_TIMEOUT_MS = 15_000;
-  private static final int READ_TIMEOUT_MS = 30_000;
-  private static final int MAX_INFO_BYTES = 64 * 1024;
   private static final long MAX_UNPACKED_BYTES = 256L * 1024 * 1024;
   private static final String PREFS_NAME = "hvv_timetable";
   private static final String PREF_CHECKED_AT = "checked_at";
@@ -114,7 +98,7 @@ final class OfflineUpdater
     final String sha256;
     try
     {
-      final JSONObject info = new JSONObject(readInfo(baseUrl + FILE + ".json"));
+      final JSONObject info = new JSONObject(HvvDownload.text(baseUrl + FILE + ".json"));
       feed = info.getString("feed");
       packedAt = info.getLong("packed_at");
       sha256 = info.getString("sha256");
@@ -128,7 +112,7 @@ final class OfflineUpdater
 
     final File partial = store.partialFile();
     final long started = System.currentTimeMillis();
-    final String found = download(baseUrl + FILE + ".bin.gz", partial);
+    final String found = HvvDownload.file(baseUrl + FILE + ".bin.gz", partial, MAX_UNPACKED_BYTES, true);
     if (!found.equalsIgnoreCase(sha256))
       throw new IOException("The timetable came with another content than announced");
     store.install(partial);
@@ -145,91 +129,5 @@ final class OfflineUpdater
         return false;
     }
     return true;
-  }
-
-  @WorkerThread
-  @NonNull
-  private static String readInfo(@NonNull String url) throws IOException
-  {
-    final HttpURLConnection connection = open(url);
-    try (InputStream in = connection.getInputStream())
-    {
-      final ByteArrayOutputStream out = new ByteArrayOutputStream();
-      copy(in, out, MAX_INFO_BYTES);
-      return new String(out.toByteArray(), StandardCharsets.UTF_8);
-    }
-    finally
-    {
-      connection.disconnect();
-    }
-  }
-
-  /**
-   * Downloads a compressed file and writes it unpacked.
-   *
-   * @return the SHA-256 of the compressed file in hexadecimal.
-   */
-  @WorkerThread
-  @NonNull
-  private static String download(@NonNull String url, @NonNull File file) throws IOException
-  {
-    final MessageDigest digest;
-    try
-    {
-      digest = MessageDigest.getInstance("SHA-256");
-    }
-    catch (NoSuchAlgorithmException e)
-    {
-      throw new IOException(e);
-    }
-    final HttpURLConnection connection = open(url);
-    try (InputStream raw = new DigestInputStream(connection.getInputStream(), digest);
-         OutputStream out = new FileOutputStream(file))
-    {
-      copy(new GZIPInputStream(raw, 1 << 16), out, MAX_UNPACKED_BYTES);
-      // The hash takes in every byte of the file, also any that come after the packed data.
-      copy(raw, new ByteArrayOutputStream(), MAX_INFO_BYTES);
-    }
-    finally
-    {
-      connection.disconnect();
-    }
-    final StringBuilder hex = new StringBuilder();
-    for (byte b : digest.digest())
-      hex.append(String.format(Locale.ROOT, "%02x", b & 0xFF));
-    return hex.toString();
-  }
-
-  @WorkerThread
-  @NonNull
-  private static HttpURLConnection open(@NonNull String url) throws IOException
-  {
-    final HttpURLConnection connection = (HttpURLConnection) URI.create(url).toURL().openConnection();
-    connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-    connection.setReadTimeout(READ_TIMEOUT_MS);
-    connection.setUseCaches(false);
-    connection.setRequestProperty("User-Agent", "OrganicMaps-HVV/" + BuildConfig.VERSION_NAME);
-    // The timetable is compressed already, and the hash is that of the file as it is.
-    connection.setRequestProperty("Accept-Encoding", "identity");
-    final int status = connection.getResponseCode();
-    if (status != HttpURLConnection.HTTP_OK)
-    {
-      connection.disconnect();
-      throw new IOException("HTTP " + status + " for " + url);
-    }
-    return connection;
-  }
-
-  private static void copy(@NonNull InputStream in, @NonNull OutputStream out, long maxBytes) throws IOException
-  {
-    final byte[] buffer = new byte[1 << 16];
-    long total = 0;
-    for (int n = in.read(buffer); n >= 0; n = in.read(buffer))
-    {
-      total += n;
-      if (total > maxBytes)
-        throw new IOException("More data than expected");
-      out.write(buffer, 0, n);
-    }
   }
 }

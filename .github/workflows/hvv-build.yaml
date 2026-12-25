@@ -76,7 +76,11 @@ jobs:
         env:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
-        run: ./gradlew -Parm64 assembleFdroidRelease
+          # Where the app looks for updates of itself. Without the publish job, there are none.
+          UPDATES: >-
+            ${{ vars.HVV_PUBLISH_APP == 'true' && github.ref == 'refs/heads/hvv'
+            && format('{0}/{1}/releases/download/hvv-app/', github.server_url, github.repository) || '' }}
+        run: ./gradlew -Parm64 -PhvvUpdates="$UPDATES" assembleFdroidRelease
 
       - name: Upload apk
         uses: actions/upload-artifact@v7
@@ -128,3 +132,59 @@ jobs:
           if-no-files-found: error
           # The longest that GitHub keeps artifacts of a public repository.
           retention-days: 90
+
+  # Puts the APK into the hvv-app release, where the app looks for updates of itself. Everybody can download it from
+  # there, so this only runs if the repository variable HVV_PUBLISH_APP is "true".
+  publish:
+    name: Publish
+    needs: sign
+    if: vars.HVV_PUBLISH_APP == 'true' && github.ref == 'refs/heads/hvv'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout the script
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/hvv
+
+      - name: Download apk
+        uses: actions/download-artifact@v8
+        with:
+          name: organicmaps-hvv-fdroid-release
+          path: apk
+
+      # The first build that is published has nothing to compare with.
+      - name: Describe it
+        shell: bash
+        run: |
+          gh release download hvv-app --pattern hvv-app.json --dir published || true
+          touch changes.txt
+          if [ -s published/hvv-app.json ]; then
+            before=$(jq -r .commit published/hvv-app.json)
+            gh api "repos/$GH_REPO/compare/$before...$GITHUB_SHA" \
+              --jq '.commits[].commit.message | split("\n")[0]' > changes.txt || true
+          fi
+          .github/hvv/describe_app.py "$(find apk -name '*.apk' | head -n 1)" "$GITHUB_SHA" changes.txt new
+
+      # The description goes last, so an app that reads it finds the file it describes. The two builds before this one
+      # stay for a phone that has just read the old description, and for going back by hand.
+      - name: Publish it
+        shell: bash
+        run: |
+          if gh release view hvv-app > /dev/null 2>&1; then
+            gh release edit hvv-app --notes-file new/notes.md
+          else
+            gh release create hvv-app --prerelease --target "$GITHUB_SHA" --title 'HVV Organic Maps' \
+              --notes-file new/notes.md
+          fi
+          gh release upload hvv-app new/*.apk --clobber
+          gh release upload hvv-app new/hvv-app.json --clobber
+          gh release view hvv-app --json assets \
+            --jq '.assets | map(select(.name | endswith(".apk"))) | sort_by(.createdAt) | .[:-3][].name' |
+            while read -r name; do
+              gh release delete-asset hvv-app "$name" --yes
+            done
