@@ -8,6 +8,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.StringRes;
 import app.organicmaps.MwmApplication;
 import app.organicmaps.R;
+import app.organicmaps.hvv.MyPlacesUi;
 import app.organicmaps.util.ThemeUtils;
 
 public class PlacePageButtonFactory
@@ -103,6 +104,11 @@ public class PlacePageButtonFactory
       {
         titleId = R.string.avoid_difficult_trails;
         yield R.drawable.ic_avoid_difficult_trails;
+      }
+      case MY_PLACE ->
+      {
+        titleId = R.string.my_places;
+        yield MyPlacesUi.getPickIcon();
       }
       case MORE ->
       {

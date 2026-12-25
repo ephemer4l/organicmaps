@@ -69,6 +69,8 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
       mHandler.postDelayed(this, STEP_MS);
     }
   };
+  @NonNull
+  private final MyPlacesUi mPlaces;
   private boolean mWasFollowing;
   /** The guide was asked for before it could be shown: before following resumed, or before the activity started. */
   private boolean mGuidePending;
@@ -77,6 +79,7 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
   public HvvFollowUi(@NonNull MwmActivity activity)
   {
     mActivity = activity;
+    mPlaces = new MyPlacesUi(activity);
     mButton = activity.findViewById(R.id.hvv_follow_chip);
     mLine = mButton.findViewById(R.id.hvv_follow_chip_line);
     mText = mButton.findViewById(R.id.hvv_follow_chip_text);
@@ -115,12 +118,16 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
     showPendingGuide();
     // A connection that was over by now has no guide to show later.
     mGuidePending = false;
+    mPlaces.onMapReady();
   }
 
   /** Opens the guide if the app was opened from the notification of following. */
   public void onIntent(@Nullable Intent intent)
   {
-    if (intent == null || !ACTION_SHOW_GUIDE.equals(intent.getAction()))
+    if (intent == null)
+      return;
+    mPlaces.onIntent(intent);
+    if (!ACTION_SHOW_GUIDE.equals(intent.getAction()))
       return;
     // The guide opens only once, and an activity made again with the same intent doesn't open it again.
     intent.setAction(null);
@@ -153,6 +160,12 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
     // They would stand still where they are until the map is back.
     mVehicles.clear();
     AppUpdateWork.installSoon(mActivity);
+  }
+
+  @Override
+  public void onDestroy(@NonNull LifecycleOwner owner)
+  {
+    mPlaces.onDestroy();
   }
 
   @Override

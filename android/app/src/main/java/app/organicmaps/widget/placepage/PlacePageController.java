@@ -32,6 +32,7 @@ import app.organicmaps.R;
 import app.organicmaps.api.Const;
 import app.organicmaps.bookmarks.ChooseBookmarkCategoryFragment;
 import app.organicmaps.hvv.HvvStops;
+import app.organicmaps.hvv.MyPlacesUi;
 import app.organicmaps.intent.Factory;
 import app.organicmaps.sdk.ChoosePositionMode;
 import app.organicmaps.sdk.Framework;
@@ -519,6 +520,7 @@ public class PlacePageController
     case TRACK_DELETE -> onTrackRemoveClicked();
     case TRACK_RECORDING_SAVE -> mPlacePageListener.onTrackRecordingSaved();
     case TRACK_RECORDING_DELETE -> mPlacePageListener.onTrackRecordingCancelled();
+    case MY_PLACE -> onMyPlaceBtnClicked();
     case BACK -> onBackBtnClicked();
     case ROUTE_FROM -> onRouteFromBtnClicked();
     case ROUTE_TO -> onRouteToBtnClicked();
@@ -602,6 +604,12 @@ public class PlacePageController
         .putExtra(Const.EXTRA_ZOOM_LEVEL, Framework.nativeGetDrawScale());
     requireActivity().setResult(Activity.RESULT_OK, result);
     requireActivity().finish();
+  }
+
+  private void onMyPlaceBtnClicked()
+  {
+    if (mMapObject != null)
+      MyPlacesUi.onPicked((MwmActivity) requireActivity(), mMapObject);
   }
 
   private void onRouteFromBtnClicked()
@@ -790,6 +798,13 @@ public class PlacePageController
                                                : PlacePageButtons.ButtonType.BOOKMARK_SAVE);
         }
       }
+    }
+    if (MyPlacesUi.isPicking() && !mapObject.isTrackRecording() && !(mapObject instanceof Track))
+    {
+      // It takes the place of the button for bookmarks, which would say almost the same.
+      buttons.remove(PlacePageButtons.ButtonType.BOOKMARK_SAVE);
+      buttons.remove(PlacePageButtons.ButtonType.BOOKMARK_DELETE);
+      buttons.add(0, PlacePageButtons.ButtonType.MY_PLACE);
     }
     mViewModel.setCurrentButtons(buttons);
   }

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="0dp"
+  android:layout_height="wrap_content"
+  android:layout_columnWeight="1"
+  android:background="?selectableItemBackgroundBorderless"
+  android:gravity="center_horizontal"
+  android:orientation="vertical"
+  android:padding="@dimen/margin_half">
+
+  <ImageView
+    android:id="@+id/my_place_image"
+    android:layout_width="56dp"
+    android:layout_height="56dp"
+    android:importantForAccessibility="no"
+    android:padding="14dp"
+    android:scaleType="fitCenter"
+    tools:background="#1565C0"
+    tools:src="@drawable/ic_place_home" />
+
+  <TextView
+    android:id="@+id/my_place_title"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="@dimen/margin_quarter"
+    android:ellipsize="end"
+    android:maxLines="2"
+    android:textAlignment="center"
+    android:textAppearance="@style/MwmTextAppearance.Body3.Primary"
+    tools:text="Home" />
+</LinearLayout>

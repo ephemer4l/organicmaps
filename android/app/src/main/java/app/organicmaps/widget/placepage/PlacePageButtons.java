@@ -17,6 +17,7 @@ import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModelProvider;
 import app.organicmaps.R;
+import app.organicmaps.hvv.MyPlacesUi;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.util.Graphics;
 import app.organicmaps.util.ThemeUtils;
@@ -143,9 +144,9 @@ public final class PlacePageButtons extends Fragment implements Observer<List<Pl
       return type == ButtonType.TRACK_NAVIGATE;
     return switch (type)
     {
-      case ROUTE_ADD, ROUTE_APPEND, ROUTE_REPLACE -> true;
+      case ROUTE_ADD, ROUTE_APPEND, ROUTE_REPLACE, MY_PLACE -> true;
       case ROUTE_FROM -> needsStart;
-      case ROUTE_TO -> !needsStart && !buttons.contains(ButtonType.ROUTE_ADD);
+      case ROUTE_TO -> !needsStart && !buttons.contains(ButtonType.ROUTE_ADD) && !buttons.contains(ButtonType.MY_PLACE);
       default -> false;
     };
   }
@@ -159,7 +160,10 @@ public final class PlacePageButtons extends Fragment implements Observer<List<Pl
     ImageView icon = parent.findViewById(R.id.icon);
     TextView title = parent.findViewById(R.id.title);
 
-    title.setText(current.getTitle());
+    if (current.getType() == ButtonType.MY_PLACE)
+      title.setText(MyPlacesUi.getPickText(context));
+    else
+      title.setText(current.getTitle());
     @AttrRes
     final int tint;
     if (isPrimary)
@@ -206,6 +210,7 @@ public final class PlacePageButtons extends Fragment implements Observer<List<Pl
     ROUTE_AVOID_DIFFICULT_TRAILS,
     TRACK_RECORDING_SAVE,
     TRACK_RECORDING_DELETE,
+    MY_PLACE,
     MORE
   }
 

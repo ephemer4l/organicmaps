@@ -4,6 +4,6 @@
   xmlns:app="http://schemas.android.com/apk/res-auto"
   android:id="@+id/help_button"
   style="@style/MwmWidget.MapButton.Square"
-  android:contentDescription="@string/help"
+  android:contentDescription="@string/my_places"
   app:shapeAppearanceOverlay="@style/MwmWidget.MapButton.Square"
-  app:srcCompat="@drawable/ic_question_mark" />
+  app:srcCompat="@drawable/ic_place_home" />

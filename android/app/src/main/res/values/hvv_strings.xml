@@ -301,4 +301,36 @@
   <string name="hvv_update_other_key">The new version is signed with another key. Uninstall this app, and install the new one by hand once.</string>
   <!-- Added to a new plan that was made without a network. -->
   <string name="hvv_replan_offline">No signal, so this goes by the timetable.</string>
+  <!-- The places that the user often goes to. -->
+  <string name="my_places">My places</string>
+  <string name="my_places_hint">Hold a place to change it.</string>
+  <string name="my_places_waiting">Looking for your position…</string>
+  <string name="my_place_add">Add</string>
+  <string name="my_place_add_title">Add a place</string>
+  <string name="my_place_edit_title">Change the place</string>
+  <string name="my_place_name">Name</string>
+  <string name="my_place_find">Find it on the map</string>
+  <string name="my_place_here">I\'m there now</string>
+  <string name="my_place_move">Move it</string>
+  <!-- Gym, and what the button on the page of a place says -->
+  <string name="my_place_find_hint">Search for %1$s or tap it on the map. Then choose “%2$s”.</string>
+  <string name="my_place_set">Use as %1$s</string>
+  <string name="my_place_saved">%1$s is saved</string>
+  <string name="my_place_no_position">Your position isn\'t known yet.</string>
+  <string name="my_place_home">Home</string>
+  <string name="my_place_work">Work</string>
+  <string name="my_place_university">University</string>
+  <string name="my_place_market">Market</string>
+  <string name="my_place_gym">Gym</string>
+  <string name="my_place_friends">Friends</string>
+  <string name="my_place_family">Family</string>
+  <string name="my_place_cafe">Café</string>
+  <string name="my_place_restaurant">Restaurant</string>
+  <string name="my_place_doctor">Doctor</string>
+  <string name="my_place_library">Library</string>
+  <string name="my_place_park">Park</string>
+  <string name="my_place_pool">Pool</string>
+  <string name="my_place_music">Music</string>
+  <string name="my_place_station">Station</string>
+  <string name="my_place_star">Favorite</string>
 </resources>

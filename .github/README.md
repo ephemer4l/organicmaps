@@ -16,6 +16,7 @@ I wanted HVV's live departures and connections on the map that I already use. I 
 - Stops on the way, such as a shop, in route planning and while you follow a connection. You say how long you want to stay, or that you don't know yet. The app gets you there, tells you when to leave, and plans the way on.
 - The bus or train that you wait for, moving on the map. HVV doesn't publish where its vehicles are, so the app works it out from the live times at their stops.
 - Walks at your own pace. The app learns it while it guides you on foot, and it uses it for walking times, for when to leave, for changes, and for new connections.
+- Your places, such as home, work, or the gym, behind one button on the map. A tap plans the way there from where you are. Holding the app's icon shows the first four as well. They stay on the phone.
 - Disruptions on the rides that they affect.
 - Planning without internet in the HVV area, with HVV's timetable on the phone. The walks follow the streets on the downloaded maps.
 - A location arrow that also uses the gyroscope, so it points in the right direction more often.

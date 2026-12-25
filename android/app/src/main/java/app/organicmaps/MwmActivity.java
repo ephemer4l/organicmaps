@@ -63,6 +63,7 @@ import app.organicmaps.editor.OsmLoginActivity;
 import app.organicmaps.help.HelpActivity;
 import app.organicmaps.hvv.HvvFollowUi;
 import app.organicmaps.hvv.HvvStops;
+import app.organicmaps.hvv.MyPlacesUi;
 import app.organicmaps.intent.Factory;
 import app.organicmaps.intent.IntentProcessor;
 import app.organicmaps.location.TrackRecordingService;
@@ -882,7 +883,11 @@ public class MwmActivity extends BaseMwmFragmentActivity
       closeFloatingPanels();
       showBottomSheet(MAIN_MENU_ID);
     }
-    case help -> showHelp();
+    case help ->
+    {
+      closeFloatingPanels();
+      MyPlacesUi.show(this);
+    }
     case trackRecordingStatus -> toggleTrackRecordingPP();
     }
   }
@@ -2285,6 +2290,8 @@ public class MwmActivity extends BaseMwmFragmentActivity
       if (!TextUtils.isEmpty(mDonatesUrl))
         items.add(new MenuBottomSheetItem(R.string.donate, R.drawable.ic_donate, this::onDonateOptionSelected));
       items.add(new MenuBottomSheetItem(R.string.settings, R.drawable.ic_settings, this::onSettingsOptionSelected));
+      // Its place on the map belongs to the user's places.
+      items.add(new MenuBottomSheetItem(R.string.help, R.drawable.ic_question_mark, this::showHelp));
       items.add(new MenuBottomSheetItem(R.string.start_track_recording, R.drawable.ic_track_recording_off, -1,
                                         this::onTrackRecordingOptionSelected));
       items.add(new MenuBottomSheetItem(R.string.share_my_location, R.drawable.ic_share,
