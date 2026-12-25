@@ -62,7 +62,7 @@ final class HvvTourPlanner
     {
       final List<GtiRoute> routes = isLater ? offline.getRoutes(start, to, HvvConnections.MAX_CONNECTIONS, options)
                                             : offline.getRoutesOn(ride, board, start, to, gone);
-      return new HvvConnections.Found(routes, null, offline);
+      return new HvvConnections.Found(HvvCurbs.apply(routes, start, to, offline), null, offline);
     }
     catch (GtiException | RuntimeException e)
     {

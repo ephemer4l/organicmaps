@@ -24,6 +24,13 @@ JNIEXPORT void Java_app_organicmaps_sdk_hvv_HvvWalks_nativePrepare(JNIEnv *, jcl
   g_finder = new hvv::WalkFinder(dataSource, framework.GetCountryInfoGetter(), framework.GetStorage());
 }
 
+JNIEXPORT jboolean Java_app_organicmaps_sdk_hvv_HvvWalks_nativeIsDrivingOnLeft(JNIEnv *, jclass, jdouble lat,
+                                                                               jdouble lon)
+{
+  auto const * finder = g_finder.load();
+  return finder != nullptr && finder->IsDrivingOnLeft(ms::LatLon(lat, lon));
+}
+
 JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_hvv_HvvWalks_nativeFind(JNIEnv * env, jclass, jdouble fromLat,
                                                                         jdouble fromLon, jdouble toLat, jdouble toLon)
 {

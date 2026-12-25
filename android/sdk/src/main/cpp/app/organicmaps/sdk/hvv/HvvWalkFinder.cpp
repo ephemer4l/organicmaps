@@ -45,7 +45,7 @@ std::optional<WalkFinder::Path> WalkFinder::Find(ms::LatLon const & from, ms::La
   auto const finish = mercator::FromLatLon(to);
 
   std::lock_guard lock(m_mutex);
-  if (!HasMap(start) || !HasMap(finish))
+  if (!GetMap(start).IsAlive() || !GetMap(finish).IsAlive())
     return std::nullopt;
 
   // The ferries are public transport themselves.
@@ -81,15 +81,22 @@ std::optional<WalkFinder::Path> WalkFinder::Find(ms::LatLon const & from, ms::La
   return path;
 }
 
-bool WalkFinder::HasMap(m2::PointD const & point) const
+bool WalkFinder::IsDrivingOnLeft(ms::LatLon const & place) const
+{
+  auto const map = GetMap(mercator::FromLatLon(place));
+  return map.IsAlive() && map.GetInfo()->GetRegionData().Get(feature::RegionData::RD_DRIVING) == "l";
+}
+
+MwmSet::MwmId WalkFinder::GetMap(m2::PointD const & point) const
 {
   platform::CountryFile const country(m_countries.GetRegionCountryId(point));
   if (country.IsEmpty())
-    return false;
-  if (m_dataSource.GetMwmIdByCountryFile(country).IsAlive())
-    return true;
+    return {};
+  auto const map = m_dataSource.GetMwmIdByCountryFile(country);
+  if (map.IsAlive())
+    return map;
   // An old map may cover the whole of what is split into regions now.
   platform::CountryFile const parent(m_storage.GetParentIdFor(country.GetName()));
-  return !parent.IsEmpty() && m_dataSource.GetMwmIdByCountryFile(parent).IsAlive();
+  return parent.IsEmpty() ? MwmSet::MwmId() : m_dataSource.GetMwmIdByCountryFile(parent);
 }
 }  // namespace hvv

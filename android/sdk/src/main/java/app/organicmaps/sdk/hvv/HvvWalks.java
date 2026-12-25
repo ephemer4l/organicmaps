@@ -25,4 +25,8 @@ public final class HvvWalks
   @WorkerThread
   @Nullable
   public static native double[] nativeFind(double fromLat, double fromLon, double toLat, double toLon);
+
+  /** Whether vehicles drive on the left at a place, as far as the downloaded maps know. */
+  @WorkerThread
+  public static native boolean nativeIsDrivingOnLeft(double lat, double lon);
 }

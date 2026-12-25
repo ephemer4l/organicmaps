@@ -214,6 +214,25 @@ public final class GtiLeg
                       mFromStopId, mToStopId, mStreetName, mSurfacePoint, mLevelsKnown, mNotices, mCourse);
   }
 
+  /**
+   * The same walk along another way.
+   *
+   * @param seconds how long it takes.
+   * @param fromBegin whether it begins when it did and ends at another time, or the other way round.
+   */
+  @NonNull
+  GtiLeg withWay(@NonNull double[] path, long seconds, boolean fromBegin)
+  {
+    final long known = fromBegin ? mDepartureMillis : mArrivalMillis;
+    final int delay = fromBegin ? mDepartureDelaySeconds : mArrivalDelaySeconds;
+    if (known == UNKNOWN_TIME)
+      return withPath(path);
+    return new GtiLeg(mType, mLine, mDirection, mFromName, mToName, mPlatform,
+                      fromBegin ? known : known - seconds * 1000, fromBegin ? known + seconds * 1000 : known, delay,
+                      delay, mCancelled, path, mColor, mStops, mTripId, mFromStopId, mToStopId, mStreetName,
+                      mSurfacePoint, mLevelsKnown, mNotices, mCourse);
+  }
+
   /** The same leg with the stops that the ride calls at on the way. */
   @NonNull
   public GtiLeg withStops(@Nullable List<Stop> stops)

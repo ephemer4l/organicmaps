@@ -33,8 +33,12 @@ public:
   // may ask, and one waits for the other.
   std::optional<Path> Find(ms::LatLon const & from, ms::LatLon const & to);
 
+  // Whether vehicles drive on the left at a place. Without its map, they are taken to drive on the right.
+  bool IsDrivingOnLeft(ms::LatLon const & place) const;
+
 private:
-  bool HasMap(m2::PointD const & point) const;
+  // The map that covers a point, or a dead id if it isn't downloaded.
+  MwmSet::MwmId GetMap(m2::PointD const & point) const;
 
   DataSource & m_dataSource;
   storage::CountryInfoGetter const & m_countries;
