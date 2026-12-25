@@ -189,6 +189,13 @@ final class HvvTrip
   static final long SEARCH_FIX_MS = 120_000;
   /** Being told to get off at a stop gives the user at least this long before the vehicle is there. */
   static final long REACT_MS = 60_000;
+  /** The times are whole minutes, so a vehicle that is up to this much later or earlier than them is in time. */
+  static final long MAX_LATE_IN_TIME_MS = 75_000;
+  static final long MAX_EARLY_IN_TIME_MS = 60_000;
+  /** Half of the minute that the times leave open. */
+  static final long HALF_MINUTE_MS = 30_000;
+  /** What the positions tell about how late the vehicle is counts for this long. */
+  static final long LAG_FOR_MS = 2 * 60_000;
   /** Where a vehicle is only matters from this long before it leaves the stop where it is boarded. */
   static final long VEHICLE_EARLY_MS = 30 * 60_000;
 
@@ -256,6 +263,19 @@ final class HvvTrip
   private double mRidingFrom;
   private long mRidingFromAt;
   private long mRidingSince;
+
+  /**
+   * How much later than by its latest times the vehicle that the user is on runs, as their positions show. The source
+   * may hear of it late or not at all.
+   */
+  private long mLag;
+  /** When the position was taken that showed it, or 0. */
+  private long mLagAt;
+  /** The way of a ride whose source hasn't told the way of its vehicle, and the ride. */
+  @Nullable
+  private HvvCourse mOwnCourse;
+  @Nullable
+  private GtiLeg mOwnCourseRide;
 
   /** How fast the user walks, and how fast whoever planned the connection took them to walk, in meters per second. */
   private double mPace = HvvPace.USUAL;
@@ -402,6 +422,9 @@ final class HvvTrip
     {
       if (mRides[k] != index)
         continue;
+      // How late the vehicle runs has to be compared with the new times.
+      if (k == mRide)
+        mLagAt = 0;
       if (moved)
       {
         mRidePaths[k] = pathOf(leg);
@@ -482,7 +505,7 @@ final class HvvTrip
   {
     if (mRide >= mRides.length || !mOnBoard)
       return null;
-    final GtiLeg leg = rideLeg(mRide);
+    final GtiLeg leg = getExpectedRide(mRide);
     final List<GtiLeg.Stop> stops = leg.getStops();
     final int count = stops == null ? 0 : stops.size();
     for (int i = 0; i < count; i++)
@@ -570,6 +593,7 @@ final class HvvTrip
       }
 
       observeStops(mRide, now);
+      measureLag(now);
       final Projection seen = seenOnRide(mRide, now);
       if (!mGetOffGiven[mRide] && isGetOffDue(mRide, seen, now))
       {
@@ -732,6 +756,17 @@ final class HvvTrip
     return mLegs.get(mRides[ride]);
   }
 
+  /**
+   * A ride with the times to expect. These are its latest ones, and for the ride that the user is on, their own
+   * position tells how late it really is.
+   */
+  @NonNull
+  GtiLeg getExpectedRide(int ride)
+  {
+    final GtiLeg leg = rideLeg(ride);
+    return ride != mRide || !mOnBoard || mLag == 0 ? leg : leg.runningLater(mLag, Math.max(0, mReached[ride]));
+  }
+
   /** The index among the legs of a ride. */
   int legIndexOf(int ride)
   {
@@ -871,7 +906,7 @@ final class HvvTrip
   {
     if (mRides.length == 0)
       return mLegs.isEmpty() ? GtiLeg.UNKNOWN_TIME : mLegs.get(mLegs.size() - 1).getArrivalMillis();
-    final long arrival = rideLeg(mRides.length - 1).getArrivalMillis();
+    final long arrival = getExpectedRide(mRides.length - 1).getArrivalMillis();
     if (arrival == GtiLeg.UNKNOWN_TIME)
       return GtiLeg.UNKNOWN_TIME;
     long walk = 0;
@@ -898,9 +933,9 @@ final class HvvTrip
   }
 
   /**
-   * When the next thing happens for a countdown: the moment to leave, the next ride's departure, the alert to get off,
-   * the arrival at the stop to get off at or the arrival at the destination. It is {@link GtiLeg#UNKNOWN_TIME} if the
-   * timetable doesn't say.
+   * When the next thing happens for a countdown: the moment to leave, the next ride's departure, the arrival at the
+   * stop to get off at or the arrival at the destination. It is {@link GtiLeg#UNKNOWN_TIME} if the timetable doesn't
+   * say.
    */
   long getNextEventMillis(long now)
   {
@@ -912,11 +947,7 @@ final class HvvTrip
     case AT_STOP:
     case CHANGE: return rideLeg(mRide).getDepartureMillis();
     case RIDE:
-    {
-      final long getOff = getGetOffMillis(mRide);
-      return getOff != GtiLeg.UNKNOWN_TIME && getOff > now ? getOff : rideLeg(mRide).getArrivalMillis();
-    }
-    case GET_OFF: return rideLeg(mRide).getArrivalMillis();
+    case GET_OFF: return getExpectedRide(mRide).getArrivalMillis();
     case TO_DEST: return getEndMillis();
     default: return GtiLeg.UNKNOWN_TIME;
     }
@@ -943,7 +974,7 @@ final class HvvTrip
         next = earliest(next, ride.getDepartureMillis(), now);
       if (!mGetOffGiven[mRide])
         next = earliest(next, getGetOffMillis(mRide), now);
-      next = earliest(next, ride.getArrivalMillis(), now);
+      next = earliest(next, getExpectedRide(mRide).getArrivalMillis(), now);
     }
     else if (!mUsesPosition)
       next = earliest(next, getEndMillis(), now);
@@ -1022,7 +1053,7 @@ final class HvvTrip
    */
   int getStopsLeft(int ride, long now)
   {
-    final List<GtiLeg.Stop> stops = rideLeg(ride).getStops();
+    final List<GtiLeg.Stop> stops = getExpectedRide(ride).getStops();
     if (stops == null)
       return -1;
     final Projection seen = seenOnRide(ride, now);
@@ -1058,7 +1089,7 @@ final class HvvTrip
       return false;
     if (stop + 1 <= mReached[ride])
       return true;
-    final List<GtiLeg.Stop> stops = rideLeg(ride).getStops();
+    final List<GtiLeg.Stop> stops = getExpectedRide(ride).getStops();
     if (stops == null || stop >= stops.size())
       return false;
     final long leave = stops.get(stop).getLeaveMillis();
@@ -1074,6 +1105,9 @@ final class HvvTrip
     final long departure = rideLeg(ride + 1).getDepartureMillis();
     if (arrival == GtiLeg.UNKNOWN_TIME || departure == GtiLeg.UNKNOWN_TIME)
       return Long.MAX_VALUE;
+    // Only a vehicle that is late for sure puts a change at risk, and not one that the user may still be waiting for.
+    final boolean isUnderWay = ride == mRide && mOnBoard && (mReached[ride] > 0 || mSeenAlong[ride] > STOP_NEAR_M);
+    final long late = isUnderWay ? Math.max(0, mLag - HALF_MINUTE_MS) : 0;
     long walk = 0;
     for (GtiLeg leg : legsAfter(ride))
     {
@@ -1085,7 +1119,7 @@ final class HvvTrip
       final long byPlan = getWalkMillis(leg);
       walk += byPlan > 0 ? Math.min(byPlan, byLength) : byLength;
     }
-    return departure - arrival - walk;
+    return departure - arrival - late - walk;
   }
 
   /**
@@ -1181,6 +1215,38 @@ final class HvvTrip
     mAtStopAt = 0;
     mRidingFromAt = 0;
     mRidingSince = 0;
+    mLag = 0;
+    mLagAt = 0;
+  }
+
+  /** Finds out from the user's position how late the vehicle is that they are on. */
+  private void measureLag(long now)
+  {
+    if (now - mLagAt > LAG_FOR_MS)
+      mLag = 0;
+    // In a tunnel, the last position seems to show a vehicle that gets later and later.
+    if (mFixTime == mLagAt || !hasFix(now, GOOD_ACCURACY_M) || mFixTime - mJitteredAt > JITTER_MS)
+      return;
+    final GtiLeg ride = rideLeg(mRide);
+    HvvCourse course = ride.getCourse();
+    if (course == null)
+    {
+      if (mOwnCourseRide != ride)
+        mOwnCourse = HvvCourse.ofRide(ride);
+      mOwnCourseRide = ride;
+      course = mOwnCourse;
+    }
+    final Long late = course == null ? null
+                                     : course.getLateness(mFixLat, mFixLon, mFixTime,
+                                                          course.getBoard() + Math.max(0, mReached[mRide] - 1));
+    if (late == null)
+      return;
+    // Small differences would only make the countdown jump.
+    final long inTime = mLag > 0 ? MAX_LATE_IN_TIME_MS - HALF_MINUTE_MS : MAX_LATE_IN_TIME_MS;
+    final long lag = late > inTime ? late - HALF_MINUTE_MS : late < -MAX_EARLY_IN_TIME_MS ? late : 0;
+    if (lag == 0 || mLag == 0 || Math.abs(lag - mLag) >= HALF_MINUTE_MS)
+      mLag = lag;
+    mLagAt = mFixTime;
   }
 
   /**
@@ -1329,7 +1395,7 @@ final class HvvTrip
   private boolean hasLeft(int ride, @Nullable Projection seen, long now)
   {
     final HvvGeo.Path path = mRidePaths[ride];
-    final long arrival = rideLeg(ride).getArrivalMillis();
+    final long arrival = getExpectedRide(ride).getArrivalMillis();
     // Arriving at the stop to get off at, once the alert has come, counts as having left the ride.
     if (mGetOffGiven[ride] && mReached[ride] >= pointsOf(ride).length - 1)
       return true;

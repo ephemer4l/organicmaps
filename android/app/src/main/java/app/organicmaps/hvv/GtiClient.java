@@ -383,6 +383,7 @@ public final class GtiClient
     final JSONArray elements = response.optJSONArray("courseElements");
     if (elements == null)
       return null;
+    carryDelays(elements);
 
     int board = -1;
     for (int i = 0; i < elements.length() && board < 0; i++)
@@ -438,6 +439,37 @@ public final class GtiClient
         .withTrip(ride.getTripId(), ride.getFromStopId(), ride.getToStopId())
         .withNotices(ride.getNotices())
         .withCourse(readCourse(elements, board, alight, ride));
+  }
+
+  /**
+   * Gives the times without a delay that come after a late one the same delay. GTI gives a vehicle in time a delay of
+   * 0, so a missing one says that it doesn't know, and a late vehicle stays late.
+   */
+  private static void carryDelays(@NonNull JSONArray elements) throws GtiException
+  {
+    int delay = 0;
+    for (int i = 0; i < elements.length(); i++)
+    {
+      final JSONObject element = elements.optJSONObject(i);
+      if (element == null)
+        continue;
+      for (String key : new String[] {"depDelay", "arrDelay"})
+      {
+        if (!element.isNull(key))
+          delay = element.optInt(key, 0);
+        else if (delay > 0)
+        {
+          try
+          {
+            element.put(key, delay);
+          }
+          catch (JSONException e)
+          {
+            throw new GtiException(GtiException.Kind.SERVER, "Could not read the course", e);
+          }
+        }
+      }
+    }
   }
 
   /**

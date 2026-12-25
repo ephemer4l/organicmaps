@@ -22,6 +22,13 @@ final class HvvCourse
   private static final long STAY_MS = 60_000;
   /** A line that passes the same place twice comes about this equally close to it both times. */
   private static final double SAME_PASS_M = 20;
+  /** A vehicle this close to its way is on it, and this close to a stop it is at the stop. */
+  private static final double ON_WAY_M = 60;
+  private static final double AT_STOP_M = 30;
+  /**
+   * Where two parts of the way are about as close as this to each other, the time tells which one the vehicle is on.
+   */
+  private static final double SAME_PLACE_M = 25;
   /** A stop further than this from a track isn't on it. */
   private static final double ON_TRACK_M = 300;
 
@@ -220,6 +227,82 @@ final class HvvCourse
     if (mBoard == 0 || mLeave[0] == GtiLeg.UNKNOWN_TIME || now < mLeave[0] || now >= mLeave[mBoard])
       return -1;
     return mBoard - lastStop(now);
+  }
+
+  /** The way of a ride's vehicle from where the ride is boarded to where it is left, or null without a line. */
+  @Nullable
+  static HvvCourse ofRide(@NonNull GtiLeg ride)
+  {
+    final double[] path = ride.getPath();
+    final int n = path.length;
+    if (n < 4)
+      return null;
+    final List<GtiLeg.Stop> stops = new ArrayList<>();
+    stops.add(new GtiLeg.Stop(ride.getFromName(), ride.getFromStopId(), path[0], path[1], GtiLeg.UNKNOWN_TIME,
+                              ride.getDepartureMillis()));
+    if (ride.getStops() != null)
+      stops.addAll(ride.getStops());
+    stops.add(new GtiLeg.Stop(ride.getToName(), ride.getToStopId(), path[n - 2], path[n - 1], ride.getArrivalMillis(),
+                              GtiLeg.UNKNOWN_TIME));
+    final long[] planned = new long[stops.size()];
+    Arrays.fill(planned, GtiLeg.UNKNOWN_TIME);
+    return new HvvCourse(stops, 0, planned, false, 0, Collections.singletonList(new Track(0, stops.size() - 1, path)));
+  }
+
+  /**
+   * How much later than by its times the vehicle is at a place, or a negative number if it is there earlier.
+   *
+   * @param at when it is there.
+   * @param from the first stop that it can come from there.
+   * @return the difference in milliseconds, or null for a place that isn't on its way.
+   */
+  @Nullable
+  Long getLateness(double lat, double lon, long at, int from)
+  {
+    if (mLeave.length == 0 || mLeave[0] == GtiLeg.UNKNOWN_TIME)
+      return null;
+    double closest = ON_WAY_M;
+    Long best = null;
+    // The first round only finds out how close the way comes.
+    for (int round = 0; round < 2; round++)
+    {
+      for (int i = Math.max(0, from); i < mPieces.length; i++)
+      {
+        final Piece piece = mPieces[i];
+        final HvvGeo.Projection place = piece == null ? null : piece.mPath.project(lat, lon, piece.mBegin, piece.mEnd);
+        if (place == null || place.mDistance > closest + (round == 0 ? 0 : SAME_PLACE_M))
+          continue;
+        if (round == 0)
+        {
+          closest = place.mDistance;
+          continue;
+        }
+        final long late = latenessOn(i, place.mAlong, at);
+        if (place.mDistance <= ON_WAY_M && (best == null || Math.abs(late) < Math.abs(best)))
+          best = late;
+      }
+    }
+    return best;
+  }
+
+  private long latenessOn(int stop, double along, long at)
+  {
+    final Piece piece = mPieces[stop];
+    if (along - piece.mBegin <= AT_STOP_M)
+      return latenessAt(stop, at);
+    if (piece.mEnd - along <= AT_STOP_M)
+      return latenessAt(stop + 1, at);
+    final double part = (along - piece.mBegin) / (piece.mEnd - piece.mBegin);
+    return at - mLeave[stop] - Math.round(part * (mArrive[stop + 1] - mLeave[stop]));
+  }
+
+  /** At a stop, the vehicle is in time from when it gets there until it leaves. */
+  private long latenessAt(int stop, long at)
+  {
+    // Nobody looks at how early it comes to where the ride begins.
+    if (stop == mBoard || at > mLeave[stop])
+      return Math.max(0, at - mLeave[stop]);
+    return Math.min(0, at - mArrive[stop]);
   }
 
   /** The last stop that the vehicle has got to, which is the first one before it sets off. */

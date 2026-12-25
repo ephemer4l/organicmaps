@@ -405,6 +405,33 @@ public final class GtiLeg
                       mToStopId, mStreetName, mSurfacePoint, mLevelsKnown, mNotices, null);
   }
 
+  /**
+   * The same ride if its vehicle runs later than its latest times say, or earlier. One that is early waits somewhere,
+   * so it doesn't get to the end before the time of the timetable.
+   *
+   * @param fromStop the first of the stops on the way that are still to come.
+   */
+  @NonNull
+  GtiLeg runningLater(long millis, int fromStop)
+  {
+    final int delay = Math.max(Math.min(0, mArrivalDelaySeconds), mArrivalDelaySeconds + (int) (millis / 1000));
+    final long by = (delay - mArrivalDelaySeconds) * 1000L;
+    List<Stop> stops = null;
+    if (mStops != null)
+    {
+      stops = new ArrayList<>(mStops);
+      for (int i = Math.max(0, fromStop); i < stops.size(); i++)
+      {
+        final Stop stop = stops.get(i);
+        stops.set(i, new Stop(stop.mName, stop.mId, stop.mLat, stop.mLon, shift(stop.mArrivalMillis, by),
+                              shift(stop.mDepartureMillis, by)));
+      }
+    }
+    return new GtiLeg(mType, mLine, mDirection, mFromName, mToName, mPlatform, mDepartureMillis, mArrivalMillis,
+                      mDepartureDelaySeconds, delay, mCancelled, mPath, mColor, stops, mTripId, mFromStopId, mToStopId,
+                      mStreetName, mSurfacePoint, mLevelsKnown, mNotices, mCourse);
+  }
+
   private static long shift(long time, long by)
   {
     return time == UNKNOWN_TIME ? time : time + by;

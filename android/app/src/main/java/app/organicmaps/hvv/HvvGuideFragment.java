@@ -182,7 +182,7 @@ public class HvvGuideFragment extends BottomSheetDialogFragment implements HvvTr
       final View row;
       if (leg.isRide())
       {
-        row = HvvRows.legRow(mSteps, leg, stopsPassed(trip, ride, leg, now), -1, null);
+        row = HvvRows.legRow(mSteps, trip.getExpectedRide(ride), stopsPassed(trip, ride, leg, now), -1, null);
         ride++;
       }
       else

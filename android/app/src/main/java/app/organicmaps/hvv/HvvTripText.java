@@ -72,7 +72,7 @@ final class HvvTripText
     }
     case RIDE:
     {
-      final GtiLeg leg = trip.rideLeg(ride);
+      final GtiLeg leg = trip.getExpectedRide(ride);
       String text = "";
       final String stop = leg.getToName();
       if (stop != null)
@@ -359,7 +359,7 @@ final class HvvTripText
     final String wayOut = wayOut(context, trip, ride, true);
     if (!wayOut.isEmpty())
       return wayOut;
-    return context.getString(R.string.hvv_step_arrive_at, time(context, trip.rideLeg(ride).getArrivalMillis()));
+    return context.getString(R.string.hvv_step_arrive_at, time(context, trip.getExpectedRide(ride).getArrivalMillis()));
   }
 
   /**
@@ -424,7 +424,7 @@ final class HvvTripText
                        context.getString(R.string.hvv_problem_search_again));
     case CHANGE_AT_RISK:
     {
-      final GtiLeg before = trip.rideLeg(event.mRide - 1);
+      final GtiLeg before = trip.getExpectedRide(event.mRide - 1);
       return new Lines(context.getString(R.string.hvv_problem_change, line, departure),
                        context.getString(R.string.hvv_problem_change_text, lineOf(before),
                                          time(context, before.getArrivalMillis())));

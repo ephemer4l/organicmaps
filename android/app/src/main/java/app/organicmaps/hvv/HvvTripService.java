@@ -1191,7 +1191,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
       final Long last = mRefreshedAt.get(index);
       if ((searches != null && searches >= MAX_LIVE_SEARCHES)
           || (last != null
-              && now - last < HvvLiveRides.refreshInterval(ride, sIsWatched && trip.isVehicleShown(k, now))))
+              && now - last < HvvLiveRides.refreshInterval(ride, sIsWatched && trip.isVehicleShown(k, now), now)))
         continue;
       mRefreshedAt.put(index, now);
       indices.add(index);

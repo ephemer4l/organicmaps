@@ -28,6 +28,12 @@ final class HvvLiveRides
    */
   private static final long GTI_WATCHED_MS = 10_000;
   private static final long TRANSITOUS_WATCHED_MS = 30_000;
+  /**
+   * The countdown shows with the app closed too. It has to be right around the time that the ride leaves, and a bus can
+   * lose minutes in a minute.
+   */
+  private static final long GTI_SOON_MS = 20_000;
+  private static final long SOON_MS = 10 * 60_000;
   private static final long REFRESH_MS = 60_000;
 
   /** The live times have a thread of their own. On a bad network they would hold up what the user asks for. */
@@ -45,12 +51,16 @@ final class HvvLiveRides
    *
    * @param watched whether the user is looking at the map with the ride's vehicle on it.
    */
-  static long refreshInterval(@NonNull GtiLeg ride, boolean watched)
+  static long refreshInterval(@NonNull GtiLeg ride, boolean watched, long now)
   {
     final String source = TransitSource.idOfRide(ride);
-    if (!watched || source == null || source.equals(OfflineSource.ID))
+    final long departure = ride.getDepartureMillis();
+    final boolean isSoon = departure != GtiLeg.UNKNOWN_TIME && Math.abs(departure - now) <= SOON_MS;
+    if (!(watched || isSoon) || source == null || source.equals(OfflineSource.ID))
       return REFRESH_MS;
-    return source.equals(GtiSource.ID) ? GTI_WATCHED_MS : TRANSITOUS_WATCHED_MS;
+    if (!source.equals(GtiSource.ID))
+      return TRANSITOUS_WATCHED_MS;
+    return watched ? GTI_WATCHED_MS : GTI_SOON_MS;
   }
 
   /**
