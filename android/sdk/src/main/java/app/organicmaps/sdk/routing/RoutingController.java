@@ -16,6 +16,8 @@ import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.util.Assert;
 import app.organicmaps.sdk.util.concurrency.UiThread;
 import app.organicmaps.sdk.util.log.Logger;
+import java.util.ArrayList;
+import java.util.List;
 import org.chromium.base.ObserverList;
 
 /**
@@ -138,14 +140,14 @@ public class RoutingController
    */
   public interface TransitProvider
   {
-    /** Whether the provider plans the route between these two points. */
-    boolean handles(@NonNull MapObject start, @NonNull MapObject end);
+    /** Whether the provider plans the route through these points: the start, the stops on the way, and the end. */
+    boolean handles(@NonNull List<MapObject> points);
 
     /**
      * Starts planning. The provider removes the core's route from the map if one is there. It calls
      * {@link #onTransitProviderBuilt} when it has its answer, and it does so when it found nothing too.
      */
-    void build(@NonNull MapObject start, @NonNull MapObject end);
+    void build(@NonNull List<MapObject> points);
 
     /** Forgets the planned routes and takes them off the map. */
     void cancel();
@@ -570,15 +572,15 @@ public class RoutingController
       return false;
     if (wasProviderBuild)
       provider.cancel();
-    // The provider plans routes without stops on the way.
-    if (!isTransitType() || isFollowingTrack() || Framework.nativeGetRoutePoints().length != 2)
+    if (!isTransitType() || isFollowingTrack() || getStartPoint() == null || getEndPoint() == null)
       return false;
-    final MapObject start = getStartPoint();
-    final MapObject end = getEndPoint();
-    if (start == null || end == null || !provider.handles(start, end))
+    final List<MapObject> points = new ArrayList<>();
+    for (RouteMarkData point : Framework.nativeGetRoutePoints())
+      points.add(toMapObject(point));
+    if (!provider.handles(points))
       return false;
     mBuiltByTransitProvider = true;
-    provider.build(start, end);
+    provider.build(points);
     return true;
   }
 
@@ -1174,6 +1176,9 @@ public class RoutingController
    */
   public boolean isStopPointAllowed()
   {
+    // The core only allows stops on a route of its own, and it has none while the transit provider's are shown.
+    if (isBuiltByTransitProvider())
+      return !Framework.nativeIsRoutePointsLimitReached();
     return Framework.nativeCouldAddIntermediatePoint();
   }
 

@@ -2,6 +2,7 @@ package app.organicmaps.hvv;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.text.TextUtils;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -13,6 +14,7 @@ import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.util.concurrency.UiThread;
 import app.organicmaps.sdk.util.log.Logger;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -20,7 +22,8 @@ import java.util.Locale;
 /**
  * The public transport connections of route planning: the last search, the connection picked among its answers, and
  * its drawing on the map. They stay as they are while the planning sheet is closed and opened again, and a new search
- * replaces them. The time to search for, the choice of trains and whether to plan offline are kept here too.
+ * replaces them. The time to search for, the choice of trains, whether to plan offline and how long the user stays at
+ * the stops on the way are kept here too.
  *
  * <p>The picked connection can be followed. That starts a trip of its own, and the trip goes on whatever is searched
  * or picked here afterward.
@@ -38,6 +41,8 @@ public final class HvvConnections
   public static final int MAX_CONNECTIONS = 4;
   /** A connection that left longer ago than this is not picked on its own. */
   private static final long PICK_SLACK_MS = 60_000;
+  /** How many minutes the user stays at a stop that they haven't been asked about. */
+  static final int USUAL_STAY = 10;
   private static final String PREFS_NAME = "hvv_connections";
   private static final String PREF_REGIONAL_ONLY = "regional_only";
 
@@ -50,17 +55,24 @@ public final class HvvConnections
   @NonNull
   private static OfflineSource.Obstacle sObstacle = OfflineSource.Obstacle.NONE;
 
+  /** How many minutes the user stays at the stops of this planning, by the stops' keys. */
+  private static final java.util.Map<String, Integer> sStays = new HashMap<>();
+
   private static final List<Listener> sListeners = new ArrayList<>();
   @Nullable
-  private static List<GtiRoute> sRoutes;
+  private static List<HvvPlan> sPlans;
   @Nullable
   private static GtiException sError;
+  /** The place on the way that no connection was found to, or null. */
+  @Nullable
+  private static TransitSource.Destination sMissing;
+  /** Whether there is no way to get through the stops and to the goal by the time to arrive by. */
+  private static boolean sIsTooLate;
   private static boolean sLoading;
-  /** Where the connections come from, and the place they lead to. */
+  /** The places that the connections lead to. */
   @Nullable
-  private static TransitSource sSource;
-  @Nullable
-  private static TransitSource.Destination sDestination;
+  private static HvvTour sTour;
+  private static boolean sIsFromTransitous;
   /** Who the connections come from, and where the credit for them links to. */
   @Nullable
   private static String sCreditName;
@@ -94,9 +106,72 @@ public final class HvvConnections
   }
 
   @Nullable
-  public static List<GtiRoute> getRoutes()
+  static List<HvvPlan> getPlans()
   {
-    return sRoutes;
+    return sPlans;
+  }
+
+  /** The stops of the last search and its goal, or null. */
+  @Nullable
+  static HvvTour getTour()
+  {
+    return sTour;
+  }
+
+  /** The place on the way that no connection was found to, or null. */
+  @Nullable
+  static TransitSource.Destination getMissing()
+  {
+    return sMissing;
+  }
+
+  /** Whether there is no way to get through the stops and to the goal by the time to arrive by. */
+  static boolean isTooLate()
+  {
+    return sIsTooLate;
+  }
+
+  /**
+   * The stop whose unknown length of stay keeps the connections from being planned, or null. Arriving by a time takes
+   * planning backward, and that needs to know how long the user stays.
+   */
+  @Nullable
+  static HvvTour.Stop getUnclearStay()
+  {
+    if (sTour == null || !isArriveBy())
+      return null;
+    for (HvvTour.Stop stop : sTour.getStops())
+    {
+      if (stop.isOpen())
+        return stop;
+    }
+    return null;
+  }
+
+  /** How many minutes the user stays at a stop, or {@link HvvTour#OPEN}. */
+  static int getStay(@NonNull String stopKey)
+  {
+    final Integer minutes = sStays.get(stopKey);
+    return minutes == null ? USUAL_STAY : minutes;
+  }
+
+  /** Whether the user has been asked how long they stay at a stop. */
+  static boolean knowsStay(@NonNull String stopKey)
+  {
+    return sStays.containsKey(stopKey);
+  }
+
+  /** Sets how long the user stays at a stop. The next search counts with it. */
+  @MainThread
+  static void setStay(@NonNull String stopKey, int minutes)
+  {
+    sStays.put(stopKey, minutes);
+  }
+
+  @MainThread
+  static void forgetStays()
+  {
+    sStays.clear();
   }
 
   @Nullable
@@ -129,9 +204,9 @@ public final class HvvConnections
 
   /** The connection drawn on the map, or null. */
   @Nullable
-  static GtiRoute getSelectedRoute()
+  static HvvPlan getSelectedPlan()
   {
-    return sRoutes == null || sSelected < 0 || sSelected >= sRoutes.size() ? null : sRoutes.get(sSelected);
+    return sPlans == null || sSelected < 0 || sSelected >= sPlans.size() ? null : sPlans.get(sSelected);
   }
 
   /** The time the connections are searched for, or 0 for now. */
@@ -202,10 +277,10 @@ public final class HvvConnections
     return new TransitSource.Options(sTimeMillis, sArriveBy, isRegionalOnly(context));
   }
 
-  /** Whether the connections come from Transitous. Only Transitous can leave out the long-distance trains. */
+  /** Whether Transitous has part in the connections. Only Transitous can leave out the long-distance trains. */
   public static boolean canLeaveOutLongDistance()
   {
-    return sSource != null && sSource.getId().equals(TransitousSource.ID);
+    return sIsFromTransitous;
   }
 
   @NonNull
@@ -215,33 +290,71 @@ public final class HvvConnections
   }
 
   /**
-   * Starts a search for the connections from a position to a place. It replaces any earlier search and removes the
-   * connection drawn for that one. GTI only knows the HVV area, so when it finds no connection, Transitous is asked
-   * instead.
+   * Starts a search for the connections from a position through the stops of a tour to its goal. It replaces any
+   * earlier search and removes the connection drawn for that one. GTI only knows the HVV area, so when it finds no
+   * connection, Transitous is asked instead.
    *
    * @param onDone runs on the main thread once the answer or an error is in. It doesn't run for a search that another
    *     one or {@link #reset} replaced.
    */
   @MainThread
-  public static void search(@NonNull TransitSource source, @NonNull TransitSource.Destination to, double fromLat,
-                            double fromLon, @NonNull TransitSource.Options options, @Nullable Runnable onDone)
+  static void search(@NonNull Context context, double fromLat, double fromLon, @NonNull HvvTour tour,
+                     @NonNull TransitSource.Options options, @NonNull Runnable onDone)
   {
+    final Context app = context.getApplicationContext();
+    final boolean offline = sOffline;
+    final TransitSource source = sourceFor(app, offline, fromLat, fromLon, tour.getNext().mLat, tour.getNext().mLon);
     clearRoute();
-    sRoutes = null;
+    sPlans = null;
     sError = null;
+    sMissing = null;
+    sIsTooLate = false;
     sLoading = true;
-    sSource = source;
-    sDestination = to;
-    sCreditName = source.getCreditName();
-    sCreditUrl = source.getCreditUrl();
+    sTour = tour;
+    setSources(Collections.singletonList(source));
     sExpanded = false;
     final int generation = ++sGeneration;
     notifyListeners();
+    if (getUnclearStay() != null)
+    {
+      UiThread.runLater(() -> onSearched(generation, null, onDone));
+      return;
+    }
 
     HvvDepartures.execute(() -> {
-      final Found found = find(source, TransitSource.Start.atPoint(fromLat, fromLon), to, options);
-      UiThread.run(() -> onSearched(generation, found, onDone));
+      final HvvPlanner.Result result = HvvPlanner.plan((from, to, when) -> {
+        final TransitSource asked = sourceFor(app, offline, from.mLat, from.mLon, to.mLat, to.mLon);
+        final Found found = find(asked, from, to, when);
+        return tour.hasStops() ? orOnFoot(found, from, to, when) : found;
+      }, fromLat, fromLon, tour, options, System.currentTimeMillis());
+      UiThread.run(() -> onSearched(generation, result, onDone));
     });
+  }
+
+  @NonNull
+  private static TransitSource sourceFor(@NonNull Context context, boolean offline, double fromLat, double fromLon,
+                                         double toLat, double toLon)
+  {
+    return offline ? TransitSource.offline(context) : TransitSource.forTrip(context, fromLat, fromLon, toLat, toLon);
+  }
+
+  /** The way on foot if a source finds none between two places close by, as a stop often is to the next one. */
+  @WorkerThread
+  @NonNull
+  private static Found orOnFoot(@NonNull Found found, @NonNull TransitSource.Start from,
+                                @NonNull TransitSource.Destination to, @NonNull TransitSource.Options options)
+  {
+    final boolean isNone = found.mRoutes != null
+                             ? found.mRoutes.isEmpty()
+                             : found.mError != null && found.mError.getKind() == GtiException.Kind.NO_ROUTE;
+    final long time = options.mTimeMillis != 0 ? options.mTimeMillis : System.currentTimeMillis();
+    final GtiRoute walk = isNone ? HvvTourPlanner.walk(from.mLat, from.mLon, from.mStopName, to, time) : null;
+    if (walk == null)
+      return found;
+    final GtiLeg leg = walk.getLegs().get(0);
+    final long early = options.mArriveBy ? leg.getArrivalMillis() - leg.getDepartureMillis() : 0;
+    return new Found(Collections.singletonList(new GtiRoute(Collections.singletonList(leg.shiftedBy(-early)), -1)),
+                     null, found.mSource);
   }
 
   /** The connections that a search found, the error it ended with, and the source that answered it. */
@@ -316,27 +429,58 @@ public final class HvvConnections
     }
   }
 
+  /** @param result what the search has found, or null if there was nothing to search yet. */
   @MainThread
-  private static void onSearched(int generation, @NonNull Found found, @Nullable Runnable onDone)
+  private static void onSearched(int generation, @Nullable HvvPlanner.Result result, @NonNull Runnable onDone)
   {
     if (generation != sGeneration)
       return;
-    final List<GtiRoute> routes = found.mRoutes;
     sLoading = false;
-    sRoutes = routes;
-    sError = found.mError;
-    sSource = found.mSource;
-    sCreditName = found.mSource.getCreditName();
-    sCreditUrl = found.mSource.getCreditUrl();
-    if (routes != null)
+    // Whoever hasn't been asked by now has seen how long they stay in the list.
+    if (sTour != null)
     {
+      for (HvvTour.Stop stop : sTour.getStops())
+        sStays.putIfAbsent(stop.mPlace.mKey, stop.mMinutes);
+    }
+    if (result != null)
+    {
+      sPlans = result.mPlans;
+      sError = result.mError;
+      sMissing = result.mMissing;
+      sIsTooLate = result.mIsTooLate;
+      setSources(result.mSources);
+    }
+    if (sPlans != null)
+    {
+      final List<GtiRoute> routes = new ArrayList<>();
+      for (HvvPlan plan : sPlans)
+        routes.add(plan.getWhole());
       final int pick = pickFirst(routes, System.currentTimeMillis());
       if (pick >= 0)
         sSelected = draw(routes.get(pick), true) ? pick : -1;
     }
     notifyListeners();
-    if (onDone != null)
-      onDone.run();
+    onDone.run();
+  }
+
+  /** Credits every source that has part in the connections. */
+  private static void setSources(@NonNull List<TransitSource> sources)
+  {
+    if (sources.isEmpty())
+      return;
+    final List<String> names = new ArrayList<>();
+    sCreditUrl = null;
+    sIsFromTransitous = false;
+    for (TransitSource source : sources)
+    {
+      final String name = source.getCreditName();
+      if (name != null && !names.contains(name))
+        names.add(name);
+      if (sCreditUrl == null)
+        sCreditUrl = source.getCreditUrl();
+      sIsFromTransitous |= source.getId().equals(TransitousSource.ID);
+    }
+    sCreditName = names.isEmpty() ? null : TextUtils.join(", ", names);
   }
 
   /** The first connection that hasn't left yet, or the first one if all have, or -1 if there are none. */
@@ -357,11 +501,13 @@ public final class HvvConnections
   public static void reset()
   {
     clearRoute();
-    sRoutes = null;
+    sPlans = null;
     sError = null;
+    sMissing = null;
+    sIsTooLate = false;
     sLoading = false;
-    sSource = null;
-    sDestination = null;
+    sTour = null;
+    sIsFromTransitous = false;
     sCreditName = null;
     sCreditUrl = null;
     sExpanded = false;
@@ -376,13 +522,13 @@ public final class HvvConnections
   @MainThread
   public static void select(int index)
   {
-    if (sRoutes == null || index < 0 || index >= sRoutes.size())
+    if (sPlans == null || index < 0 || index >= sPlans.size())
       return;
     if (index == sSelected)
       sExpanded = !sExpanded;
     else
     {
-      sSelected = draw(sRoutes.get(index), true) ? index : -1;
+      sSelected = draw(sPlans.get(index).getWhole(), true) ? index : -1;
       sExpanded = false;
     }
     notifyListeners();
@@ -397,11 +543,8 @@ public final class HvvConnections
   @MainThread
   public static boolean follow(@NonNull Context context)
   {
-    final GtiRoute route = getSelectedRoute();
-    final TransitSource source = sSource;
-    final TransitSource.Destination destination = sDestination;
-    if (route == null || source == null || destination == null
-        || !HvvTripService.start(context, route, destination, source, source.isMadeUp()))
+    final HvvPlan plan = getSelectedPlan();
+    if (plan == null || !HvvTripService.start(context, plan))
       return false;
 
     // Route planning closes after this and resets the map's view of the position, so the switch has to wait.

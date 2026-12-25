@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- How long the user stays at a stop of route planning. Tapping it changes that. -->
+<TextView
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:background="?clickableBackground"
+  android:paddingStart="@dimen/margin_base"
+  android:paddingTop="@dimen/margin_half"
+  android:paddingEnd="@dimen/margin_base"
+  android:paddingBottom="@dimen/margin_half"
+  android:textAlignment="viewStart"
+  android:textAppearance="@style/MwmTextAppearance.Body3"
+  android:textColor="?attr/colorAccent"
+  tools:text="Stay at REWE: 10 min" />

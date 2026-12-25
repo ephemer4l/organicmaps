@@ -295,11 +295,9 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
    * @return false if following can't start. It can't without the location permission.
    */
   @MainThread
-  static boolean start(@NonNull Context context, @NonNull GtiRoute route,
-                       @NonNull TransitSource.Destination destination, @Nullable TransitSource source,
-                       boolean madeUp)
+  static boolean start(@NonNull Context context, @NonNull HvvPlan plan)
   {
-    return start(context, route, HvvTour.to(destination), null, source, madeUp);
+    return start(context, plan.mFirst, plan.mTour, null, plan.mSource, plan.mSource.isMadeUp());
   }
 
   /**

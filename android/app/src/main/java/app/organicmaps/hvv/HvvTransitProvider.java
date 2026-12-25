@@ -5,17 +5,20 @@ import android.location.Location;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import app.organicmaps.MwmApplication;
+import app.organicmaps.R;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.hvv.HvvRouteLayer;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.util.concurrency.UiThread;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Plans the public transport routes of route planning with live connections. Inside the HVV area they come from GTI
  * with a login, and everywhere else from Transitous. Transitous has the long-distance trains too. The app's own public
- * transport routing only knows metro lines, so this takes every route over. The planning sheet lists the connections,
- * and Start follows the one picked.
+ * transport routing only knows metro lines, so this takes every route over, with any stops on the way. The planning
+ * sheet lists the connections, and Start follows the one picked.
  *
  * <p>Offline, the timetable on the phone plans the routes inside the HVV area. Everywhere else, and on days the
  * timetable doesn't cover, the app's own routing plans them, and the planning sheet says why.
@@ -38,13 +41,14 @@ public final class HvvTransitProvider implements RoutingController.TransitProvid
   }
 
   @Override
-  public boolean handles(@NonNull MapObject start, @NonNull MapObject end)
+  public boolean handles(@NonNull List<MapObject> points)
   {
     OfflineSource.Obstacle obstacle = OfflineSource.Obstacle.NONE;
-    if (HvvConnections.isOffline())
+    for (int i = 1; HvvConnections.isOffline() && obstacle == OfflineSource.Obstacle.NONE && i < points.size(); i++)
     {
-      final double[] from = startPoint(start);
-      obstacle = OfflineSource.obstacle(OfflineStore.get(mContext), from[0], from[1], end.getLat(), end.getLon(),
+      final double[] from = positionOf(points.get(i - 1));
+      final double[] to = positionOf(points.get(i));
+      obstacle = OfflineSource.obstacle(OfflineStore.get(mContext), from[0], from[1], to[0], to[1],
                                         HvvConnections.getTravelMillis());
     }
     HvvConnections.setObstacle(obstacle);
@@ -52,7 +56,7 @@ public final class HvvTransitProvider implements RoutingController.TransitProvid
   }
 
   @Override
-  public void build(@NonNull MapObject start, @NonNull MapObject end)
+  public void build(@NonNull List<MapObject> points)
   {
     OfflineUpdater.checkIfDue(mContext);
     // The app's own route from another profile or an earlier build would lie under the connections.
@@ -62,28 +66,38 @@ public final class HvvTransitProvider implements RoutingController.TransitProvid
       UiThread.runLater(HvvRouteLayer::nativeRestore);
     }
 
-    final double[] from = startPoint(start);
-    // Route points come without the kind of place they are, so the connections lead to the point itself.
-    final TransitSource.Destination to =
-        new TransitSource.Destination(HvvDepartures.stopKey(end), end.getLat(), end.getLon(), end.getTitle(), false);
-    final TransitSource source = HvvConnections.isOffline()
-                                   ? TransitSource.offline(mContext)
-                                   : TransitSource.forTrip(mContext, from[0], from[1], to.mLat, to.mLon);
-    HvvConnections.search(source, to, from[0], from[1], HvvConnections.options(mContext),
-                          () -> RoutingController.get().onTransitProviderBuilt());
+    final double[] from = positionOf(points.get(0));
+    final int last = points.size() - 1;
+    final List<HvvTour.Stop> stops = new ArrayList<>();
+    for (MapObject point : points.subList(1, last))
+    {
+      final TransitSource.Destination place = placeOf(point);
+      stops.add(new HvvTour.Stop(place, HvvConnections.getStay(place.mKey)));
+    }
+    HvvConnections.search(mContext, from[0], from[1], HvvTour.through(stops, placeOf(points.get(last))),
+                          HvvConnections.options(mContext), () -> RoutingController.get().onTransitProviderBuilt());
   }
 
-  /** Where the route starts. The user's own position is the last one known. */
+  /** Where a route point is. The user's own position is the last one known. */
   @NonNull
-  private double[] startPoint(@NonNull MapObject start)
+  private double[] positionOf(@NonNull MapObject point)
   {
-    if (start.isMyPosition())
+    if (point.isMyPosition())
     {
       final Location location = MwmApplication.from(mContext).getLocationHelper().getSavedLocation();
       if (location != null)
         return new double[] {location.getLatitude(), location.getLongitude()};
     }
-    return new double[] {start.getLat(), start.getLon()};
+    return new double[] {point.getLat(), point.getLon()};
+  }
+
+  /** Route points come without the kind of place they are, so the connections lead to the point itself. */
+  @NonNull
+  private TransitSource.Destination placeOf(@NonNull MapObject point)
+  {
+    final double[] at = positionOf(point);
+    final String name = point.getTitle().isEmpty() ? mContext.getString(R.string.hvv_stop_unnamed) : point.getTitle();
+    return new TransitSource.Destination(HvvDepartures.stopKey(point), at[0], at[1], name, false);
   }
 
   @Override
@@ -111,5 +125,6 @@ public final class HvvTransitProvider implements RoutingController.TransitProvid
   {
     HvvConnections.setTime(0, false);
     HvvConnections.setOffline(false);
+    HvvConnections.forgetStays();
   }
 }

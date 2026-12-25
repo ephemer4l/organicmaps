@@ -49,8 +49,9 @@ final class HvvRows
    * @param expanded whether its legs are listed under it. The chevron shows it.
    */
   @NonNull
-  static View connectionRow(@NonNull ViewGroup parent, @NonNull GtiRoute route, boolean selected, boolean expanded)
+  static View connectionRow(@NonNull ViewGroup parent, @NonNull HvvPlan plan, boolean selected, boolean expanded)
   {
+    final GtiRoute route = plan.getWhole();
     final Context context = parent.getContext();
     final LayoutInflater inflater = LayoutInflater.from(context);
     final View row = inflater.inflate(R.layout.hvv_connection_row, parent, false);
@@ -74,7 +75,7 @@ final class HvvRows
     // The sources suggest a connection on foot only when the place is close by.
     UiUtils.showIf(rides.isEmpty(), row.findViewById(R.id.hvv_connection_walk));
 
-    summary.setText(summaryText(context, route));
+    summary.setText(summaryText(context, plan));
     if (route.isCancelled())
     {
       leave.setText(R.string.hvv_departures_cancelled);
@@ -153,9 +154,32 @@ final class HvvRows
     return row;
   }
 
-  /** A row for a stop on the way that is still to come, with a button to remove it. */
+  /** The legs of a connection that route planning has found, with its stops in between. */
+  static void addPlan(@NonNull ViewGroup parent, @NonNull HvvPlan plan)
+  {
+    addLegs(parent, plan.mFirst);
+    for (HvvTour.Stop stop : plan.mTour.getStops())
+    {
+      parent.addView(stopRow(parent, stop, null));
+      if (stop.mOnward == null)
+        return;
+      addLegs(parent, stop.mOnward);
+    }
+  }
+
+  private static void addLegs(@NonNull ViewGroup parent, @NonNull GtiRoute route)
+  {
+    for (GtiLeg leg : route.getLegs())
+      parent.addView(legRow(parent, leg, -1, leg.getDurationMinutes(), null));
+  }
+
+  /**
+   * A row for a stop on the way that is still to come.
+   *
+   * @param onRemove the button to remove it, or null for none.
+   */
   @NonNull
-  static View stopRow(@NonNull ViewGroup parent, @NonNull HvvTour.Stop stop, @NonNull View.OnClickListener onRemove)
+  static View stopRow(@NonNull ViewGroup parent, @NonNull HvvTour.Stop stop, @Nullable View.OnClickListener onRemove)
   {
     final Context context = parent.getContext();
     final View row = LayoutInflater.from(context).inflate(R.layout.hvv_stop_row, parent, false);
@@ -172,7 +196,7 @@ final class HvvRows
     final View remove = row.findViewById(R.id.hvv_stop_remove);
     remove.setContentDescription(context.getString(R.string.hvv_stop_remove, stop.mPlace.mName));
     remove.setOnClickListener(onRemove);
-    UiUtils.show(remove);
+    UiUtils.showIf(onRemove != null, remove);
     return row;
   }
 
@@ -273,10 +297,11 @@ final class HvvRows
     }
   }
 
-  /** For example "14:39 – 15:06 · 27 min · 1 change". */
+  /** For example "14:39 – 15:06 · 27 min · 1 change", and where it ends if the way from a stop on isn't known yet. */
   @NonNull
-  private static String summaryText(@NonNull Context context, @NonNull GtiRoute route)
+  private static String summaryText(@NonNull Context context, @NonNull HvvPlan plan)
   {
+    final GtiRoute route = plan.getWhole();
     final List<String> parts = new ArrayList<>();
     final long start = route.getStartMillis();
     final long end = route.getEndMillis();
@@ -288,13 +313,16 @@ final class HvvRows
     final int duration = route.getDurationMinutes();
     if (duration >= 0)
       parts.add(context.getString(R.string.hvv_departures_minutes, duration));
-    final int changes = route.getChanges();
+    final int changes = plan.getChanges();
     if (!route.getRides().isEmpty())
     {
       parts.add(changes == 0
                     ? context.getString(R.string.hvv_connections_direct)
                     : context.getResources().getQuantityString(R.plurals.hvv_connections_changes, changes, changes));
     }
+    final TransitSource.Destination openEnd = plan.getOpenEnd();
+    if (openEnd != null)
+      parts.add(context.getString(R.string.hvv_leg_to, openEnd.mName));
     return TextUtils.join(SEPARATOR, parts);
   }
 

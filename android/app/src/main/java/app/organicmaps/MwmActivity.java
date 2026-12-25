@@ -62,6 +62,7 @@ import app.organicmaps.editor.FeatureCategoryActivity;
 import app.organicmaps.editor.OsmLoginActivity;
 import app.organicmaps.help.HelpActivity;
 import app.organicmaps.hvv.HvvFollowUi;
+import app.organicmaps.hvv.HvvStops;
 import app.organicmaps.intent.Factory;
 import app.organicmaps.intent.IntentProcessor;
 import app.organicmaps.location.TrackRecordingService;
@@ -1504,6 +1505,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
   {
     forceCloseSearchFragment();
     closePlacePage();
+    HvvStops.onPlannedStopAdded(this);
   }
 
   @Override

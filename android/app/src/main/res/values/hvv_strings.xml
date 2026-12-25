@@ -31,6 +31,8 @@
   <string name="hvv_credentials_not_saved">The password could not be stored securely.</string>
   <string name="hvv_connections_loading">Looking for connections…</string>
   <string name="hvv_connections_none">No connection to this place was found. Tap to search again.</string>
+  <string name="hvv_connections_none_to">No connection to %1$s was found. Tap to search again.</string>
+  <string name="hvv_connections_too_late">With these stops, you can\'t be there in time. Tap to search again.</string>
   <string name="hvv_connections_error_rate">Too many requests. Try again in a minute.</string>
   <string name="hvv_connections_error_offline">The server can\'t be reached. Tap to plan offline.</string>
   <!-- %1$s is when the connection leaves, %2$s when it arrives. -->
@@ -169,6 +171,9 @@
   <string name="hvv_stop_add">Add stop</string>
   <string name="hvv_stop_hint">Pick a place and tap \"%1$s\".</string>
   <string name="hvv_stop_ask">How long will you stay at %1$s?</string>
+  <!-- In route planning, with a place and a length of time, as in "Stay at REWE: 10 min". -->
+  <string name="hvv_stop_stay">Stay at %1$s: %2$s</string>
+  <string name="hvv_stop_stay_unclear">To arrive by a time, choose how long you stay at %1$s.</string>
   <!-- A place on the map without a name or an address. -->
   <string name="hvv_stop_unnamed">the place on the map</string>
   <string name="hvv_stop_open">I don\'t know yet</string>

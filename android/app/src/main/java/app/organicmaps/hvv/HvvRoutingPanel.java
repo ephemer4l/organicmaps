@@ -7,6 +7,7 @@ import android.content.res.ColorStateList;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.format.DateFormat;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
@@ -25,9 +26,10 @@ import java.util.List;
 /**
  * The connections in the public transport tab of route planning. They take the place of the app's own public
  * transport route. Tapping a connection draws it on the map, and tapping it again lists its legs. Start follows it.
- * Above them sit the time to travel at and a switch that leaves out the trains the Deutschlandticket doesn't cover.
- * The switch only shows when Transitous answers. The menu of the time also switches between planning with live data
- * and planning offline, and a search that can't reach the server offers to plan offline.
+ * Above them sit the time to travel at, how long the user stays at each stop on the way, and a switch that leaves out
+ * the trains the Deutschlandticket doesn't cover. The switch only shows when Transitous answers. The menu of the time
+ * also switches between planning with live data and planning offline, and a search that can't reach the server offers
+ * to plan offline.
  *
  * <p>Where the timetable on the phone can't plan a route offline, the app's own routing does. The panel then only says
  * why, and offers to plan with live data again.
@@ -45,6 +47,8 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
   private final TextView mStatus;
   @NonNull
   private final ColorStateList mStatusColors;
+  @NonNull
+  private final LinearLayout mStays;
   @NonNull
   private final LinearLayout mRows;
   @NonNull
@@ -73,6 +77,7 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     mOnChanged = onChanged;
     mStatus = frame.findViewById(R.id.hvv_routing_status);
     mStatusColors = mStatus.getTextColors();
+    mStays = frame.findViewById(R.id.hvv_routing_stays);
     mRows = frame.findViewById(R.id.hvv_routing_rows);
     mCredit = frame.findViewById(R.id.hvv_routing_credit);
     mTime = frame.findViewById(R.id.hvv_routing_time);
@@ -125,10 +130,10 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
    */
   public boolean canStart()
   {
-    final GtiRoute route = HvvConnections.getSelectedRoute();
-    if (route == null || HvvConnections.isLoading())
+    final HvvPlan plan = HvvConnections.getSelectedPlan();
+    if (plan == null || HvvConnections.isLoading())
       return false;
-    final long start = route.getStartMillis();
+    final long start = plan.mFirst.getStartMillis();
     return start == GtiLeg.UNKNOWN_TIME || start - System.currentTimeMillis() <= MAX_START_AHEAD_MS;
   }
 
@@ -156,16 +161,19 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
       return;
     }
     final GtiException error = HvvConnections.getError();
+    final HvvTour.Stop unclear = HvvConnections.getUnclearStay();
     if (HvvConnections.isLoading())
       return;
-    if (error != null && error.getKind() == GtiException.Kind.AUTH)
+    if (unclear != null)
+      HvvStops.askPlannedStay(mFrame.getContext(), unclear);
+    else if (error != null && error.getKind() == GtiException.Kind.AUTH)
       HvvCredentialsDialog.show(mFrame.getContext(), () -> {});
     else if (error != null && error.getKind() == GtiException.Kind.NETWORK)
     {
       HvvConnections.setOffline(true);
       searchAgain();
     }
-    else if (error != null || isEmpty(HvvConnections.getRoutes()))
+    else if (error != null || isEmpty(HvvConnections.getPlans()))
       searchAgain();
   }
 
@@ -250,6 +258,7 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     if (!mShown)
       return;
     final Context context = mFrame.getContext();
+    mStays.removeAllViews();
     mRows.removeAllViews();
     UiUtils.hide(mCredit);
     mTime.setText(timeText(context));
@@ -263,33 +272,33 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     mRegional.setChecked(HvvConnections.isRegionalOnly(context));
     UiUtils.showIf(HvvConnections.canLeaveOutLongDistance(), mRegional);
 
-    final List<GtiRoute> routes = HvvConnections.getRoutes();
+    addStays(context);
+    final List<HvvPlan> plans = HvvConnections.getPlans();
     final GtiException error = HvvConnections.getError();
+    final HvvTour.Stop unclear = HvvConnections.getUnclearStay();
     if (HvvConnections.isLoading())
       setStatus(context.getString(R.string.hvv_connections_loading), false);
+    else if (unclear != null)
+      setStatus(context.getString(R.string.hvv_stop_stay_unclear, unclear.mPlace.mName), false);
     else if (error != null)
       setStatus(errorText(context, error), true);
-    else if (routes != null && routes.isEmpty())
-      setStatus(context.getString(R.string.hvv_connections_none), false);
+    else if (isEmpty(plans))
+      setStatus(noneText(context), false);
     else
       UiUtils.hide(mStatus);
 
-    if (routes != null)
+    if (plans != null)
     {
       final int selected = HvvConnections.getSelected();
-      for (int i = 0; i < routes.size(); i++)
+      for (int i = 0; i < plans.size(); i++)
       {
         final int index = i;
-        final boolean isSelected = i == selected;
-        final View row = HvvRows.connectionRow(mRows, routes.get(i), isSelected,
-                                               isSelected && HvvConnections.isExpanded());
+        final boolean isExpanded = i == selected && HvvConnections.isExpanded();
+        final View row = HvvRows.connectionRow(mRows, plans.get(i), i == selected, isExpanded);
         row.setOnClickListener(v -> HvvConnections.select(index));
         mRows.addView(row);
-        if (isSelected && HvvConnections.isExpanded())
-        {
-          for (GtiLeg leg : routes.get(i).getLegs())
-            mRows.addView(HvvRows.legRow(mRows, leg, -1, leg.getDurationMinutes(), null));
-        }
+        if (isExpanded)
+          HvvRows.addPlan(mRows, plans.get(i));
       }
     }
 
@@ -298,6 +307,35 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     if (creditName != null && !HvvConnections.isLoading())
       UiUtils.setTextAndShow(mCredit, context.getString(R.string.hvv_data_credit, creditName));
     mOnChanged.run();
+  }
+
+  /** Lists how long the user stays at each stop on the way. Tapping one changes that. */
+  private void addStays(@NonNull Context context)
+  {
+    final HvvTour tour = HvvConnections.getTour();
+    if (tour == null)
+      return;
+    for (HvvTour.Stop stop : tour.getStops())
+    {
+      final TextView stay = (TextView) LayoutInflater.from(context).inflate(R.layout.hvv_routing_stay, mStays, false);
+      stay.setText(
+          context.getString(R.string.hvv_stop_stay, stop.mPlace.mName, HvvTripText.stayText(context, stop.mMinutes)));
+      stay.setOnClickListener(v -> HvvStops.askPlannedStay(context, stop));
+      mStays.addView(stay);
+    }
+  }
+
+  /** Why there is no connection. With stops on the way, it says which place can't be reached. */
+  @NonNull
+  private static String noneText(@NonNull Context context)
+  {
+    final HvvTour tour = HvvConnections.getTour();
+    final TransitSource.Destination missing = HvvConnections.getMissing();
+    if (HvvConnections.isTooLate())
+      return context.getString(R.string.hvv_connections_too_late);
+    return tour == null || !tour.hasStops() || missing == null
+      ? context.getString(R.string.hvv_connections_none)
+      : context.getString(R.string.hvv_connections_none_to, missing.mName);
   }
 
   /** Why the timetable didn't plan the route. */
@@ -362,8 +400,8 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     }
   }
 
-  private static boolean isEmpty(@Nullable List<GtiRoute> routes)
+  private static boolean isEmpty(@Nullable List<HvvPlan> plans)
   {
-    return routes != null && routes.isEmpty();
+    return plans != null && plans.isEmpty();
   }
 }

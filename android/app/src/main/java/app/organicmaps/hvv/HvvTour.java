@@ -11,12 +11,13 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * The places that a followed connection leads to: the stops that the user makes on the way, with how long they stay at
- * each, and then the goal. The followed trip only leads to the next of these places. The connections from the stops on
- * wait here until the user gets there.
+ * The places that a connection leads to: the stops that the user makes on the way, with how long they stay at each, and
+ * then the goal. The followed trip only leads to the next of these places. The connections from the stops on wait here
+ * until the user gets there.
  */
 final class HvvTour
 {
+  /** While a connection is followed, there can be this many stops ahead. */
   static final int MAX_STOPS = 5;
   /** How long the user stays if they don't know that yet. */
   static final int OPEN = 0;
@@ -92,6 +93,14 @@ final class HvvTour
     Found find(@NonNull TransitSource.Destination from, @NonNull TransitSource.Destination to, long leaveMillis);
   }
 
+  /** Finds the connection from the stop with an index to the next place that the user takes at a time or later. */
+  interface OnwardFinder
+  {
+    @WorkerThread
+    @Nullable
+    Found find(int stop, long leaveMillis);
+  }
+
   @NonNull
   private final List<Stop> mStops;
   @NonNull
@@ -108,6 +117,13 @@ final class HvvTour
   static HvvTour to(@NonNull TransitSource.Destination goal)
   {
     return new HvvTour(new ArrayList<>(), goal);
+  }
+
+  /** The way to a place through stops in their order. */
+  @NonNull
+  static HvvTour through(@NonNull List<Stop> stops, @NonNull TransitSource.Destination goal)
+  {
+    return new HvvTour(new ArrayList<>(stops), goal);
   }
 
   @NonNull
@@ -201,6 +217,14 @@ final class HvvTour
   @NonNull
   HvvTour planOnward(@NonNull Finder finder, long arrivalMillis)
   {
+    return planOnward(
+        (stop, leaveMillis) -> finder.find(mStops.get(stop).mPlace, getPlaceAfter(stop), leaveMillis), arrivalMillis);
+  }
+
+  @WorkerThread
+  @NonNull
+  HvvTour planOnward(@NonNull OnwardFinder finder, long arrivalMillis)
+  {
     final List<Stop> stops = new ArrayList<>();
     long arrival = arrivalMillis;
     for (int i = 0; i < mStops.size(); i++)
@@ -213,12 +237,32 @@ final class HvvTour
         continue;
       }
       final long ready = stop.getReadyMillis(arrival);
-      final Found found = finder.find(stop.mPlace, getPlaceAfter(i), ready);
+      final Found found = finder.find(i, ready);
       arrival = found == null ? GtiLeg.UNKNOWN_TIME : found.mRoute.getEndMillis();
       stops.add(new Stop(stop.mPlace, stop.mMinutes, found == null ? null : found.mRoute,
                          found == null ? null : found.mSourceId, ready));
     }
     return new HvvTour(stops, mGoal);
+  }
+
+  /** The tour with a connection for every stop, for somebody who gets to the first one at a time. */
+  @NonNull
+  HvvTour withOnward(@NonNull List<Found> onward, long arrivalMillis)
+  {
+    return planOnward((stop, leaveMillis) -> onward.get(stop), arrivalMillis);
+  }
+
+  /** Whether every stop has a connection on from it, up to one where the user stays for an unknown time. */
+  boolean isPlanned()
+  {
+    for (Stop stop : mStops)
+    {
+      if (stop.isOpen())
+        return true;
+      if (stop.mOnward == null)
+        return false;
+    }
+    return true;
   }
 
   /**
