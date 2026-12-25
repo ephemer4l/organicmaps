@@ -74,6 +74,29 @@ public class RegularTripTest
     assertEquals(arriveBy - 40 * MINUTE, read.mTold);
   }
 
+  @Test
+  public void aReminderOfOneConnectionIsOverAfterIt() throws JSONException
+  {
+    final long leave = at("2026-12-29T00:31");
+    final long arriveBy = leave + 52 * MINUTE;
+    final MyPlace bar = new MyPlace("last", "", MyPlace.Icon.STAR, 53.55, 9.96, "");
+    final MyPlace home = new MyPlace("last", "Home", MyPlace.Icon.STAR, 53.57, 10.07, "");
+    final RegularTrip stored =
+        new RegularTrip("last", new RegularTrip.Once(bar, home, arriveBy, arriveBy + 60 * MINUTE), 20);
+    final RegularTrip last = RegularTrip.fromJson(new JSONObject(stored.toJson().toString()));
+    assertEquals(stored.toJson().toString(), last.toJson().toString());
+    assertEquals("Home", last.mOnce.mTo.mName);
+    assertEquals(arriveBy, last.nextArrival(at("2026-12-28T20:00"), HAMBURG));
+
+    final RegularTripRun run =
+        RegularTripRun.begin().at(last, at("2026-12-28T22:00"), HAMBURG).with(found(leave, 37, "S1"), leave);
+    assertEquals(arriveBy, run.mArriveBy);
+    assertEquals(leave - 65 * MINUTE, run.nextLook(at("2026-12-28T22:00"), last.getNoticeMillis()));
+    final RegularTripRun over = run.told().at(last, leave + 3 * MINUTE, HAMBURG);
+    assertEquals(0, over.mArriveBy);
+    assertEquals(0, over.nextLook(leave + 3 * MINUTE, last.getNoticeMillis()));
+  }
+
   /** Goes through a week by the alarms alone, with a connection that never changes. */
   @Test
   public void theUserIsToldOnceOnEachDayAtTheRightTime()

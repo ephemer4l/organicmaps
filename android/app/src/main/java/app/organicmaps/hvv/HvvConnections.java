@@ -13,6 +13,7 @@ import app.organicmaps.sdk.hvv.HvvRouteLayer;
 import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.util.concurrency.UiThread;
 import app.organicmaps.sdk.util.log.Logger;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -80,10 +81,16 @@ public final class HvvConnections
   private static String sCreditUrl;
   /** The connection drawn on the map, or -1. */
   private static int sSelected = -1;
+  /** The last good connection of the night, or null if it isn't known or if there is none. */
+  @Nullable
+  private static HvvNight.Last sLast;
+  /** Where the connections of the last search begin. */
+  private static double sFromLat;
+  private static double sFromLon;
   /** Whether the legs of the picked connection are listed. */
   private static boolean sExpanded;
   /** Grows with every search, so that a late answer to an earlier one is dropped. */
-  private static int sGeneration;
+  private static volatile int sGeneration;
 
   private HvvConnections() {}
 
@@ -310,6 +317,9 @@ public final class HvvConnections
     sMissing = null;
     sIsTooLate = false;
     sLoading = true;
+    sLast = null;
+    sFromLat = fromLat;
+    sFromLon = fromLon;
     sTour = tour;
     setSources(Collections.singletonList(source));
     sExpanded = false;
@@ -328,7 +338,65 @@ public final class HvvConnections
         return tour.hasStops() ? orOnFoot(found, from, to, when) : found;
       }, fromLat, fromLon, tour, options, System.currentTimeMillis());
       UiThread.run(() -> onSearched(generation, result, onDone));
+      if (result.mPlans != null && !result.mPlans.isEmpty() && !tour.hasStops() && !options.mArriveBy)
+        searchLast(app, offline, generation, TransitSource.Start.atPoint(fromLat, fromLon), tour.getGoal(), options);
     });
+  }
+
+  /** Searches the last good connection of the night, as long as nobody searches anything else. */
+  @WorkerThread
+  private static void searchLast(@NonNull Context context, boolean offline, int generation,
+                                 @NonNull TransitSource.Start from, @NonNull TransitSource.Destination to,
+                                 @NonNull TransitSource.Options options)
+  {
+    final long time = options.mTimeMillis != 0 ? options.mTimeMillis : System.currentTimeMillis();
+    if (!HvvNight.isEvening(time, ZoneId.systemDefault()))
+      return;
+    // The timetable on the phone answers at once, and nobody knows the delays of the night in the evening.
+    final TransitSource source = OfflineSource.canPlan(context, from.mLat, from.mLon, to.mLat, to.mLon, time)
+                                   ? TransitSource.offline(context)
+                                   : sourceFor(context, offline, from.mLat, from.mLon, to.mLat, to.mLon);
+    if (source.isMadeUp())
+      return;
+    try
+    {
+      final HvvNight.Last last = HvvNight.find(leave -> {
+        if (generation != sGeneration)
+          throw new GtiException(GtiException.Kind.SERVER, "Another search has begun");
+        return source.getRoutes(from, to, MAX_CONNECTIONS, options.leavingAt(leave));
+      }, time, ZoneId.systemDefault());
+      if (last == null)
+        return;
+      final List<GtiRoute> routes = HvvCurbs.apply(Collections.singletonList(last.mRoute), from, to, source);
+      final HvvNight.Last found = routes.isEmpty() ? last : new HvvNight.Last(routes.get(0), last.mNext);
+      UiThread.run(() -> {
+        if (generation != sGeneration)
+          return;
+        sLast = found;
+        notifyListeners();
+      });
+    }
+    catch (GtiException | RuntimeException e)
+    {
+      Logger.w(TAG, "Could not find the last connection of the night", e);
+    }
+  }
+
+  /** The last good connection of the night, or null if it isn't known, or if there are good ones all night. */
+  @Nullable
+  static HvvNight.Last getLast()
+  {
+    return sLast;
+  }
+
+  static double getFromLat()
+  {
+    return sFromLat;
+  }
+
+  static double getFromLon()
+  {
+    return sFromLon;
   }
 
   @NonNull
@@ -507,6 +575,7 @@ public final class HvvConnections
     sMissing = null;
     sIsTooLate = false;
     sLoading = false;
+    sLast = null;
     sTour = null;
     sCanLeaveOutLongDistance = false;
     sCreditName = null;

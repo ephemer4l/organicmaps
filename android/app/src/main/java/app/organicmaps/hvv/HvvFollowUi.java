@@ -157,7 +157,7 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
     if (id == null)
       return;
     RegularTripAlerts.cancel(mActivity, id);
-    final HvvTripStore.Saved found = RegularTrips.getRun(mActivity, id).mFound;
+    final HvvTripStore.Saved found = RegularTrips.getTold(mActivity, id);
     if (found == null || !HvvTripService.follow(mActivity, found))
       return;
     mGuidePending = true;

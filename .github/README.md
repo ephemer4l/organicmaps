@@ -19,6 +19,7 @@ I wanted HVV's live departures and connections on the map that I already use. I 
 - Your places, such as home, work, or the gym, behind one button on the map. A tap plans the way there from where you are. Holding the app's icon shows the first four as well. They stay on the phone.
 - Regular trips, such as the one to work on weekdays. The app looks at the connection by itself, tells you when you have to leave, and tells you again if you have to leave earlier.
 - Where to get on an underground or S-Bahn train, at the front, in the middle or at the back, so that you get off next to your exit.
+- The last good connection of the night, before only the night buses are left, and a reminder before it leaves.
 - Disruptions on the rides that they affect.
 - Planning without internet in the HVV area, with HVV's timetable on the phone. The walks follow the streets on the downloaded maps.
 - A location arrow that also uses the gyroscope, so it points in the right direction more often.

@@ -44,7 +44,7 @@ final class RegularTripAlerts
     final boolean isUrgent = news == RegularTripRun.News.SOON || news == RegularTripRun.News.EARLIER;
     if (isUrgent)
       cancel(context, trip.mId);
-    final String text = textOf(context, run, to);
+    final String text = textOf(context, trip, run, to);
     final PendingIntent follow = followIntent(context, trip.mId);
     manager.notify(
         trip.mId, NOTIFICATION_ID,
@@ -54,7 +54,7 @@ final class RegularTripAlerts
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
-            .setContentTitle(context.getString(titleOf(news), HvvUi.formatTime(context, run.mLeave), to.mName))
+            .setContentTitle(context.getString(titleOf(trip, news), HvvUi.formatTime(context, run.mLeave), to.mName))
             .setContentText(text)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(follow)
@@ -73,8 +73,10 @@ final class RegularTripAlerts
   }
 
   @StringRes
-  private static int titleOf(@NonNull RegularTripRun.News news)
+  private static int titleOf(@NonNull RegularTrip trip, @NonNull RegularTripRun.News news)
   {
+    if (trip.mOnce != null && (news == RegularTripRun.News.SOON || news == RegularTripRun.News.CHANGED))
+      return R.string.regular_trip_leave_last;
     return switch (news)
     {
       case EARLIER -> R.string.regular_trip_leave_earlier;
@@ -85,7 +87,8 @@ final class RegularTripAlerts
 
   /** The first ride and when the user gets there, for example "S1 toward Airport leaves Wandsbek at 8:20". */
   @NonNull
-  private static String textOf(@NonNull Context context, @NonNull RegularTripRun run, @NonNull MyPlace to)
+  private static String textOf(@NonNull Context context, @NonNull RegularTrip trip, @NonNull RegularTripRun run,
+                               @NonNull MyPlace to)
   {
     final GtiRoute route = run.mFound.mRoute;
     final List<GtiLeg> rides = route.getRides();
@@ -102,6 +105,9 @@ final class RegularTripAlerts
     text.append(context.getString(
         route.getEndMillis() > run.mArriveBy + 60_000 ? R.string.regular_trip_late : R.string.regular_trip_arrives,
         to.mName, arrival));
+    if (trip.mOnce != null && trip.mOnce.mNextArrival > route.getEndMillis())
+      text.append('\n').append(
+          context.getString(R.string.regular_trip_after_last, HvvUi.formatTime(context, trip.mOnce.mNextArrival)));
     if (run.mFound.mSourceId.equals(OfflineSource.ID))
       text.append('\n').append(context.getString(R.string.regular_trip_offline));
     return text.toString();

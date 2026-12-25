@@ -137,18 +137,25 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
 
   private void addTrip(@NonNull MwmActivity activity, @NonNull RegularTrip trip, @NonNull ViewGroup list)
   {
-    final MyPlace from = MyPlaces.byId(activity, trip.mFromId);
-    final MyPlace to = MyPlaces.byId(activity, trip.mToId);
+    final MyPlace from = RegularTrips.getFrom(activity, trip);
+    final MyPlace to = RegularTrips.getTo(activity, trip);
     if (from == null || to == null)
       return;
     final View item = getLayoutInflater().inflate(R.layout.regular_trip_item, list, false);
     ((TextView) item.findViewById(R.id.regular_trip_title))
-        .setText(getString(R.string.regular_trip_from_to, from.mName, to.mName));
+        .setText(trip.mOnce == null ? getString(R.string.regular_trip_from_to, from.mName, to.mName)
+                                    : getString(R.string.regular_trip_last_to, to.mName));
     ((TextView) item.findViewById(R.id.regular_trip_detail)).setText(detailOf(activity, trip));
     final CompoundButton isOn = item.findViewById(R.id.regular_trip_on);
     isOn.setChecked(trip.mIsOn);
-    isOn.setOnCheckedChangeListener((button, checked) -> RegularTrips.put(activity, trip.turned(checked)));
-    item.setOnClickListener(v -> RegularTripDialog.show(activity, trip));
+    isOn.setOnCheckedChangeListener((button, checked) -> {
+      if (trip.mOnce == null)
+        RegularTrips.put(activity, trip.turned(checked));
+      else
+        RegularTrips.remove(activity, trip.mId);
+    });
+    if (trip.mOnce == null)
+      item.setOnClickListener(v -> RegularTripDialog.show(activity, trip));
     list.addView(item);
   }
 
@@ -156,6 +163,10 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
   @NonNull
   private String detailOf(@NonNull MwmActivity activity, @NonNull RegularTrip trip)
   {
+    final RegularTripRun run = RegularTrips.getRun(activity, trip.mId);
+    final boolean isKnown = run.mLeave > System.currentTimeMillis();
+    if (trip.mOnce != null)
+      return isKnown ? getString(R.string.hvv_step_leave_at, HvvUi.formatTimeAndDay(activity, run.mLeave)) : "";
     final Locale locale = Locale.getDefault();
     final List<String> days = new ArrayList<>();
     for (DayOfWeek day : trip.getDays())
@@ -164,8 +175,6 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
                                   RegularTripDialog.formatMinute(activity, trip.mArriveMinute));
     if (!trip.mIsOn)
       return when;
-    final RegularTripRun run = RegularTrips.getRun(activity, trip.mId);
-    final boolean isKnown = run.mLeave > System.currentTimeMillis();
     return isKnown ? when + "\n" + getString(R.string.regular_trip_next, HvvUi.formatTimeAndDay(activity, run.mLeave))
                    : when;
   }

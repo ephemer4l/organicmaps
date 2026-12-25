@@ -56,13 +56,18 @@ public final class RegularTripWork extends Worker
     final RegularTrip trip = RegularTrips.byId(context, getInputData().getString(KEY_ID));
     if (trip == null || !trip.mIsOn)
       return Result.success();
-    final MyPlace from = MyPlaces.byId(context, trip.mFromId);
-    final MyPlace to = MyPlaces.byId(context, trip.mToId);
+    final MyPlace from = RegularTrips.getFrom(context, trip);
+    final MyPlace to = RegularTrips.getTo(context, trip);
     if (from == null || to == null)
       return Result.success();
 
     final long now = System.currentTimeMillis();
     final RegularTripRun before = RegularTrips.getRun(context, trip.mId).at(trip, now, ZoneId.systemDefault());
+    if (before.mArriveBy == 0 && trip.mOnce != null)
+    {
+      RegularTrips.forget(context, trip.mId);
+      return Result.success();
+    }
     RegularTripRun run = before;
     // Whoever follows a connection is on their way already, be it this one or another.
     final boolean isFollowing = HvvTripService.isFollowing();
@@ -84,8 +89,11 @@ public final class RegularTripWork extends Worker
     // The trip may be another one by now, and then its own look tells the user.
     if (RegularTrips.putRun(context, trip, run))
     {
-      if (news != RegularTripRun.News.NONE)
+      if (news != RegularTripRun.News.NONE && run.mFound != null)
+      {
+        RegularTrips.putTold(context, trip.mId, run.mFound);
         RegularTripAlerts.show(context, trip, to, run, news);
+      }
       RegularTripReceiver.schedule(context, trip, run);
     }
     return Result.success();

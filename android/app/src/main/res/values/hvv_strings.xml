@@ -305,6 +305,11 @@
   <string name="hvv_update_other_key">The new version is signed with another key. Uninstall this app, and install the new one by hand once.</string>
   <!-- Added to a new plan that was made without a network. -->
   <string name="hvv_replan_offline">No signal, so this goes by the timetable.</string>
+  <!-- The last connection before the night buses. Times to leave and to get there -->
+  <string name="hvv_last_good">Last good connection tonight: leave at %1$s, there at %2$s.</string>
+  <string name="hvv_last_remind">Remind me before it leaves</string>
+  <string name="hvv_last_dont_remind">Don\'t remind me</string>
+  <string name="hvv_last_will_remind">You will be told %1$d minutes before you have to leave.</string>
   <!-- The places that the user often goes to. -->
   <string name="my_places">My places</string>
   <string name="my_places_hint">Hold a place to change it.</string>
@@ -366,4 +371,9 @@
   <string name="regular_trip_offline">These are the times of the timetable, without delays.</string>
   <string name="regular_trip_follow">Follow</string>
   <string name="regular_trip_skip">Not today</string>
+  <string name="regular_trip_last_to">Last good connection to %1$s</string>
+  <!-- Time, place -->
+  <string name="regular_trip_leave_last">Last good connection to %2$s: leave at %1$s</string>
+  <!-- When the next connection gets there -->
+  <string name="regular_trip_after_last">After it, you only get there at %1$s.</string>
 </resources>

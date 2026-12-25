@@ -10,6 +10,7 @@ import android.text.format.DateFormat;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.CheckBox;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
@@ -17,6 +18,7 @@ import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import app.organicmaps.R;
 import app.organicmaps.sdk.routing.RoutingController;
+import app.organicmaps.util.ThemeUtils;
 import app.organicmaps.util.UiUtils;
 import app.organicmaps.util.Utils;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -60,6 +62,12 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
   /** Runs whenever the panel has changed its contents, so that its host can resize and update Start. */
   @NonNull
   private final Runnable mOnChanged;
+  @NonNull
+  private final View mLast;
+  @NonNull
+  private final TextView mLastText;
+  @NonNull
+  private final ImageView mRemind;
   private final Handler mHandler = new Handler(Looper.getMainLooper());
   private final Runnable mTick = new Runnable() {
     @Override
@@ -82,6 +90,9 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     mCredit = frame.findViewById(R.id.hvv_routing_credit);
     mTime = frame.findViewById(R.id.hvv_routing_time);
     mRegional = frame.findViewById(R.id.hvv_routing_regional);
+    mLast = frame.findViewById(R.id.hvv_routing_last);
+    mLastText = frame.findViewById(R.id.hvv_routing_last_text);
+    mRemind = frame.findViewById(R.id.hvv_routing_last_remind);
     mTime.setOnClickListener(v -> chooseTime());
     mRegional.setOnClickListener(v -> {
       HvvConnections.setRegionalOnly(v.getContext(), mRegional.isChecked());
@@ -272,7 +283,7 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     mTime.setText(timeText(context));
     if (hasObstacle())
     {
-      UiUtils.hide(mRegional);
+      UiUtils.hide(mRegional, mLast);
       setStatus(obstacleText(context), false);
       mOnChanged.run();
       return;
@@ -310,11 +321,44 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
       }
     }
 
+    renderLast(context);
+
     // The sources ask to be credited wherever their data is shown.
     final String creditName = HvvConnections.getCreditName();
     if (creditName != null && !HvvConnections.isLoading())
       UiUtils.setTextAndShow(mCredit, context.getString(R.string.hvv_data_credit, creditName));
     mOnChanged.run();
+  }
+
+  /** Tells about the last good connection of the night. Tapping it searches at its time, and the bell reminds of it. */
+  private void renderLast(@NonNull Context context)
+  {
+    final HvvNight.Last last = HvvConnections.getLast();
+    final HvvTour tour = HvvConnections.getTour();
+    UiUtils.showIf(last != null && tour != null, mLast);
+    if (last == null || tour == null)
+      return;
+    String text = context.getString(R.string.hvv_last_good, HvvUi.formatTime(context, last.mRoute.getStartMillis()),
+                                    HvvUi.formatTime(context, last.mRoute.getEndMillis()));
+    if (last.mNext != null)
+      text += " "
+            + context.getString(R.string.regular_trip_after_last, HvvUi.formatTime(context, last.mNext.getEndMillis()));
+    mLastText.setText(text);
+    mLastText.setOnClickListener(v -> {
+      HvvConnections.setTime(last.mRoute.getStartMillis(), false);
+      searchAgain();
+    });
+    final boolean isSet = HvvLastReminder.isSet(context, last);
+    mRemind.setImageTintList(ColorStateList.valueOf(
+        ThemeUtils.getColor(context, isSet ? androidx.appcompat.R.attr.colorAccent : R.attr.iconTint)));
+    mRemind.setContentDescription(context.getString(isSet ? R.string.hvv_last_dont_remind : R.string.hvv_last_remind));
+    mRemind.setOnClickListener(v -> {
+      if (isSet)
+        HvvLastReminder.remove(context);
+      else
+        HvvLastReminder.set(context, last, HvvConnections.getFromLat(), HvvConnections.getFromLon(), tour.getGoal());
+      render();
+    });
   }
 
   /** Lists how long the user stays at each stop on the way. Tapping one changes that. */
