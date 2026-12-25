@@ -89,7 +89,8 @@ final class GtiSource implements TransitSource
       final GtiStation station =
           to.mIsStop ? HvvDepartures.findStation(this, to.mKey, to.mLat, to.mLon, to.mName) : null;
       final GtiPlace dest = station != null ? GtiPlace.fromStation(station) : placeAt(to.mLat, to.mLon);
-      return mClient.getRoutesAtPace(start, dest, count, options);
+      final List<GtiRoute> routes = mClient.getRoutesAtPace(start, dest, count, options);
+      return mClient.isMock() ? routes : HvvTracks.onStreets(routes);
     }
     catch (JSONException e)
     {
@@ -132,9 +133,11 @@ final class GtiSource implements TransitSource
     try
     {
       final Options options = Options.NOW.leavingAt(course.getPlannedMillis(from) - SEARCH_EARLY_MS);
-      final double[] path = findApproach(mClient.getRoutes(start, end, APPROACH_ROUTES, options), ride, from);
-      return ride.withCourse(path == null ? course.withoutTrackFrom(from)
-                                          : course.withTrack(new HvvCourse.Track(from, course.getBoard(), path)));
+      final GtiLeg approach = findApproach(mClient.getRoutes(start, end, APPROACH_ROUTES, options), ride, from);
+      if (approach == null)
+        return ride.withCourse(course.withoutTrackFrom(from));
+      final double[] path = HvvTracks.onStreets(approach).getPath();
+      return ride.withCourse(course.withTrack(new HvvCourse.Track(from, course.getBoard(), path)));
     }
     catch (GtiException e)
     {
@@ -167,10 +170,10 @@ final class GtiSource implements TransitSource
     return isCloser ? from : -1;
   }
 
-  /** The path of the ride among the connections found that is the same vehicle on its way there, or null. */
+  /** The ride among the connections found that is the same vehicle on its way there, or null. */
   @VisibleForTesting
   @Nullable
-  static double[] findApproach(@NonNull List<GtiRoute> found, @NonNull GtiLeg ride, int from)
+  static GtiLeg findApproach(@NonNull List<GtiRoute> found, @NonNull GtiLeg ride, int from)
   {
     final HvvCourse course = ride.getCourse();
     final String line = ride.getLine();
@@ -183,7 +186,7 @@ final class GtiSource implements TransitSource
         final long apart = leg.getPlannedDepartureMillis() - course.getPlannedMillis(from);
         if (leg.getLine() != null && OfflineRide.isSameLine(leg.getLine(), line) && Math.abs(apart) <= SAME_RIDE_MS
             && leg.getPath().length >= 6 && isSameStop(leg, course.getStops().get(course.getBoard())))
-          return leg.getPath();
+          return leg;
       }
     }
     return null;

@@ -17,6 +17,7 @@ import androidx.lifecycle.LifecycleOwner;
 import app.organicmaps.MwmActivity;
 import app.organicmaps.R;
 import app.organicmaps.sdk.Map;
+import app.organicmaps.sdk.hvv.HvvRoads;
 import app.organicmaps.sdk.hvv.HvvRouteLayer;
 import app.organicmaps.sdk.hvv.HvvWalks;
 import app.organicmaps.util.UiUtils;
@@ -104,6 +105,7 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
   public void onMapReady()
   {
     HvvWalks.nativePrepare();
+    HvvRoads.nativePrepare();
     HvvTripService.resume(mActivity);
     // The map may have been made again after the connections were drawn.
     if (Map.isEngineCreated())

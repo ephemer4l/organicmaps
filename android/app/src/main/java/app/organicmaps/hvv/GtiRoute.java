@@ -47,6 +47,13 @@ public final class GtiRoute
     return new GtiRoute(legs, json.isNull("time") ? -1 : json.optInt("time", -1));
   }
 
+  /** The same connection with other versions of its legs. */
+  @NonNull
+  GtiRoute withLegs(@NonNull List<GtiLeg> legs)
+  {
+    return new GtiRoute(legs, mTimeMinutes);
+  }
+
   /** Writes the connection as JSON for the file that keeps a followed connection. */
   @NonNull
   JSONObject toJson() throws JSONException

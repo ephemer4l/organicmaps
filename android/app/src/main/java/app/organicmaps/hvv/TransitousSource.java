@@ -113,7 +113,7 @@ final class TransitousSource implements TransitSource
     final String query = planQuery(from, to, count, options) + paceQuery(getPlanningPace()) + "&language=" + mLanguage;
     try
     {
-      return parseRoutes(new JSONObject(get(query)), count, to.mName, mLanguage);
+      return HvvTracks.onStreets(parseRoutes(new JSONObject(get(query)), count, to.mName, mLanguage));
     }
     catch (JSONException e)
     {

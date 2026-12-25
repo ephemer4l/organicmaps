@@ -58,6 +58,9 @@ set(SRC
   app/organicmaps/sdk/editor/OpeningHours.cpp
   app/organicmaps/sdk/editor/OsmOAuth.cpp
   app/organicmaps/sdk/Framework.cpp
+  app/organicmaps/sdk/hvv/HvvRoadFinder.cpp
+  app/organicmaps/sdk/hvv/HvvRoadFinder.hpp
+  app/organicmaps/sdk/hvv/HvvRoads.cpp
   app/organicmaps/sdk/hvv/HvvRouteLayer.cpp
   app/organicmaps/sdk/hvv/HvvWalkFinder.cpp
   app/organicmaps/sdk/hvv/HvvWalkFinder.hpp

@@ -205,6 +205,15 @@ public final class GtiLeg
     mCourse = course;
   }
 
+  /** The same leg along another line. */
+  @NonNull
+  GtiLeg withPath(@NonNull double[] path)
+  {
+    return new GtiLeg(mType, mLine, mDirection, mFromName, mToName, mPlatform, mDepartureMillis, mArrivalMillis,
+                      mDepartureDelaySeconds, mArrivalDelaySeconds, mCancelled, path, mColor, mStops, mTripId,
+                      mFromStopId, mToStopId, mStreetName, mSurfacePoint, mLevelsKnown, mNotices, mCourse);
+  }
+
   /** The same leg with the stops that the ride calls at on the way. */
   @NonNull
   public GtiLeg withStops(@Nullable List<Stop> stops)
@@ -281,11 +290,13 @@ public final class GtiLeg
     final boolean cancelled =
         json.optBoolean("cancelled", false) || from.optBoolean("cancelled", false) || to.optBoolean("cancelled", false);
     final long departure = parseTime(from.optJSONObject("depTime"));
+    final String name = GtiClient.optString(line, "name");
+    final double[] path = readPath(json, from, to);
     final GtiLeg leg =
-        new GtiLeg(type, GtiClient.optString(line, "name"), GtiClient.optString(line, "direction"),
-                   GtiClient.optString(from, "name"), GtiClient.optString(to, "name"), platform, departure,
-                   parseTime(to.optJSONObject("arrTime")), from.optInt("depDelay", 0), to.optInt("arrDelay", 0),
-                   cancelled, readPath(json, from, to), 0);
+        new GtiLeg(type, name, GtiClient.optString(line, "direction"), GtiClient.optString(from, "name"),
+                   GtiClient.optString(to, "name"), platform, departure, parseTime(to.optJSONObject("arrTime")),
+                   from.optInt("depDelay", 0), to.optInt("arrDelay", 0), cancelled,
+                   isRide(type, name) ? HvvGeo.withoutWrongWays(path) : path, 0);
     return leg.withStops(readStops(json.optJSONArray("intermediateStops")))
         .withTrip(courseKey(json, line, from, departure), GtiClient.optString(from, "id"),
                   GtiClient.optString(to, "id"))
@@ -619,8 +630,9 @@ public final class GtiLeg
   }
 
   /**
-   * Joins the tracks of the leg's paths. Without them, as for a leg that GTI has no geometry for, the leg runs
-   * straight from one end to the other.
+   * Joins the tracks of the leg's paths. GTI calls them the possible ways, so one that doesn't go on from the end of
+   * the ones before is another way for the whole leg and is left out. Without any, as for a leg that GTI has no
+   * geometry for, the leg runs straight from one end to the other.
    */
   @NonNull
   private static double[] readPath(@NonNull JSONObject leg, @NonNull JSONObject from, @NonNull JSONObject to)
@@ -635,8 +647,11 @@ public final class GtiLeg
         final JSONArray track = path == null ? null : path.optJSONArray("track");
         if (track == null)
           continue;
+        final List<double[]> next = new ArrayList<>();
         for (int j = 0; j < track.length(); j++)
-          addPoint(points, track.optJSONObject(j));
+          addPoint(next, track.optJSONObject(j));
+        if (points.isEmpty() || (!next.isEmpty() && goesOn(points, next.get(0))))
+          points.addAll(next);
       }
     }
     if (points.size() < 2)
@@ -655,6 +670,15 @@ public final class GtiLeg
     return path;
   }
 
+  /** Whether a point is closer to the end of a line than to its beginning. */
+  private static boolean goesOn(@NonNull List<double[]> line, @NonNull double[] point)
+  {
+    final double[] begin = line.get(0);
+    final double[] end = line.get(line.size() - 1);
+    return HvvDepartures.distanceMeters(end[0], end[1], point[0], point[1])
+ <= HvvDepartures.distanceMeters(begin[0], begin[1], point[0], point[1]);
+  }
+
   private static void addPoint(@NonNull List<double[]> points, @Nullable JSONObject coordinate)
   {
     if (coordinate == null)
@@ -669,14 +693,19 @@ public final class GtiLeg
   /** True for a ride on a line, false for walking, changing platforms and the like. */
   public boolean isRide()
   {
-    switch (mType)
+    return isRide(mType, mLine);
+  }
+
+  private static boolean isRide(@NonNull String type, @Nullable String line)
+  {
+    switch (type)
     {
     case "FOOTPATH":
     case "CHANGE":
     case "CHANGE_SAME_PLATFORM":
     case "BICYCLE":
     case "ACTIVITY_BIKE_AND_RIDE": return false;
-    default: return mLine != null;
+    default: return line != null;
     }
   }
 

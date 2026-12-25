@@ -14,6 +14,16 @@ final class HvvGeo
   /** Two points closer than this, in degrees, are the same point. */
   private static final double SAME_POINT_DEG = 1e-6;
 
+  /** A way to a station's point that is shorter than this can't be told from the way to the street. */
+  private static final double MIN_WRONG_WAY_M = 5;
+  /** The way back from there is no longer than this many times the wrong way. A bus can go around the block, too. */
+  private static final double MAX_WAY_BACK = 1.5;
+  /**
+   * The line passes the stop if it comes this much closer to it than that point is, or closer at all right after it.
+   */
+  private static final double PASSES_AT = 0.7;
+  private static final double PASSES_WITHIN = 0.75;
+
   private HvvGeo() {}
 
   /** One path followed by another that begins where the first one ends. The shared point comes once. */
@@ -28,6 +38,65 @@ final class HvvGeo
     System.arraycopy(first, 0, joined, 0, n);
     System.arraycopy(second, skip, joined, n, second.length - skip);
     return joined;
+  }
+
+  /**
+   * The line of a ride without the wrong ways at its ends. HVV's lines share one point at each station, whatever way
+   * they go and wherever their stops lie. So a ride's line begins at its stop, goes to that point and may well pass the
+   * stop on its way from there, and the same happens where the ride ends.
+   */
+  @NonNull
+  static double[] withoutWrongWays(@NonNull double[] line)
+  {
+    final double[] cut = withoutWrongStart(line);
+    final double[] backward = reversed(cut);
+    final double[] cutBackward = withoutWrongStart(backward);
+    return cutBackward == backward ? cut : reversed(cutBackward);
+  }
+
+  /** Lets the line go straight to where it passes its first point, if that comes soon. */
+  @NonNull
+  private static double[] withoutWrongStart(@NonNull double[] line)
+  {
+    if (line.length < 6)
+      return line;
+    final Path path = new Path(line);
+    final double wrongWay = path.alongAt(1);
+    if (wrongWay < MIN_WRONG_WAY_M)
+      return line;
+    final double wayBack = wrongWay * (1 + MAX_WAY_BACK);
+    Projection pass = null;
+    int segment = 0;
+    for (int i = 1; i + 1 < path.size() && path.alongAt(i) <= wayBack; i++)
+    {
+      final Projection here = path.onSegment(i, path.mX[0], path.mY[0], 0, wayBack);
+      if (pass != null && here.mDistance >= pass.mDistance)
+        continue;
+      pass = here;
+      segment = i;
+    }
+    // Many lines only lead away from there.
+    if (pass == null || pass.mAlong < wrongWay + 1
+        || (pass.mDistance > PASSES_AT * wrongWay && pass.mAlong > wrongWay * (1 + PASSES_WITHIN)))
+      return line;
+    final double[] at = path.pointAt(pass.mAlong);
+    final double[] result = new double[line.length - 2 * segment + 2];
+    System.arraycopy(line, 0, result, 0, 2);
+    System.arraycopy(at, 0, result, 2, 2);
+    System.arraycopy(line, 2 * segment + 2, result, 4, line.length - 2 * segment - 2);
+    return result;
+  }
+
+  @NonNull
+  private static double[] reversed(@NonNull double[] line)
+  {
+    final double[] result = new double[line.length];
+    for (int i = 0; i + 1 < line.length; i += 2)
+    {
+      result[line.length - 2 - i] = line[i];
+      result[line.length - 1 - i] = line[i + 1];
+    }
+    return result;
   }
 
   /** Whether a path leads from one point straight to another. */
@@ -107,6 +176,12 @@ final class HvvGeo
       return mX.length == 0 ? 0 : mAlong[mX.length - 1];
     }
 
+    /** How far along the path one of its points lies. */
+    double alongAt(int point)
+    {
+      return mAlong[point];
+    }
+
     /**
      * Finds where a position comes closest to the part of the path from a distance along it on. Following a ride
      * from where it was seen last keeps a line that loops back past itself from jumping back.
@@ -114,6 +189,13 @@ final class HvvGeo
      * @return the projection, or null for a path without points.
      */
     Projection project(double lat, double lon, double minAlong)
+    {
+      return project(lat, lon, minAlong, Double.MAX_VALUE);
+    }
+
+    /** The same for the part of the path between two distances along it. */
+    @Nullable
+    Projection project(double lat, double lon, double minAlong, double maxAlong)
     {
       final int n = mX.length;
       if (n == 0)
@@ -125,11 +207,11 @@ final class HvvGeo
 
       final double from = Math.max(0, Math.min(minAlong, length()));
       Projection best = null;
-      for (int i = 0; i + 1 < n; i++)
+      for (int i = 0; i + 1 < n && (best == null || mAlong[i] < maxAlong); i++)
       {
         if (mAlong[i + 1] < from)
           continue;
-        final Projection here = onSegment(i, px, py, from);
+        final Projection here = onSegment(i, px, py, from, maxAlong);
         if (best == null || here.mDistance < best.mDistance)
           best = here;
       }
@@ -157,7 +239,7 @@ final class HvvGeo
       {
         if (mAlong[i + 1] < from)
           continue;
-        final Projection here = onSegment(i, px, py, from);
+        final Projection here = onSegment(i, px, py, from, Double.MAX_VALUE);
         if (first == null ? here.mDistance <= closest.mDistance + slack : here.mDistance < first.mDistance)
           first = here;
         // Once the path leads away again, its first pass is over.
@@ -225,17 +307,19 @@ final class HvvGeo
     }
 
     /**
-     * Where a point of the plane comes closest to one segment, leaving out what lies before a distance along the path.
+     * Where a point of the plane comes closest to the part of a segment that lies between two distances along the
+     * path.
      */
     @NonNull
-    private Projection onSegment(int i, double px, double py, double from)
+    private Projection onSegment(int i, double px, double py, double from, double to)
     {
       final double dx = mX[i + 1] - mX[i];
       final double dy = mY[i + 1] - mY[i];
       final double segment = mAlong[i + 1] - mAlong[i];
       double t = segment == 0 ? 0 : ((px - mX[i]) * dx + (py - mY[i]) * dy) / (segment * segment);
       final double tMin = segment == 0 ? 0 : Math.max(0, (from - mAlong[i]) / segment);
-      t = Math.max(tMin, Math.min(1, t));
+      final double tMax = segment == 0 ? 1 : Math.max(tMin, Math.min(1, (to - mAlong[i]) / segment));
+      t = Math.max(tMin, Math.min(tMax, t));
       return new Projection(Math.hypot(px - (mX[i] + t * dx), py - (mY[i] + t * dy)), mAlong[i] + t * segment);
     }
 
