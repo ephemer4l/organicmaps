@@ -1,5 +1,8 @@
 #pragma once
 
+#include "app/organicmaps/sdk/hvv/HvvWalkMap.hpp"
+#include "app/organicmaps/sdk/hvv/HvvWalkMapReader.hpp"
+
 #include "storage/country_info_getter.hpp"
 #include "storage/storage.hpp"
 
@@ -11,32 +14,60 @@
 
 #include "geometry/latlon.hpp"
 #include "geometry/point2d.hpp"
+#include "geometry/rect2d.hpp"
 
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace hvv
 {
-// Finds the way on foot between two points with the app's own routing on the downloaded maps. It has a router of its
-// own, so it leaves the route of route planning alone and never waits for it.
+// Finds the way on foot between two points on the downloaded maps. A short walk is searched for on a map of its
+// surroundings, which knows how people cross open ground at both ends. The app's own routing does the long ones. It has
+// a router of its own for that, so it leaves the route of route planning alone and never waits for it.
 class WalkFinder
 {
 public:
+  // A place where a walk can begin or end.
+  struct Place
+  {
+    ms::LatLon m_point;
+    // How far it is from there to where the user really comes from or gets to, as from the entrance of a station to the
+    // platform.
+    double m_meters = 0.0;
+  };
+
   using Path = std::vector<ms::LatLon>;
+  // A line across the ways that nobody gets through, from one place to another.
+  using Closed = std::vector<std::pair<ms::LatLon, ms::LatLon>>;
 
   // Has to be made on the main thread, where the list of countries can change. Everything has to outlive the finder.
   WalkFinder(DataSource & dataSource, storage::CountryInfoGetter const & countries, storage::Storage const & storage);
 
-  // The way from one point to the other. It is empty if there is none, and nothing if the maps can't tell. Any thread
-  // may ask, and one waits for the other.
-  std::optional<Path> Find(ms::LatLon const & from, ms::LatLon const & to);
+  // The best way from one of the places to one of the others. It is empty if there is none, and nothing if the maps
+  // can't tell. A short walk goes around what is closed. Any thread may ask, and one waits for the other.
+  std::optional<Path> Find(std::vector<Place> const & from, std::vector<Place> const & to, Closed const & closed);
 
   // Whether vehicles drive on the left at a place. Without its map, they are taken to drive on the right.
   bool IsDrivingOnLeft(ms::LatLon const & place) const;
 
 private:
+  // The surroundings that were read last. The walks of one search are mostly near each other.
+  struct Surroundings
+  {
+    // The maps at both ends of the walk that they were read for.
+    std::pair<MwmSet::MwmId, MwmSet::MwmId> m_maps;
+    m2::RectD m_rect;
+    WalkPlane m_plane;
+    WalkMap m_map;
+  };
+
+  // The way between places that are |distance| or more apart, or nothing if it has to be searched for in a wider area.
+  std::optional<Path> FindNearby(std::vector<Place> const & from, std::vector<Place> const & to, double distance,
+                                 Closed const & closed);
+  Surroundings const & GetSurroundings(std::vector<Place> const & from, std::vector<Place> const & to, double margin);
   // The map that covers a point, or a dead id if it isn't downloaded.
   MwmSet::MwmId GetMap(m2::PointD const & point) const;
 
@@ -47,5 +78,7 @@ private:
   traffic::TrafficCache const m_noTraffic;
   std::mutex m_mutex;
   std::unique_ptr<routing::IndexRouter> m_router;
+  WalkMapReader m_reader;
+  std::optional<Surroundings> m_surroundings;
 };
 }  // namespace hvv

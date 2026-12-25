@@ -7,7 +7,6 @@ import app.organicmaps.sdk.hvv.HvvWalks;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -33,7 +32,8 @@ final class OfflineWalks
   /** Tells nothing, so the estimates stay. */
   static final Finder NONE = (fromLat, fromLon, toLat, toLon) -> null;
   /** Finds the way on the downloaded maps. */
-  static final Finder MAPS = OfflineWalks::findOnMaps;
+  static final Finder MAPS = (fromLat, fromLon, toLat, toLon)
+      -> findOnMaps(new double[] {fromLat, fromLon, 0}, new double[] {toLat, toLon, 0});
 
   /** A walk that takes this many seconds more or less than estimated doesn't change what a search finds. */
   private static final int SAME_WALK_S = 20;
@@ -199,19 +199,30 @@ final class OfflineWalks
     return -1;
   }
 
+  /**
+   * Finds the best way from one of some places to one of some others, as {@link HvvWalks#nativeFind} takes them. The
+   * ways found last are kept.
+   */
   @WorkerThread
   @Nullable
-  private static double[] findOnMaps(double fromLat, double fromLon, double toLat, double toLon)
+  static double[] findOnMaps(@NonNull double[] from, @NonNull double[] to)
   {
-    // Five decimals are a meter.
-    final String key = String.format(Locale.ROOT, "%.5f,%.5f,%.5f,%.5f", fromLat, fromLon, toLat, toLon);
+    final StringBuilder name = new StringBuilder();
+    for (double[] places : new double[][] {from, to})
+    {
+      // Five decimals are a meter.
+      for (double number : places)
+        name.append(Math.round(number * 1e5)).append(',');
+      name.append(';');
+    }
+    final String key = name.toString();
     synchronized (sCache)
     {
       final double[] known = sCache.get(key);
       if (known != null)
         return known;
     }
-    final double[] way = HvvWalks.nativeFind(fromLat, fromLon, toLat, toLon);
+    final double[] way = HvvWalks.nativeFind(from, to, null);
     // A map that is missing now may be there the next time.
     if (way != null)
     {

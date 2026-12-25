@@ -5,7 +5,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
 
-/** Finds the roads of the downloaded maps that a bus can drive on. */
+/** Finds what buses use on the downloaded maps: the roads and the stops. */
 public final class HvvRoads
 {
   private HvvRoads() {}
@@ -25,4 +25,14 @@ public final class HvvRoads
   @WorkerThread
   @Nullable
   public static native double[] nativeFind(@NonNull double[] latLons, double radiusMeters);
+
+  /**
+   * Finds the bus stops around a place. They are where people wait, which is mostly the pole on the sidewalk.
+   *
+   * @return the name, the latitude and the longitude of each stop in turn, or null if {@link #nativePrepare} hasn't
+   *     run.
+   */
+  @WorkerThread
+  @Nullable
+  public static native String[] nativeFindStops(double lat, double lon, double radiusMeters);
 }

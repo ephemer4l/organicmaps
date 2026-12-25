@@ -62,8 +62,14 @@ set(SRC
   app/organicmaps/sdk/hvv/HvvRoadFinder.hpp
   app/organicmaps/sdk/hvv/HvvRoads.cpp
   app/organicmaps/sdk/hvv/HvvRouteLayer.cpp
+  app/organicmaps/sdk/hvv/HvvStopFinder.cpp
+  app/organicmaps/sdk/hvv/HvvStopFinder.hpp
   app/organicmaps/sdk/hvv/HvvWalkFinder.cpp
   app/organicmaps/sdk/hvv/HvvWalkFinder.hpp
+  app/organicmaps/sdk/hvv/HvvWalkMap.cpp
+  app/organicmaps/sdk/hvv/HvvWalkMap.hpp
+  app/organicmaps/sdk/hvv/HvvWalkMapReader.cpp
+  app/organicmaps/sdk/hvv/HvvWalkMapReader.hpp
   app/organicmaps/sdk/hvv/HvvWalks.cpp
   app/organicmaps/sdk/isolines/IsolinesManager.cpp
   app/organicmaps/sdk/LocationState.cpp

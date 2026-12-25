@@ -1,9 +1,13 @@
 #include "app/organicmaps/sdk/hvv/HvvRoadFinder.hpp"
+#include "app/organicmaps/sdk/hvv/HvvStopFinder.hpp"
 
 #include "app/organicmaps/sdk/Framework.hpp"
 #include "app/organicmaps/sdk/core/jni_helper.hpp"
 
+#include "base/string_utils.hpp"
+
 #include <atomic>
+#include <string>
 #include <vector>
 
 namespace
@@ -49,5 +53,21 @@ JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_hvv_HvvRoads_nativeFind(JNIEnv *
   if (result != nullptr)
     env->SetDoubleArrayRegion(result, 0, size, roads.data());
   return result;
+}
+
+JNIEXPORT jobjectArray Java_app_organicmaps_sdk_hvv_HvvRoads_nativeFindStops(JNIEnv * env, jclass, jdouble lat,
+                                                                             jdouble lon, jdouble radiusMeters)
+{
+  auto const * dataSource = g_dataSource.load();
+  if (dataSource == nullptr)
+    return nullptr;
+  std::vector<std::string> fields;
+  for (auto const & stop : hvv::FindBusStops(*dataSource, ms::LatLon(lat, lon), radiusMeters))
+  {
+    fields.push_back(stop.m_name);
+    fields.push_back(strings::to_string_dac(stop.m_place.m_lat, 7));
+    fields.push_back(strings::to_string_dac(stop.m_place.m_lon, 7));
+  }
+  return jni::ToJavaStringArray(env, fields);
 }
 }  // extern "C"

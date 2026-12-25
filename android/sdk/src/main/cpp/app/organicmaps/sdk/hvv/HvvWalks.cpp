@@ -10,6 +10,14 @@ namespace
 {
 // Made on the main thread once and kept until the process ends, just like the framework.
 std::atomic<hvv::WalkFinder *> g_finder = nullptr;
+
+std::vector<jdouble> GetNumbers(JNIEnv * env, jdoubleArray array)
+{
+  std::vector<jdouble> numbers(array == nullptr ? 0 : env->GetArrayLength(array));
+  if (!numbers.empty())
+    env->GetDoubleArrayRegion(array, 0, static_cast<jsize>(numbers.size()), numbers.data());
+  return numbers;
+}
 }  // namespace
 
 extern "C"
@@ -31,13 +39,25 @@ JNIEXPORT jboolean Java_app_organicmaps_sdk_hvv_HvvWalks_nativeIsDrivingOnLeft(J
   return finder != nullptr && finder->IsDrivingOnLeft(ms::LatLon(lat, lon));
 }
 
-JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_hvv_HvvWalks_nativeFind(JNIEnv * env, jclass, jdouble fromLat,
-                                                                        jdouble fromLon, jdouble toLat, jdouble toLon)
+JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_hvv_HvvWalks_nativeFind(JNIEnv * env, jclass, jdoubleArray from,
+                                                                        jdoubleArray to, jdoubleArray closedLines)
 {
   auto * finder = g_finder.load();
   if (finder == nullptr)
     return nullptr;
-  auto const path = finder->Find(ms::LatLon(fromLat, fromLon), ms::LatLon(toLat, toLon));
+  auto const getPlaces = [env](jdoubleArray array)
+  {
+    auto const numbers = GetNumbers(env, array);
+    std::vector<hvv::WalkFinder::Place> places;
+    for (size_t i = 0; i + 2 < numbers.size(); i += 3)
+      places.push_back({ms::LatLon(numbers[i], numbers[i + 1]), numbers[i + 2]});
+    return places;
+  };
+  auto const lines = GetNumbers(env, closedLines);
+  hvv::WalkFinder::Closed closed;
+  for (size_t i = 0; i + 3 < lines.size(); i += 4)
+    closed.emplace_back(ms::LatLon(lines[i], lines[i + 1]), ms::LatLon(lines[i + 2], lines[i + 3]));
+  auto const path = finder->Find(getPlaces(from), getPlaces(to), closed);
   if (!path)
     return nullptr;
   std::vector<jdouble> latLons;
