@@ -65,10 +65,11 @@ final class HvvTripText
         return new Lines(stop == null ? takeTitle(context, next) : context.getString(R.string.hvv_step_wait_at, stop),
                          leftBehindText(context, trip, next));
       final String vehicle = vehicleText(context, trip, ride, now);
+      final String part = partText(context, trip.getPart(ride));
       if (stop == null)
-        return new Lines(takeTitle(context, next), lines(leavesText(context, next), vehicle));
+        return new Lines(takeTitle(context, next), lines(leavesText(context, next), part, vehicle));
       return new Lines(context.getString(R.string.hvv_step_wait_at, stop),
-                       lines(lineLeavesText(context, next), vehicle));
+                       lines(lineLeavesText(context, next), part, vehicle));
     }
     case RIDE:
     {
@@ -407,7 +408,20 @@ final class HvvTripText
       if (minutes > 0 && stop != null)
         text += "\n" + context.getString(R.string.hvv_step_walk_minutes_to, minutes, stop);
     }
-    return new Lines(title, text);
+    return new Lines(title, lines(text, partText(context, trip.getPart(ride))));
+  }
+
+  /** Where on the train to get on, or nothing if that isn't known. */
+  @NonNull
+  static String partText(@NonNull Context context, @Nullable HvvPlatforms.Part part)
+  {
+    if (part == null)
+      return "";
+    return context.getString(switch (part) {
+      case FRONT -> R.string.hvv_step_get_on_front;
+      case MIDDLE -> R.string.hvv_step_get_on_middle;
+      case BACK -> R.string.hvv_step_get_on_back;
+    });
   }
 
   @NonNull

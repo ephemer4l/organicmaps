@@ -1356,9 +1356,10 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     });
   }
 
-  /** Looks up in the map which exit each walk after a ride leaves its station by. */
+  /** Looks up in the map which exit each walk after a ride leaves its station by, and where to get on for it. */
   private void findExits(@NonNull HvvTrip trip)
   {
+    final List<Integer> rides = new ArrayList<>();
     final List<Integer> walkIndices = new ArrayList<>();
     final List<GtiLeg[]> walks = new ArrayList<>();
     for (int k = 0; k < trip.getRideCount(); k++)
@@ -1366,6 +1367,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
       final GtiLeg walk = trip.walkAfter(k);
       if (walk == null)
         continue;
+      rides.add(k);
       walkIndices.add(trip.walkIndexAfter(k));
       walks.add(new GtiLeg[] {trip.rideLeg(k), walk, k + 1 < trip.getRideCount() ? trip.rideLeg(k + 1) : null});
     }
@@ -1373,24 +1375,31 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
       return;
     HvvDepartures.execute(() -> {
       final List<String> exits = new ArrayList<>();
+      final List<HvvPlatforms.Part> parts = new ArrayList<>();
       for (GtiLeg[] walk : walks)
       {
-        String exit = null;
+        HvvExits.Entrance exit = null;
+        HvvPlatforms.Part part = null;
         try
         {
           exit = findExit(walk[0], walk[1], walk[2]);
+          part = findPart(walk[0], walk[1], walk[2], exit);
         }
         catch (RuntimeException e)
         {
           Logger.e(TAG, "Could not find an exit", e);
         }
-        exits.add(exit);
+        exits.add(exit == null ? null : exit.getLabel());
+        parts.add(part);
       }
       UiThread.run(() -> {
         if (sTrip != trip || trip != mTrip)
           return;
         for (int i = 0; i < exits.size(); i++)
+        {
           trip.setExit(walkIndices.get(i), exits.get(i));
+          trip.setPart(rides.get(i), parts.get(i));
+        }
         process(System.currentTimeMillis());
         notifyListeners();
       });
@@ -1398,7 +1407,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   }
 
   @Nullable
-  private static String findExit(@NonNull GtiLeg ride, @NonNull GtiLeg walk, @Nullable GtiLeg nextRide)
+  private static HvvExits.Entrance findExit(@NonNull GtiLeg ride, @NonNull GtiLeg walk, @Nullable GtiLeg nextRide)
   {
     // The entrances around the stop where the ride ends.
     final double[] path = ride.getPath().length >= 2 ? ride.getPath() : walk.getPath();
@@ -1408,7 +1417,30 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     final double lat = fromRide ? path[path.length - 2] : path[0];
     final double lon = fromRide ? path[path.length - 1] : path[1];
     final String[] fields = HvvRouteLayer.nativeGetStationEntrances(lat, lon, HvvExits.SEARCH_RADIUS_M);
-    return HvvExits.pick(HvvExits.parse(fields), ride, walk, nextRide);
+    return HvvExits.find(HvvExits.parse(fields), ride, walk, nextRide);
+  }
+
+  /** The part of the train to get on for a short way to an exit, or to the next train if the walk stays inside. */
+  @Nullable
+  private static HvvPlatforms.Part findPart(@NonNull GtiLeg ride, @NonNull GtiLeg walk, @Nullable GtiLeg nextRide,
+                                            @Nullable HvvExits.Entrance exit)
+  {
+    final double[] line = ride.getPath();
+    if (line.length < 4 || !HvvPlatforms.isCityTrain(ride) || "CHANGE_SAME_PLATFORM".equals(walk.getType()))
+      return null;
+    final double[] to;
+    final boolean isExit = exit != null || walk.getSurfacePoint() != null;
+    if (exit != null)
+      to = new double[] {exit.mLat, exit.mLon};
+    else if (isExit)
+      to = walk.getSurfacePoint();
+    else if (nextRide != null && "TRAIN".equals(nextRide.getType()) && nextRide.getPath().length >= 2)
+      to = nextRide.getPath();
+    else
+      return null;
+    final double[] platforms =
+        HvvRouteLayer.nativeGetPlatforms(line[line.length - 2], line[line.length - 1], HvvPlatforms.SEARCH_RADIUS_M);
+    return HvvPlatforms.partFor(ride, HvvPlatforms.parse(platforms), to, isExit);
   }
 
   private void acquireWakeLock(@NonNull HvvTrip trip, long now)

@@ -251,6 +251,10 @@
   <!-- %1$s is a line. -->
   <string name="hvv_step_change_to_line">Change to the %1$s</string>
   <string name="hvv_step_same_platform">Same platform</string>
+  <!-- The part of the train from which the way out, or to the next train, is short at the end of the ride. -->
+  <string name="hvv_step_get_on_front">Get on at the front of the train</string>
+  <string name="hvv_step_get_on_middle">Get on in the middle of the train</string>
+  <string name="hvv_step_get_on_back">Get on at the back of the train</string>
   <string name="hvv_arrived_title">You have arrived</string>
   <!-- %1$s is a line and %2$s the time it leaves. -->
   <string name="hvv_problem_cancelled">The %1$s at %2$s is canceled</string>

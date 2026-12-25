@@ -1,5 +1,6 @@
 #include "app/organicmaps/sdk/Framework.hpp"
 #include "app/organicmaps/sdk/core/jni_helper.hpp"
+#include "app/organicmaps/sdk/hvv/HvvPlatformFinder.hpp"
 
 #include "map/bookmark_helpers.hpp"
 #include "map/routing_mark.hpp"
@@ -571,5 +572,25 @@ JNIEXPORT jobjectArray Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeGetStati
                                                                                             jdouble radiusMeters)
 {
   return jni::ToJavaStringArray(env, GetStationEntrances(*frm(), ms::LatLon(lat, lon), radiusMeters));
+}
+
+JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeGetPlatforms(JNIEnv * env, jclass, jdouble lat,
+                                                                                     jdouble lon, jdouble radiusMeters)
+{
+  std::vector<jdouble> numbers;
+  for (auto const & platform : hvv::FindPlatforms(frm()->GetDataSource(), ms::LatLon(lat, lon), radiusMeters))
+  {
+    numbers.push_back(static_cast<jdouble>(platform.size()));
+    for (auto const & point : platform)
+    {
+      numbers.push_back(point.m_lat);
+      numbers.push_back(point.m_lon);
+    }
+  }
+  auto const count = static_cast<jsize>(numbers.size());
+  auto * result = env->NewDoubleArray(count);
+  if (result != nullptr)
+    env->SetDoubleArrayRegion(result, 0, count, numbers.data());
+  return result;
 }
 }  // extern "C"

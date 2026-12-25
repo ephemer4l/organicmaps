@@ -154,6 +154,15 @@ final class HvvRows
     return row;
   }
 
+  /** Adds to the row of a ride where on the train to get on, if that is known. */
+  static void addPart(@NonNull View row, @Nullable HvvPlatforms.Part part)
+  {
+    if (part == null)
+      return;
+    final TextView detail = row.findViewById(R.id.hvv_leg_detail);
+    detail.setText(TextUtils.concat(HvvTripText.partText(row.getContext(), part), "\n", detail.getText()));
+  }
+
   /** Adds a button to the row of a walk that searches for another way around what is right ahead. */
   static void addBlockedButton(@NonNull View row, @NonNull View.OnClickListener onBlocked)
   {

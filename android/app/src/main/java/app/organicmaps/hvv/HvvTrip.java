@@ -223,6 +223,9 @@ final class HvvTrip
   private final int[] mReached;
   @NonNull
   private final String[] mExits;
+  /** The part of the train to get on, by the number of the ride, or null where that isn't known. */
+  @NonNull
+  private final HvvPlatforms.Part[] mParts;
   private final double mDestLat;
   private final double mDestLon;
   @NonNull
@@ -326,6 +329,7 @@ final class HvvTrip
       updatePenultimate(k);
     }
     mExits = new String[mLegs.size()];
+    mParts = new HvvPlatforms.Part[mRides.length];
     mGetOffGiven = new boolean[mRides.length];
     mCancelGiven = new boolean[mRides.length];
     mChangeRiskGiven = new boolean[mRides.length];
@@ -535,6 +539,19 @@ final class HvvTrip
   {
     if (legIndex >= 0 && legIndex < mExits.length)
       mExits[legIndex] = exit;
+  }
+
+  /** Remembers which part of the train to get on for a ride. */
+  void setPart(int ride, @Nullable HvvPlatforms.Part part)
+  {
+    mParts[ride] = part;
+  }
+
+  /** The part of the train to get on, so that the way on is short at the end of the ride, or null. */
+  @Nullable
+  HvvPlatforms.Part getPart(int ride)
+  {
+    return mParts[ride];
   }
 
   /** Sets the pace that the times of the connection's walks were planned with. */

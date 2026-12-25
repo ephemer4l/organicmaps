@@ -73,17 +73,26 @@ final class HvvExits
     return entrances;
   }
 
+  /** The exit that {@link #find} finds by its name or ref, or null if the map has neither. */
+  @Nullable
+  static String pick(@NonNull List<Entrance> entrances, @NonNull GtiLeg ride, @NonNull GtiLeg walk,
+                     @Nullable GtiLeg nextRide)
+  {
+    final Entrance exit = find(entrances, ride, walk, nextRide);
+    return exit == null ? null : exit.getLabel();
+  }
+
   /**
-   * Picks the exit that a walk after a ride leaves the station by.
+   * Finds the exit that a walk after a ride leaves the station by.
    *
    * @param ride the ride that ends where the walk begins.
    * @param walk the walk.
    * @param nextRide the ride the walk changes to, or null for the walk to the destination.
-   * @return the exit's name or ref, or null if the walk leaves by no exit that the map names.
+   * @return the exit, or null if the walk leaves by none that the map knows.
    */
   @Nullable
-  static String pick(@NonNull List<Entrance> entrances, @NonNull GtiLeg ride, @NonNull GtiLeg walk,
-                     @Nullable GtiLeg nextRide)
+  static Entrance find(@NonNull List<Entrance> entrances, @NonNull GtiLeg ride, @NonNull GtiLeg walk,
+                       @Nullable GtiLeg nextRide)
   {
     if (entrances.isEmpty() || "CHANGE_SAME_PLATFORM".equals(walk.getType()))
       return null;
@@ -105,7 +114,7 @@ final class HvvExits
           bestDistance = distance;
         }
       }
-      return best == null ? null : best.getLabel();
+      return best;
     }
 
     // Otherwise only a train can end below or above the street, and only a walk to a bus, a ferry or the
@@ -145,6 +154,6 @@ final class HvvExits
         bestScore = projection.mAlong;
       }
     }
-    return best == null ? null : best.getLabel();
+    return best;
   }
 }

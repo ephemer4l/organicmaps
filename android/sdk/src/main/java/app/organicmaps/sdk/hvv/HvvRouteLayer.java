@@ -2,6 +2,7 @@ package app.organicmaps.sdk.hvv;
 
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
 
 /**
@@ -100,4 +101,14 @@ public final class HvvRouteLayer
   @WorkerThread
   @NonNull
   public static native String[] nativeGetStationEntrances(double lat, double lon, double radiusMeters);
+
+  /**
+   * Finds the platforms of trains in the downloaded maps around a point.
+   *
+   * @return for every platform the number of its points, and then the latitude and the longitude of each of them. They
+   *     cover the whole platform, but they are in no order.
+   */
+  @WorkerThread
+  @Nullable
+  public static native double[] nativeGetPlatforms(double lat, double lon, double radiusMeters);
 }
