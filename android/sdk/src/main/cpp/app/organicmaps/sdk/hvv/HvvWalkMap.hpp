@@ -1,11 +1,15 @@
 #pragma once
 
+#include "indexer/feature_decl.hpp"
+
 #include "geometry/point2d.hpp"
 #include "geometry/rect2d.hpp"
 #include "geometry/triangle2d.hpp"
 
 #include <cstdint>
+#include <limits>
 #include <optional>
+#include <set>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -34,6 +38,19 @@ public:
     bool m_isPrivate = false;
     // Whether it is made for walking, as a sidewalk is.
     bool m_isForWalking = false;
+    // Which way it is on the downloaded map, and whether it has a name there.
+    FeatureID m_id;
+    bool m_hasName = false;
+    // The kinds of ways it belongs to that people can choose to avoid, as in routing::RoutingOptions.
+    uint8_t m_kinds = 0;
+  };
+
+  // A gate or another opening in a fence.
+  struct Gate
+  {
+    m2::PointD m_point;
+    FeatureID m_id;
+    uint32_t m_type = 0;
   };
 
   // A place where a walk can begin or end, such as one of the entrances of a station.
@@ -48,6 +65,8 @@ public:
   {
     // From one of the places to one of the others.
     std::vector<m2::PointD> m_path;
+    // What each step from one point to the next goes along: a segment of a way, or |kOpenGround|.
+    std::vector<uint32_t> m_segments;
     double m_price = 0.0;
     // The price without what any way costs at the two ends. A way around that is longer than this isn't better.
     double m_priceBetween = 0.0;
@@ -55,6 +74,38 @@ public:
 
   using Line = std::pair<m2::PointD, m2::PointD>;
 
+  struct Conditions
+  {
+    // Lines across the ways where somebody has just found out that they can't get through.
+    std::vector<Line> m_closed;
+    // The kinds of ways that the user avoids.
+    uint8_t m_avoided = 0;
+    // The ways of another walk that this one is an alternative to.
+    std::set<FeatureID> m_taken;
+  };
+
+  // What navigation tells about a step of a walk.
+  struct Step
+  {
+    // Whether it goes along a way, and which segment of it that is in which direction.
+    bool m_isOnWay = false;
+    FeatureID m_way;
+    uint32_t m_index = 0;
+    bool m_isForward = true;
+    uint8_t m_kinds = 0;
+    // The way by whose name people know the place, or an invalid id. A sidewalk without a name goes by its street's.
+    FeatureID m_street;
+  };
+
+  // A way that leaves a point of a walk, by its directions to its next point and to where it is a few meters on. Both
+  // have a length of 1.
+  struct Branch
+  {
+    m2::PointD m_next;
+    m2::PointD m_ahead;
+  };
+
+  static uint32_t constexpr kOpenGround = std::numeric_limits<uint32_t>::max();
   // The price of what nobody can do. It isn't infinite, since the compiler takes all numbers to be finite.
   static double constexpr kImpassable = 1e9;
 
@@ -67,8 +118,7 @@ public:
   void AddBarrier(std::vector<m2::PointD> const & points, double price);
   // A fence or the like. It can have a gate that isn't on the map, so it only has a price.
   void AddFence(std::vector<m2::PointD> const & points);
-  // An opening in a fence.
-  void AddGate(m2::PointD const & point);
+  void AddGate(Gate const & gate);
   // |center| is where the map has the house as a place of its own.
   void AddHouse(std::vector<m2::TriangleD> const & triangles, m2::PointD const & center);
   void AddWater(std::vector<m2::TriangleD> const & triangles);
@@ -76,10 +126,16 @@ public:
   void AddLawn(std::vector<m2::TriangleD> const & triangles);
   void AddEntrance(m2::PointD const & point, bool isMain);
 
-  // Finds the best way from any of the places to any of the others. |closed| are lines across the ways where somebody
-  // has just found out that they can't get through.
+  // Finds the best way from any of the places to any of the others.
   std::optional<Found> Find(std::vector<Place> const & from, std::vector<Place> const & to,
-                            std::vector<Line> const & closed) const;
+                            Conditions const & conditions) const;
+
+  // The step of a walk that ends at its point |i + 1|.
+  Step GetStep(Found const & found, size_t i) const;
+  // All ways that leave the point |i| of a walk, its own ones included.
+  std::vector<Branch> GetBranches(Found const & found, size_t i) const;
+  // The gate that is right at a point, or null.
+  Gate const * GetGate(m2::PointD const & point) const;
 
 private:
   // Tells what is near a place without a look at everything.
@@ -109,12 +165,15 @@ private:
     uint32_t m_nodeA;
     uint32_t m_nodeB;
     uint32_t m_way;
+    // Which one of the way's segments it is.
+    uint32_t m_index;
   };
 
   struct Edge
   {
     uint32_t m_node;
     uint32_t m_way;
+    uint32_t m_segment;
     double m_length;
   };
 
@@ -195,7 +254,7 @@ private:
   std::vector<Link> GetLinks(std::vector<End> const & ends, double radius) const;
   void AddLinks(End const & end, size_t index, double radius, std::vector<Link> & links) const;
   std::optional<Found> Find(std::vector<End> const & starts, std::vector<End> const & goals, double radius,
-                            std::vector<Line> const & closed) const;
+                            Conditions const & conditions) const;
   // The level of the way right next to a point.
   int GetLevel(m2::PointD const & point) const;
   // Whether people walk next to a road there, and not on it, because there is a way of its own on that side.
@@ -203,7 +262,10 @@ private:
   // The price of a straight step over open ground. It is |kImpassable| or more if something is in the way.
   double GetStepPrice(m2::PointD const & from, m2::PointD const & to, std::vector<uint32_t> const & own,
                       double fencePrice) const;
+  // Whether there is a gate next to a point.
   bool HasGate(m2::PointD const & point) const;
+  // The way by whose name people know a step along a segment.
+  FeatureID GetStreet(m2::PointD const & from, m2::PointD const & to, uint32_t segment) const;
 
   std::vector<Way> m_ways;
   std::vector<m2::PointD> m_nodes;
@@ -214,7 +276,7 @@ private:
   std::unordered_map<uint32_t, double> m_obstacles;
   std::vector<Segment> m_segments;
   std::vector<Barrier> m_barriers;
-  std::vector<m2::PointD> m_gates;
+  std::vector<Gate> m_gates;
   std::vector<Area> m_areas;
   std::vector<Triangle> m_triangles;
   std::vector<Entrance> m_entrances;

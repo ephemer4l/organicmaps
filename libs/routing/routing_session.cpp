@@ -247,6 +247,17 @@ void RoutingSession::Reset()
   ResetTrackGuidance();
 }
 
+bool RoutingSession::LeaveRoute()
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  if (!m_isFollowing || !IsRouteValid() || IsTrackRoute() || m_state == SessionState::RouteFinished)
+    return false;
+  // A route that is being rebuilt has been left before.
+  if (m_state != SessionState::RouteNeedRebuild && m_state != SessionState::RouteRebuilding)
+    m_passedDistanceOnRouteMeters += m_route->GetCurrentDistanceFromBeginMeters();
+  return true;
+}
+
 bool RoutingSession::IsTrackRoute() const
 {
   return m_route && m_route->IsTrack();

@@ -73,6 +73,9 @@ public:
   bool IsOnRoute() const;
   bool IsFollowing() const;
   void Reset();
+  /// The user has left the route, and it is going to be rebuilt right away instead of after some more positions.
+  /// \returns false if there is no route to leave.
+  bool LeaveRoute();
 
   void SetState(SessionState state);
 

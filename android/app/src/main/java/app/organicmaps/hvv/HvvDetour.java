@@ -77,6 +77,23 @@ final class HvvDetour
     }
   }
 
+  /** Another way to walk. */
+  static final class Way
+  {
+    /** Latitude and longitude pairs along it. */
+    @NonNull
+    final double[] mPath;
+    /** The closed lines that it goes around, as a {@link Finder} takes them. */
+    @NonNull
+    final double[] mClosed;
+
+    private Way(@NonNull double[] path, @NonNull double[] closed)
+    {
+      mPath = path;
+      mClosed = closed;
+    }
+  }
+
   /** Whoever is this far from the way has left it, or a bit further if the position is imprecise. */
   private static final double OFF_M = 18;
   private static final double OFF_ACCURACIES = 2.2;
@@ -162,6 +179,10 @@ final class HvvDetour
   /** The furthest that the user has got on the way, and where it began for them. */
   private double mFurthest;
   private double mFrom;
+  /** Whether it is one that was found after the user had left another one. */
+  private boolean mIsFound;
+  /** Whether the next way is such a one. */
+  private boolean mHasFound;
   private int mCount;
   private int mIgnored;
   private long mSearchedAt = Long.MIN_VALUE;
@@ -173,6 +194,7 @@ final class HvvDetour
   void reset()
   {
     mPath = null;
+    mHasFound = false;
     mIgnored = 0;
     mClosed.clear();
     mFixes.clear();
@@ -224,8 +246,7 @@ final class HvvDetour
       return null;
     mSearchedAt = time;
     final double[] heading = getHeading(accuracy);
-    // The first way begins at a distance of 0, and later ones where the user was.
-    final boolean ignores = mFrom > 0 && mFurthest - mFrom < FOLLOWS_M;
+    final boolean ignores = mIsFound && mFurthest - mFrom < FOLLOWS_M;
     mIgnored = ignores ? mIgnored + 1 : 0;
     // Then the other side of the street is closed as well.
     if (ignores)
@@ -266,8 +287,16 @@ final class HvvDetour
   /** Remembers what a search has closed once its way is the one to follow. */
   void onFound(@NonNull Search search)
   {
+    mHasFound = true;
     if (search.mClosed != null)
       mClosed.add(search.mClosed);
+  }
+
+  /** What is closed on this walk as far as the user has shown, as a {@link Finder} takes it. */
+  @NonNull
+  double[] getClosed()
+  {
+    return join(mClosed, 1);
   }
 
   private void watch(@NonNull double[] path, double from)
@@ -275,6 +304,9 @@ final class HvvDetour
     if (mPath == path)
       return;
     mPath = path;
+    // On a walk of a connection, the way before belongs to it, so that it begins further on.
+    mIsFound = mHasFound || from > 0;
+    mHasFound = false;
     mAlong = from;
     mFrom = from;
     mFurthest = from;
@@ -346,20 +378,16 @@ final class HvvDetour
     return before != null && before[0] * heading[0] + before[1] * heading[1] < TURN_COS;
   }
 
-  /**
-   * Searches for another way.
-   *
-   * @return latitude and longitude pairs along it, or null if there is none.
-   */
+  /** Searches for another way. It returns null if there is none. */
   @WorkerThread
   @Nullable
-  static double[] find(@NonNull Search search, @NonNull Finder finder)
+  static Way find(@NonNull Search search, @NonNull Finder finder)
   {
     final List<double[]> closed = new ArrayList<>(search.mClosedBefore);
-    final double[] shortest = find(search, finder, closed);
+    final Way shortest = find(search, finder, closed);
     if (shortest == null)
       return null;
-    double[] best = shortest;
+    Way best = shortest;
     if (search.mClosed != null)
     {
       closed.add(search.mClosed);
@@ -368,13 +396,14 @@ final class HvvDetour
         best = shortest;
     }
     // Nobody likes to turn round, least of all somebody who has just turned away from there.
-    if (turnsRound(best, search.mHeading))
+    if (turnsRound(best.mPath, search.mHeading))
     {
       closed.add(lineBehind(search));
-      final double[] onward = find(search, finder, closed);
+      final Way onward = find(search, finder, closed);
       final double factor = search.isOnPurpose() ? MAX_LONGER * (1 + search.mIgnored) : MISSED_LONGER;
       final double more = search.isOnPurpose() ? MAX_LONGER_M * (1 + search.mIgnored) : MISSED_LONGER_M;
-      if (onward != null && !turnsRound(onward, search.mHeading) && lengthOf(onward) <= factor * lengthOf(best) + more)
+      if (onward != null && !turnsRound(onward.mPath, search.mHeading)
+          && lengthOf(onward.mPath) <= factor * lengthOf(best.mPath) + more)
         best = onward;
     }
     return best;
@@ -382,16 +411,23 @@ final class HvvDetour
 
   @WorkerThread
   @Nullable
-  private static double[] find(@NonNull Search search, @NonNull Finder finder, @NonNull List<double[]> closed)
+  private static Way find(@NonNull Search search, @NonNull Finder finder, @NonNull List<double[]> closed)
   {
     // Each line makes a way through it longer by a kilometer. The way around may be even longer than that, so the lines
     // count more often after ignored ways.
-    final int times = 1 + Math.min(search.mIgnored, MAX_IGNORED);
-    final double[] lines = new double[closed.size() * times * 4];
-    for (int i = 0; i < closed.size() * times; i++)
-      System.arraycopy(closed.get(i % closed.size()), 0, lines, i * 4, 4);
-    final double[] way = finder.find(search.mLat, search.mLon, lines);
-    return way == null || way.length < 4 ? null : way;
+    final double[] lines = join(closed, 1 + Math.min(search.mIgnored, MAX_IGNORED));
+    final double[] path = finder.find(search.mLat, search.mLon, lines);
+    return path == null || path.length < 4 ? null : new Way(path, lines);
+  }
+
+  /** All lines in one array, the given number of times. */
+  @NonNull
+  private static double[] join(@NonNull List<double[]> lines, int times)
+  {
+    final double[] result = new double[lines.size() * times * 4];
+    for (int i = 0; i < lines.size() * times; i++)
+      System.arraycopy(lines.get(i % lines.size()), 0, result, i * 4, 4);
+    return result;
   }
 
   private static boolean turnsRound(@NonNull double[] way, @Nullable double[] heading)

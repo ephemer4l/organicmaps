@@ -70,6 +70,8 @@ set(SRC
   app/organicmaps/sdk/hvv/HvvWalkMap.hpp
   app/organicmaps/sdk/hvv/HvvWalkMapReader.cpp
   app/organicmaps/sdk/hvv/HvvWalkMapReader.hpp
+  app/organicmaps/sdk/hvv/HvvWalkRouter.cpp
+  app/organicmaps/sdk/hvv/HvvWalkRouter.hpp
   app/organicmaps/sdk/hvv/HvvWalks.cpp
   app/organicmaps/sdk/isolines/IsolinesManager.cpp
   app/organicmaps/sdk/LocationState.cpp

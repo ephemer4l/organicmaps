@@ -14,6 +14,7 @@ import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
 import app.organicmaps.MwmApplication;
 import app.organicmaps.R;
+import app.organicmaps.hvv.WalkNavigation;
 import app.organicmaps.sdk.routing.RoutingInfo;
 import app.organicmaps.sdk.sound.TtsPlayer;
 import app.organicmaps.sdk.util.StringUtils;
@@ -35,6 +36,7 @@ public class NavMenu implements DefaultLifecycleObserver
 
   private final ImageView mTts;
   private final ImageView mTrackRecording;
+  private final View mWayBlocked;
   private final View mSpeedViewContainer;
   private final TextView mSpeedValue;
   private final TextView mSpeedUnits;
@@ -119,6 +121,11 @@ public class NavMenu implements DefaultLifecycleObserver
     mTts.setOnClickListener(v -> onTtsClicked());
     mTrackRecording = bottomFrame.findViewById(R.id.track_recording);
     mTrackRecording.setOnClickListener(v -> mNavMenuListener.onTrackRecordingClicked());
+    mWayBlocked = bottomFrame.findViewById(R.id.way_blocked);
+    mWayBlocked.setOnClickListener(v -> {
+      collapseNavBottomSheet();
+      WalkNavigation.goAround(mActivity);
+    });
     Button stop = bottomFrame.findViewById(R.id.stop);
     stop.setOnClickListener(v -> onStopClicked());
     UiUtils.updateRedButton(stop);
@@ -285,6 +292,7 @@ public class NavMenu implements DefaultLifecycleObserver
 
   public void update(@NonNull RoutingInfo info)
   {
+    UiUtils.showIf(WalkNavigation.isWalking(), mWayBlocked);
     updateSpeedView(info);
     updateTime(info.totalTimeInSeconds);
     mDistanceValue.setText(info.distToTarget.mDistanceStr);

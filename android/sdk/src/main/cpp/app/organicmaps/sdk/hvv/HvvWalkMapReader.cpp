@@ -1,6 +1,7 @@
 #include "app/organicmaps/sdk/hvv/HvvWalkMapReader.hpp"
 
 #include "routing/index_graph_loader.hpp"
+#include "routing/routing_options.hpp"
 #include "routing/vehicle_mask.hpp"
 
 #include "indexer/classificator.hpp"
@@ -66,7 +67,14 @@ public:
   {
     return Has(types, m_impassable) && !Has(types, m_passable);
   }
-  bool IsGate(feature::TypesHolder const & types) const { return Has(types, m_gates); }
+  // The type that makes something a gate, or 0.
+  uint32_t GetGate(feature::TypesHolder const & types) const
+  {
+    for (auto const type : types)
+      if (Has(type, m_gates))
+        return type;
+    return 0;
+  }
   bool IsHouse(feature::TypesHolder const & types) const { return Has(types, m_house); }
   bool IsWater(feature::TypesHolder const & types) const { return Has(types, m_water); }
   bool IsLawn(feature::TypesHolder const & types) const { return Has(types, m_lawns); }
@@ -160,15 +168,17 @@ private:
 
   static bool Has(feature::TypesHolder const & types, List const & list)
   {
-    for (auto type : types)
+    return std::any_of(types.begin(), types.end(), [&list](uint32_t type) { return Has(type, list); });
+  }
+
+  static bool Has(uint32_t type, List const & list)
+  {
+    // A type stands for all of its kinds.
+    for (uint8_t level = ftype::GetLevel(type); level > 0; --level)
     {
-      // A type stands for all of its kinds.
-      for (uint8_t level = ftype::GetLevel(type); level > 0; --level)
-      {
-        ftype::TruncValue(type, level);
-        if (std::find(list.begin(), list.end(), type) != list.end())
-          return true;
-      }
+      ftype::TruncValue(type, level);
+      if (std::find(list.begin(), list.end(), type) != list.end())
+        return true;
     }
     return false;
   }
@@ -189,6 +199,16 @@ private:
   List m_mainEntrance;
   List m_exit;
 };
+
+uint8_t GetKinds(feature::TypesHolder const & types)
+{
+  auto const & classifier = routing::RoutingOptionsClassifier::Instance(routing::VehicleType::Pedestrian);
+  routing::RoutingOptions options;
+  for (auto const type : types)
+    if (auto const kind = classifier.Get(type))
+      options.Add(*kind);
+  return options.GetOptions();
+}
 }  // namespace
 
 WalkPlane::WalkPlane(m2::PointD const & center) : m_center(center)
@@ -247,8 +267,8 @@ WalkMap WalkMapReader::Read(m2::RectD const & rect, WalkPlane const & plane)
     case feature::GeomType::Point:
       if (isType.IsEntrance(types))
         map.AddEntrance(plane.ToMeters(ft.GetCenter()), isType.IsMainEntrance(types));
-      else if (isType.IsGate(types))
-        map.AddGate(plane.ToMeters(ft.GetCenter()));
+      else if (auto const gate = isType.GetGate(types))
+        map.AddGate({plane.ToMeters(ft.GetCenter()), ft.GetID(), gate});
       break;
 
     case feature::GeomType::Area:
@@ -291,6 +311,9 @@ WalkMap WalkMapReader::Read(m2::RectD const & rect, WalkPlane const & plane)
       way.m_level = level;
       way.m_isPrivate = access == Access::Private || access == Access::Destination;
       way.m_isForWalking = isType.IsForWalking(types);
+      way.m_id = ft.GetID();
+      way.m_hasName = ft.HasName();
+      way.m_kinds = GetKinds(types);
       auto const points = readLine(ft);
       map.AddWay(points, way);
       for (uint32_t i = 0; i < points.size(); ++i)

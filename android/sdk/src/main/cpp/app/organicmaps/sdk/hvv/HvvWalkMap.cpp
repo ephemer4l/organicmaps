@@ -46,6 +46,8 @@ double constexpr kOwnDoorMeters = 12.0;
 double constexpr kPrivatePrice = 300.0;
 // So does getting through where somebody has just turned round.
 double constexpr kClosedPrice = 1000.0;
+// The ways of a walk are this much longer for a search that looks for an alternative to it.
+double constexpr kTakenFactor = 1.6;
 // For a step over open ground, the line of what is closed reaches this part of its length further at both ends.
 double constexpr kClosedStepFactor = 1.0;
 double constexpr kLevelMeters = 6.0;
@@ -55,6 +57,8 @@ double constexpr kAboveMeters = 15.0;
 double constexpr kSidewalkMeters = 25.0;
 double constexpr kSidewalkCos = 0.9;
 double constexpr kSidewalkLength = 5.0;
+// How far on the direction of a way is looked at.
+double constexpr kAheadMeters = 8.0;
 
 m2::RectD GetRect(m2::PointD const & a, m2::PointD const & b)
 {
@@ -177,10 +181,11 @@ void WalkMap::AddWay(std::vector<m2::PointD> const & points, Way const & way)
     for (auto const node : {a, b})
       m_junctionPrices[node] = std::max(m_junctionPrices[node], way.m_junctionPrice);
     auto const length = points[i - 1].Length(points[i]);
-    m_edges[a].push_back({b, id, length});
-    m_edges[b].push_back({a, id, length});
-    m_segmentGrid.Add(static_cast<uint32_t>(m_segments.size()), GetRect(points[i - 1], points[i]));
-    m_segments.push_back({points[i - 1], points[i], a, b, id});
+    auto const segment = static_cast<uint32_t>(m_segments.size());
+    m_edges[a].push_back({b, id, segment, length});
+    m_edges[b].push_back({a, id, segment, length});
+    m_segmentGrid.Add(segment, GetRect(points[i - 1], points[i]));
+    m_segments.push_back({points[i - 1], points[i], a, b, id, static_cast<uint32_t>(i - 1)});
   }
 }
 
@@ -190,10 +195,10 @@ void WalkMap::AddObstacle(m2::PointD const & point, double price)
   obstacle = std::max(obstacle, price);
 }
 
-void WalkMap::AddGate(m2::PointD const & point)
+void WalkMap::AddGate(Gate const & gate)
 {
-  m_gateGrid.Add(static_cast<uint32_t>(m_gates.size()), GetRect(point, 0.0));
-  m_gates.push_back(point);
+  m_gateGrid.Add(static_cast<uint32_t>(m_gates.size()), GetRect(gate.m_point, 0.0));
+  m_gates.push_back(gate);
 }
 
 void WalkMap::AddBarrier(std::vector<m2::PointD> const & points, double price)
@@ -342,7 +347,7 @@ std::vector<WalkMap::End> WalkMap::GetEnds(m2::PointD const & point, std::vector
     auto const from = ends[i].m_points.back();
     m_gateGrid.ForEach(GetRect(from, kStepMeters[0]), [&](uint32_t id)
     {
-      auto const & gate = m_gates[id];
+      auto const & gate = m_gates[id].m_point;
       if (from.Length(gate) > kStepMeters[0])
         return;
       auto const price = GetStepPrice(from, gate, ends[i].m_own, kFencePrice);
@@ -397,8 +402,107 @@ bool WalkMap::HasGate(m2::PointD const & point) const
 {
   bool has = false;
   m_gateGrid.ForEach(GetRect(point, kGateMeters),
-                     [&](uint32_t id) { has = has || m_gates[id].Length(point) <= kGateMeters; });
+                     [&](uint32_t id) { has = has || m_gates[id].m_point.Length(point) <= kGateMeters; });
   return has;
+}
+
+WalkMap::Gate const * WalkMap::GetGate(m2::PointD const & point) const
+{
+  Gate const * gate = nullptr;
+  m_gateGrid.ForEach(GetRect(point, kSamePointMeters), [&](uint32_t id)
+  {
+    if (m_gates[id].m_point.Length(point) <= kSamePointMeters)
+      gate = &m_gates[id];
+  });
+  return gate;
+}
+
+FeatureID WalkMap::GetStreet(m2::PointD const & from, m2::PointD const & to, uint32_t segment) const
+{
+  auto const & way = m_ways[m_segments[segment].m_way];
+  if (way.m_hasName)
+    return way.m_id;
+  auto const length = from.Length(to);
+  if (!way.m_isForWalking || length < kSidewalkLength)
+    return {};
+  auto const along = (to - from) / length;
+  auto const middle = (from + to) / 2.0;
+  auto nearest = kSidewalkMeters;
+  FeatureID street;
+  m_segmentGrid.ForEach(GetRect(middle, kSidewalkMeters), [&](uint32_t id)
+  {
+    auto const & [a, b, nodeA, nodeB, other, index] = m_segments[id];
+    auto const & road = m_ways[other];
+    if (!road.m_hasName || road.m_isForWalking || road.m_level != way.m_level)
+      return;
+    auto const distance = GetClosest(middle, a, b).Length(middle);
+    if (distance >= nearest || std::abs(m2::DotProduct((b - a).Normalize(), along)) < kSidewalkCos)
+      return;
+    nearest = distance;
+    street = road.m_id;
+  });
+  return street;
+}
+
+WalkMap::Step WalkMap::GetStep(Found const & found, size_t i) const
+{
+  auto const id = found.m_segments[i];
+  if (id == kOpenGround)
+    return {};
+  auto const & from = found.m_path[i];
+  auto const & to = found.m_path[i + 1];
+  auto const & segment = m_segments[id];
+  auto const & way = m_ways[segment.m_way];
+  bool const isForward = m2::DotProduct(to - from, segment.m_b - segment.m_a) >= 0.0;
+  return {true, way.m_id, segment.m_index, isForward, way.m_kinds, GetStreet(from, to, id)};
+}
+
+std::vector<WalkMap::Branch> WalkMap::GetBranches(Found const & found, size_t i) const
+{
+  auto const & path = found.m_path;
+  auto const & segments = found.m_segments;
+  auto id = i == 0 ? kOpenGround : segments[i - 1];
+  if (id == kOpenGround && i < segments.size())
+    id = segments[i];
+  // On open ground, people see for themselves where they can go.
+  if (id == kOpenGround)
+    return {};
+  std::vector<Branch> branches;
+  auto const & segment = m_segments[id];
+  bool const isAtA = segment.m_a.Length(path[i]) <= kSamePointMeters;
+  if (!isAtA && segment.m_b.Length(path[i]) > kSamePointMeters)
+  {
+    // The walk gets on or off a way between two of its points.
+    auto const along = (segment.m_b - segment.m_a).Normalize();
+    branches.push_back({along, along});
+    branches.push_back({-along, -along});
+    return branches;
+  }
+  auto const node = isAtA ? segment.m_nodeA : segment.m_nodeB;
+  auto const & at = m_nodes[node];
+  for (auto const & edge : m_edges[node])
+  {
+    // Where the way leads after some meters says more than its first ones do.
+    auto before = node;
+    auto const * last = &edge;
+    auto walked = edge.m_length;
+    while (walked < kAheadMeters)
+    {
+      Edge const * next = nullptr;
+      for (auto const & other : m_edges[last->m_node])
+        if (other.m_way == edge.m_way && other.m_node != before)
+          next = &other;
+      if (next == nullptr)
+        break;
+      before = last->m_node;
+      last = next;
+      walked += next->m_length;
+    }
+    auto const & ahead = m_nodes[last->m_node];
+    auto const next = (m_nodes[edge.m_node] - at).Normalize();
+    branches.push_back({next, ahead.Length(at) <= kSamePointMeters ? next : (ahead - at).Normalize()});
+  }
+  return branches;
 }
 
 double WalkMap::GetStepPrice(m2::PointD const & from, m2::PointD const & to, std::vector<uint32_t> const & own,
@@ -546,7 +650,7 @@ std::vector<WalkMap::Link> WalkMap::GetLinks(std::vector<End> const & ends, doub
 }
 
 std::optional<WalkMap::Found> WalkMap::Find(std::vector<Place> const & from, std::vector<Place> const & to,
-                                            std::vector<Line> const & closed) const
+                                            Conditions const & conditions) const
 {
   auto const getEnds = [this](std::vector<Place> const & places, std::vector<Place> const & others)
   {
@@ -575,15 +679,26 @@ std::optional<WalkMap::Found> WalkMap::Find(std::vector<Place> const & from, std
   for (auto const radius : kStepMeters)
   {
     // The ways nearby can be missing, or they lead nowhere.
-    if (auto found = Find(starts, goals, radius, closed))
+    if (auto found = Find(starts, goals, radius, conditions))
       return found;
   }
   return std::nullopt;
 }
 
 std::optional<WalkMap::Found> WalkMap::Find(std::vector<End> const & starts, std::vector<End> const & goals,
-                                            double radius, std::vector<Line> const & closed) const
+                                            double radius, Conditions const & conditions) const
 {
+  auto const & closed = conditions.m_closed;
+  auto const isAvoided = [&](uint32_t way) { return (m_ways[way].m_kinds & conditions.m_avoided) != 0; };
+  std::vector<bool> taken;
+  if (!conditions.m_taken.empty())
+  {
+    taken.reserve(m_ways.size());
+    for (auto const & way : m_ways)
+      taken.push_back(conditions.m_taken.contains(way.m_id));
+  }
+  auto const getPrice = [&](uint32_t way)
+  { return m_ways[way].m_price * (!taken.empty() && taken[way] ? kTakenFactor : 1.0); };
   auto const getClosedPrice = [](m2::PointD const & a, m2::PointD const & b, std::vector<Line> const & lines)
   {
     return kClosedPrice * std::count_if(lines.begin(), lines.end(), [&](Line const & line)
@@ -597,6 +712,7 @@ std::optional<WalkMap::Found> WalkMap::Find(std::vector<End> const & starts, std
   auto const getLinks = [&](std::vector<End> const & ends)
   {
     auto links = GetLinks(ends, radius);
+    std::erase_if(links, [&](Link const & link) { return isAvoided(m_segments[link.m_segment].m_way); });
     for (auto & link : links)
       link.m_price += getClosedPrice(ends[link.m_end].m_points.back(), link.m_point, closedSteps);
     return links;
@@ -604,18 +720,27 @@ std::optional<WalkMap::Found> WalkMap::Find(std::vector<End> const & starts, std
   auto const startLinks = getLinks(starts);
   auto const goalLinks = getLinks(goals);
 
+  // The part of a walk between its two ends, and what each step of it goes along.
+  struct Between
+  {
+    std::vector<m2::PointD> m_points;
+    std::vector<uint32_t> m_segments;
+  };
   Found best;
   best.m_price = kImpassable;
-  // |between| are the points between the two ends.
   auto const improve = [&best](double price, End const & start, End const & goal, auto && getBetween)
   {
     if (price >= best.m_price)
       return;
     best.m_price = price;
-    best.m_path = start.m_points;
-    std::vector<m2::PointD> const between = getBetween();
-    best.m_path.insert(best.m_path.end(), between.begin(), between.end());
-    best.m_path.insert(best.m_path.end(), goal.m_points.rbegin(), goal.m_points.rend());
+    Between const between = getBetween();
+    auto & [path, segments, bestPrice, priceBetween] = best;
+    path = start.m_points;
+    segments.assign(path.size(), kOpenGround);
+    path.insert(path.end(), between.m_points.begin(), between.m_points.end());
+    segments.insert(segments.end(), between.m_segments.begin(), between.m_segments.end());
+    path.insert(path.end(), goal.m_points.rbegin(), goal.m_points.rend());
+    segments.resize(path.size() - 1, kOpenGround);
   };
 
   // Straight there.
@@ -631,7 +756,7 @@ std::optional<WalkMap::Found> WalkMap::Find(std::vector<End> const & starts, std
       own.insert(own.end(), goal.m_own.begin(), goal.m_own.end());
       auto const fence = std::min(start.m_fencePrice, goal.m_fencePrice);
       improve(start.m_price + goal.m_price + GetStepPrice(a, b, own, fence) + getClosedPrice(a, b, closedSteps), start,
-              goal, [] { return std::vector<m2::PointD>(); });
+              goal, [] { return Between(); });
     }
   }
   // Along a single piece of a way.
@@ -641,11 +766,11 @@ std::optional<WalkMap::Found> WalkMap::Find(std::vector<End> const & starts, std
     {
       if (start.m_segment != goal.m_segment)
         continue;
-      auto const & way = m_ways[m_segments[start.m_segment].m_way];
-      improve(start.m_price + goal.m_price + start.m_point.Length(goal.m_point) * way.m_price +
+      improve(start.m_price + goal.m_price +
+                  start.m_point.Length(goal.m_point) * getPrice(m_segments[start.m_segment].m_way) +
                   getClosedPrice(start.m_point, goal.m_point, closed),
               starts[start.m_end], goals[goal.m_end],
-              [&] { return std::vector<m2::PointD>{start.m_point, goal.m_point}; });
+              [&] { return Between{{start.m_point, goal.m_point}, {start.m_segment}}; });
     }
   }
 
@@ -656,6 +781,8 @@ std::optional<WalkMap::Found> WalkMap::Find(std::vector<End> const & starts, std
     double m_price = kImpassable;
     // The state before, or the link that it begins with.
     uint32_t m_from = 0;
+    // The segment that leads here.
+    uint32_t m_segment = 0;
     bool m_isStart = false;
     bool m_isDone = false;
   };
@@ -675,11 +802,11 @@ std::optional<WalkMap::Found> WalkMap::Find(std::vector<End> const & starts, std
   std::vector<State> states(m_nodes.size() * kKinds);
   using Item = std::pair<double, uint32_t>;
   std::priority_queue<Item, std::vector<Item>, std::greater<>> queue;
-  auto const reach = [&](uint32_t state, double price, uint32_t before, bool isStart)
+  auto const reach = [&](uint32_t state, double price, uint32_t before, uint32_t segment, bool isStart)
   {
     if (price >= states[state].m_price)
       return;
-    states[state] = {price, before, isStart, false};
+    states[state] = {price, before, segment, isStart, false};
     queue.emplace(price, state);
   };
 
@@ -690,8 +817,9 @@ std::optional<WalkMap::Found> WalkMap::Find(std::vector<End> const & starts, std
     auto const & way = m_ways[segment.m_way];
     for (auto const node : {segment.m_nodeA, segment.m_nodeB})
     {
-      auto const price = link.m_price + link.m_point.Length(m_nodes[node]) * way.m_price;
-      reach(node * kKinds + getKind(way), price + getClosedPrice(link.m_point, m_nodes[node], closed), i, true);
+      auto const price = link.m_price + link.m_point.Length(m_nodes[node]) * getPrice(segment.m_way);
+      reach(node * kKinds + getKind(way), price + getClosedPrice(link.m_point, m_nodes[node], closed), i,
+            link.m_segment, true);
     }
   }
   std::unordered_multimap<uint32_t, uint32_t> goalsAt;
@@ -716,21 +844,25 @@ std::optional<WalkMap::Found> WalkMap::Find(std::vector<End> const & starts, std
     for (auto it = begin; it != end; ++it)
     {
       auto const & link = goalLinks[it->second];
-      auto const & way = m_ways[m_segments[link.m_segment].m_way];
-      auto const rest = link.m_point.Length(m_nodes[node]) * way.m_price + link.m_price +
-                        getChangePrice(node, kind, getKind(way)) + getClosedPrice(m_nodes[node], link.m_point, closed);
+      auto const way = m_segments[link.m_segment].m_way;
+      auto const rest = link.m_point.Length(m_nodes[node]) * getPrice(way) + link.m_price +
+                        getChangePrice(node, kind, getKind(m_ways[way])) +
+                        getClosedPrice(m_nodes[node], link.m_point, closed);
       if (price + rest >= best.m_price)
         continue;
       auto first = state;
-      std::vector<m2::PointD> between{link.m_point, m_nodes[node]};
+      Between between{{link.m_point, m_nodes[node]}, {link.m_segment}};
       while (!states[first].m_isStart)
       {
+        between.m_segments.push_back(states[first].m_segment);
         first = states[first].m_from;
-        between.push_back(m_nodes[first / kKinds]);
+        between.m_points.push_back(m_nodes[first / kKinds]);
       }
       auto const & start = startLinks[states[first].m_from];
-      between.push_back(start.m_point);
-      std::reverse(between.begin(), between.end());
+      between.m_segments.push_back(start.m_segment);
+      between.m_points.push_back(start.m_point);
+      std::reverse(between.m_points.begin(), between.m_points.end());
+      std::reverse(between.m_segments.begin(), between.m_segments.end());
       improve(price + rest, starts[start.m_end], goals[link.m_end], [&between] { return between; });
     }
 
@@ -738,12 +870,13 @@ std::optional<WalkMap::Found> WalkMap::Find(std::vector<End> const & starts, std
     auto const priceAfter = price + (obstacle == m_obstacles.end() ? 0.0 : obstacle->second);
     for (auto const & edge : m_edges[node])
     {
-      auto const & way = m_ways[edge.m_way];
-      auto const next = getKind(way);
+      if (isAvoided(edge.m_way))
+        continue;
+      auto const next = getKind(m_ways[edge.m_way]);
       reach(edge.m_node * kKinds + next,
-            priceAfter + edge.m_length * way.m_price + getChangePrice(node, kind, next) +
+            priceAfter + edge.m_length * getPrice(edge.m_way) + getChangePrice(node, kind, next) +
                 getClosedPrice(m_nodes[node], m_nodes[edge.m_node], closed),
-            state, false);
+            state, edge.m_segment, false);
     }
   }
 
@@ -751,18 +884,29 @@ std::optional<WalkMap::Found> WalkMap::Find(std::vector<End> const & starts, std
     return std::nullopt;
   auto const getCheapest = [](std::vector<Link> const & links)
   {
-    return links.empty() ? 0.0
-                         : std::min_element(links.begin(), links.end(), [](Link const & a, Link const & b)
-                                            { return a.m_price < b.m_price; })->m_price;
+    return links.empty() ? 0.0 : std::min_element(links.begin(), links.end(), [](Link const & a, Link const & b) {
+      return a.m_price < b.m_price;
+    })->m_price;
   };
   best.m_priceBetween = best.m_price - getCheapest(startLinks) - getCheapest(goalLinks);
   // The parts of the path can begin where the ones before end.
   auto & path = best.m_path;
-  path.erase(std::unique(path.begin(), path.end(),
-                         [](m2::PointD const & a, m2::PointD const & b) { return a.Length(b) < kSamePointMeters; }),
-             path.end());
-  if (path.size() == 1)
+  auto & segments = best.m_segments;
+  size_t last = 0;
+  for (size_t i = 1; i < path.size(); ++i)
+  {
+    if (path[last].Length(path[i]) < kSamePointMeters)
+      continue;
+    segments[last] = segments[i - 1];
+    path[++last] = path[i];
+  }
+  path.resize(last + 1);
+  segments.resize(last);
+  if (last == 0)
+  {
     path.push_back(path.front());
+    segments.push_back(kOpenGround);
+  }
   return best;
 }
 }  // namespace hvv

@@ -605,11 +605,22 @@ void RoutingManager::SetRouterImpl(RouterType type)
                                            countryFileGetter, getMwmRectByName, m_numMwmIDs, m_numMwmTree,
                                            m_routingSession, dataSource);
     absentFinder = std::make_unique<AbsentRegionsFinder>(countryFileGetter, localFileChecker, m_numMwmIDs, dataSource);
+    if (type == RouterType::Pedestrian && m_walkingRouterMaker)
+      router = m_walkingRouterMaker(std::move(router), m_numMwmIDs);
   }
 
   m_routingSession.SetRoutingSettings(GetRoutingSettings(vehicleType));
   m_routingSession.SetRouter(std::move(router), std::move(absentFinder));
   m_currentRouterType = type;
+}
+
+void RoutingManager::SetWalkingRouterMaker(WalkingRouterMaker && maker)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ("SetWalkingRouterMaker"));
+  m_walkingRouterMaker = std::move(maker);
+  // Init() has installed the regular router if walking is what the user chose last.
+  if (m_currentRouterType == RouterType::Pedestrian && !IsRoutingActive())
+    SetRouterImpl(m_currentRouterType);
 }
 
 void RoutingManager::RemoveRoute(bool deactivateFollowing)
@@ -1860,13 +1871,21 @@ void RoutingManager::CheckLocationForRouting(location::GpsInfo const & info)
   if (IsFollowingTrack() && !hadReachedTrack && m_routingSession.HasReachedFollowedTrack())
     HideTrackRouteMark(0);
   if (state == SessionState::RouteNeedRebuild && !IsFollowingTrack())
-  {
-    m_routingSession.RebuildRoute(mercator::FromLatLon(info.m_latitude, info.m_longitude),
-                                  [this](RoutesResult const & result, RouterResultCode code)
-    { OnRebuildRouteReady(result, code); }, nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */,
-                                  RouterDelegate::kNoTimeout, SessionState::RouteRebuilding,
-                                  true /* adjustToPrevRoute */);
-  }
+    RebuildRoute(mercator::FromLatLon(info.m_latitude, info.m_longitude));
+}
+
+void RoutingManager::RebuildRoute(m2::PointD const & startPoint)
+{
+  m_routingSession.RebuildRoute(startPoint, [this](RoutesResult const & result, RouterResultCode code)
+  { OnRebuildRouteReady(result, code); }, nullptr /* needMoreMapsCallback */, nullptr /* removeRouteCallback */,
+                                RouterDelegate::kNoTimeout, SessionState::RouteRebuilding,
+                                true /* adjustToPrevRoute */);
+}
+
+void RoutingManager::LeaveRoute(m2::PointD const & point)
+{
+  if (IsRoutingActive() && m_routingSession.LeaveRoute())
+    RebuildRoute(point);
 }
 
 void RoutingManager::CallRouteBuilded(RouterResultCode code, storage::CountriesSet const & absentCountries)

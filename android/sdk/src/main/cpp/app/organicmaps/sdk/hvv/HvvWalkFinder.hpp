@@ -16,9 +16,11 @@
 #include "geometry/point2d.hpp"
 #include "geometry/rect2d.hpp"
 
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -43,12 +45,40 @@ public:
   // A line across the ways that nobody gets through, from one place to another.
   using Closed = std::vector<std::pair<ms::LatLon, ms::LatLon>>;
 
+  // A walk with what navigation tells about it. It is on the mercator plane.
+  struct Walk
+  {
+    std::vector<m2::PointD> m_points;
+    // One for each step from a point to the next one.
+    std::vector<WalkMap::Step> m_steps;
+    // The ways that leave each point.
+    std::vector<std::vector<WalkMap::Branch>> m_branches;
+    std::vector<WalkMap::Gate> m_gates;
+  };
+
+  // What a walk has to be like.
+  struct Conditions
+  {
+    Closed m_closed;
+    // The kinds of ways that the user avoids, as in routing::RoutingOptions.
+    uint8_t m_avoided = 0;
+    // The ways of another walk that this one is an alternative to.
+    std::set<FeatureID> m_taken;
+  };
+
   // Has to be made on the main thread, where the list of countries can change. Everything has to outlive the finder.
   WalkFinder(DataSource & dataSource, storage::CountryInfoGetter const & countries, storage::Storage const & storage);
 
   // The best way from one of the places to one of the others. It is empty if there is none, and nothing if the maps
   // can't tell. A short walk goes around what is closed. Any thread may ask, and one waits for the other.
   std::optional<Path> Find(std::vector<Place> const & from, std::vector<Place> const & to, Closed const & closed);
+
+  // The best way between two places for navigation, or nothing if there is none or the maps can't tell. A long walk
+  // is searched for in parts, so it needs a way that it can go by. |along| is empty for the other ones.
+  std::optional<Walk> FindWalk(ms::LatLon const & from, ms::LatLon const & to, Path const & along,
+                               Conditions const & conditions);
+  // Whether a walk is that long.
+  static bool IsLong(ms::LatLon const & from, ms::LatLon const & to);
 
   // Whether vehicles drive on the left at a place. Without its map, they are taken to drive on the right.
   bool IsDrivingOnLeft(ms::LatLon const & place) const;
@@ -65,8 +95,11 @@ private:
   };
 
   // The way between places that are |distance| or more apart, or nothing if it has to be searched for in a wider area.
-  std::optional<Path> FindNearby(std::vector<Place> const & from, std::vector<Place> const & to, double distance,
-                                 Closed const & closed);
+  // |convert| makes the result of the surroundings and what was found there.
+  template <class Result, class Convert>
+  std::optional<Result> FindNearby(std::vector<Place> const & from, std::vector<Place> const & to, double distance,
+                                   Conditions const & conditions, Convert && convert);
+  std::optional<Walk> FindNearby(m2::PointD const & from, m2::PointD const & to, Conditions const & conditions);
   Surroundings const & GetSurroundings(std::vector<Place> const & from, std::vector<Place> const & to, double margin);
   // The map that covers a point, or a dead id if it isn't downloaded.
   MwmSet::MwmId GetMap(m2::PointD const & point) const;

@@ -30,6 +30,7 @@ import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.OrganicMaps;
+import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationListener;
 import app.organicmaps.sdk.location.LocationUtils;
@@ -52,6 +53,7 @@ public class NavigationService extends Service implements LocationListener
 {
   private static final String TAG = NavigationService.class.getSimpleName();
   private static final String STOP_NAVIGATION = "STOP_NAVIGATION";
+  private static final String WAY_BLOCKED = "WAY_BLOCKED";
 
   private static final String CHANNEL_ID = "NAVIGATION";
   private static final int NOTIFICATION_ID = 12345678;
@@ -63,6 +65,11 @@ public class NavigationService extends Service implements LocationListener
   private static NotificationCompat.Extender sCarNotificationExtender;
   @Nullable
   private static PendingIntent sOpenAppPendingIntent;
+  // What the notification offers to users on foot who don't get through.
+  @Nullable
+  private static CharSequence sWayBlockedTitle;
+  @Nullable
+  private static Runnable sWayBlockedAction;
 
   @SuppressWarnings("NotNullFieldNotInitialized")
   @NonNull
@@ -90,6 +97,13 @@ public class NavigationService extends Service implements LocationListener
   public static void setOpenAppPendingIntent(@NonNull PendingIntent openAppPendingIntent)
   {
     sOpenAppPendingIntent = openAppPendingIntent;
+  }
+
+  /** Sets what to do when a user on foot says in the notification that something blocks the way. */
+  public static void setWayBlockedAction(@NonNull CharSequence title, @NonNull Runnable action)
+  {
+    sWayBlockedTitle = title;
+    sWayBlockedAction = action;
   }
 
   /**
@@ -198,6 +212,15 @@ public class NavigationService extends Service implements LocationListener
     if (sOpenAppPendingIntent != null)
       mNotificationBuilder.setContentIntent(sOpenAppPendingIntent);
 
+    if (sWayBlockedAction != null && Router.getRender() == Router.Pedestrian
+        && !RoutingController.get().isFollowingTrack())
+    {
+      final Intent blockedIntent = new Intent(appContext, NavigationService.class).setAction(WAY_BLOCKED);
+      mNotificationBuilder.addAction(
+          0, sWayBlockedTitle,
+          PendingIntent.getService(appContext, 0, blockedIntent, PendingIntent.FLAG_UPDATE_CURRENT | FLAG_IMMUTABLE));
+    }
+
     return mNotificationBuilder;
   }
 
@@ -239,6 +262,15 @@ public class NavigationService extends Service implements LocationListener
     {
       RoutingController.get().cancel();
       stopSelf();
+      return START_NOT_STICKY;
+    }
+
+    if (WAY_BLOCKED.equals(action))
+    {
+      if (sWayBlockedAction != null && RoutingController.get().isNavigating())
+        sWayBlockedAction.run();
+      else
+        stopSelf();
       return START_NOT_STICKY;
     }
 

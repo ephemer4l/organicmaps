@@ -62,6 +62,19 @@
       app:tint="?iconTint" />
 
     <ImageButton
+      android:id="@+id/way_blocked"
+      android:layout_width="@dimen/nav_icon_size"
+      android:layout_height="@dimen/nav_icon_size"
+      android:layout_weight="0.2"
+      android:background="?selectableItemBackgroundBorderless"
+      android:contentDescription="@string/hvv_way_blocked"
+      android:scaleType="center"
+      android:visibility="gone"
+      app:srcCompat="@drawable/ic_way_blocked"
+      app:tint="?iconTint"
+      tools:visibility="visible" />
+
+    <ImageButton
       android:id="@+id/track_recording"
       android:layout_width="@dimen/nav_icon_size"
       android:layout_height="@dimen/nav_icon_size"

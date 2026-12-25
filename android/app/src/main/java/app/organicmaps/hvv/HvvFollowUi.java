@@ -105,6 +105,7 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
   public void onMapReady()
   {
     HvvWalks.nativePrepare();
+    HvvWalks.nativeSetPace(HvvPace.get());
     HvvRoads.nativePrepare();
     HvvTripService.resume(mActivity);
     // The map may have been made again after the connections were drawn.

@@ -10,6 +10,7 @@
 #include "platform/country_file.hpp"
 
 #include "geometry/mercator.hpp"
+#include "geometry/parametrized_segment.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -30,6 +31,69 @@ double constexpr kMarginMeters = 250.0;
 double constexpr kMarginFactor = 0.45;
 // The surroundings are read with some more around them, which other walks often need.
 double constexpr kSpareMeters = 250.0;
+// Each part of a long walk leads this far ahead along the way that it goes by, and only its beginning is kept. So it
+// doesn't matter where on the street a part ends.
+double constexpr kPartMeters = 1200.0;
+double constexpr kKeptMeters = 800.0;
+double constexpr kMinProgressMeters = 100.0;
+
+// A line with the distances along it.
+class Track
+{
+public:
+  explicit Track(std::vector<ms::LatLon> const & points)
+  {
+    for (auto const & point : points)
+    {
+      m_points.push_back(mercator::FromLatLon(point));
+      m_along.push_back(
+          m_along.empty() ? 0.0 : m_along.back() + mercator::DistanceOnEarth(*(m_points.end() - 2), m_points.back()));
+    }
+  }
+
+  m2::PointD GetPoint(double along) const
+  {
+    for (size_t i = 1; i < m_points.size(); ++i)
+      if (m_along[i] >= along && m_along[i] > m_along[i - 1])
+        return m_points[i - 1] + (m_points[i] - m_points[i - 1]) *
+                                     std::max(0.0, (along - m_along[i - 1]) / (m_along[i] - m_along[i - 1]));
+    return m_points.back();
+  }
+
+  // How far along the point that is closest to another one lies between two distances.
+  double Project(m2::PointD const & point, double from, double to) const
+  {
+    auto best = from;
+    auto nearest = std::numeric_limits<double>::max();
+    for (size_t i = 1; i < m_points.size() && m_along[i - 1] <= to; ++i)
+    {
+      if (m_along[i] < from)
+        continue;
+      auto const closest = m2::ParametrizedSegment<m2::PointD>(m_points[i - 1], m_points[i]).ClosestPointTo(point);
+      if (auto const distance = closest.SquaredLength(point); distance < nearest)
+      {
+        nearest = distance;
+        best = m_along[i - 1] + mercator::DistanceOnEarth(m_points[i - 1], closest);
+      }
+    }
+    return std::clamp(best, from, to);
+  }
+
+private:
+  std::vector<m2::PointD> m_points;
+  std::vector<double> m_along;
+};
+
+// Goes on with another walk from where one ends.
+void Append(WalkFinder::Walk & walk, WalkFinder::Walk && next)
+{
+  // The point in between belongs to both of them.
+  auto const begin = walk.m_points.empty() ? 0 : 1;
+  walk.m_points.insert(walk.m_points.end(), next.m_points.begin() + begin, next.m_points.end());
+  walk.m_branches.insert(walk.m_branches.end(), next.m_branches.begin() + begin, next.m_branches.end());
+  walk.m_steps.insert(walk.m_steps.end(), next.m_steps.begin(), next.m_steps.end());
+  walk.m_gates.insert(walk.m_gates.end(), next.m_gates.begin(), next.m_gates.end());
+}
 }  // namespace
 
 WalkFinder::WalkFinder(DataSource & dataSource, storage::CountryInfoGetter const & countries,
@@ -78,7 +142,17 @@ std::optional<WalkFinder::Path> WalkFinder::Find(std::vector<Place> const & from
   if (!GetMap(start).IsAlive() || !GetMap(finish).IsAlive())
     return std::nullopt;
 
-  if (auto path = FindNearby(from, to, distance, closed))
+  auto const toPath = [](WalkMap const & /* map */, WalkPlane const & plane, WalkMap::Found const & found)
+  {
+    Path path;
+    path.reserve(found.m_path.size());
+    for (auto const & point : found.m_path)
+      path.push_back(mercator::ToLatLon(plane.ToMercator(point)));
+    return path;
+  };
+  Conditions conditions;
+  conditions.m_closed = closed;
+  if (auto path = FindNearby<Path>(from, to, distance, conditions, toPath))
     return path;
 
   // The ferries are public transport themselves.
@@ -114,13 +188,86 @@ std::optional<WalkFinder::Path> WalkFinder::Find(std::vector<Place> const & from
   return path;
 }
 
-std::optional<WalkFinder::Path> WalkFinder::FindNearby(std::vector<Place> const & from, std::vector<Place> const & to,
-                                                       double distance, Closed const & closed)
+bool WalkFinder::IsLong(ms::LatLon const & from, ms::LatLon const & to)
+{
+  return ms::DistanceOnEarth(from, to) > kNearbyMeters;
+}
+
+std::optional<WalkFinder::Walk> WalkFinder::FindWalk(ms::LatLon const & from, ms::LatLon const & to, Path const & along,
+                                                     Conditions const & conditions)
+{
+  auto at = mercator::FromLatLon(from);
+  auto const finish = mercator::FromLatLon(to);
+  Track const track(along);
+  double reached = 0.0;
+  Walk walk;
+  while (IsLong(mercator::ToLatLon(at), to))
+  {
+    if (along.empty())
+      return std::nullopt;
+    auto part = FindNearby(at, track.GetPoint(reached + kPartMeters), conditions);
+    if (!part)
+      return std::nullopt;
+    size_t kept = 1;
+    for (double length = 0.0; kept + 1 < part->m_points.size(); ++kept)
+    {
+      length += mercator::DistanceOnEarth(part->m_points[kept - 1], part->m_points[kept]);
+      if (length >= kKeptMeters)
+        break;
+    }
+    part->m_points.resize(kept + 1);
+    part->m_branches.resize(kept + 1);
+    part->m_steps.resize(kept);
+    std::erase_if(part->m_gates, [&](WalkMap::Gate const & gate)
+    { return std::find(part->m_points.begin(), part->m_points.end(), gate.m_point) == part->m_points.end(); });
+    at = part->m_points.back();
+    Append(walk, std::move(*part));
+    auto const now = track.Project(at, reached, reached + kPartMeters);
+    if (now < reached + kMinProgressMeters)
+      return std::nullopt;
+    reached = now;
+  }
+  auto last = FindNearby(at, finish, conditions);
+  if (!last)
+    return std::nullopt;
+  Append(walk, std::move(*last));
+  return walk;
+}
+
+std::optional<WalkFinder::Walk> WalkFinder::FindNearby(m2::PointD const & from, m2::PointD const & to,
+                                                       Conditions const & conditions)
+{
+  auto const toWalk = [](WalkMap const & map, WalkPlane const & plane, WalkMap::Found const & found)
+  {
+    Walk walk;
+    for (size_t i = 0; i < found.m_path.size(); ++i)
+    {
+      walk.m_points.push_back(plane.ToMercator(found.m_path[i]));
+      walk.m_branches.push_back(map.GetBranches(found, i));
+      if (i + 1 < found.m_path.size())
+        walk.m_steps.push_back(map.GetStep(found, i));
+      if (auto const * gate = map.GetGate(found.m_path[i]))
+        walk.m_gates.push_back({walk.m_points.back(), gate->m_id, gate->m_type});
+    }
+    return walk;
+  };
+  std::lock_guard lock(m_mutex);
+  if (!GetMap(from).IsAlive() || !GetMap(to).IsAlive())
+    return std::nullopt;
+  std::vector<Place> const starts{{mercator::ToLatLon(from)}};
+  std::vector<Place> const goals{{mercator::ToLatLon(to)}};
+  return FindNearby<Walk>(starts, goals, mercator::DistanceOnEarth(from, to), conditions, toWalk);
+}
+
+template <class Result, class Convert>
+std::optional<Result> WalkFinder::FindNearby(std::vector<Place> const & from, std::vector<Place> const & to,
+                                             double distance, Conditions const & conditions, Convert && convert)
 {
   if (distance > kNearbyMeters)
     return std::nullopt;
+  auto const & closed = conditions.m_closed;
   auto const firstMargin = std::max(kMarginMeters, kMarginFactor * distance);
-  std::optional<Path> best;
+  std::optional<Result> best;
   for (auto const factor : {1.0, 2.0, 4.0})
   {
     // Only what is closed makes it worth looking that far.
@@ -137,18 +284,14 @@ std::optional<WalkFinder::Path> WalkFinder::FindNearby(std::vector<Place> const 
         result.push_back({plane.ToMeters(mercator::FromLatLon(place.m_point)), place.m_meters});
       return result;
     };
-    std::vector<WalkMap::Line> lines;
-    lines.reserve(closed.size());
+    WalkMap::Conditions inMeters{{}, conditions.m_avoided, conditions.m_taken};
+    inMeters.m_closed.reserve(closed.size());
     for (auto const & [a, b] : closed)
-      lines.emplace_back(plane.ToMeters(mercator::FromLatLon(a)), plane.ToMeters(mercator::FromLatLon(b)));
-    auto const found = surroundings.m_map.Find(toMap(from), toMap(to), lines);
+      inMeters.m_closed.emplace_back(plane.ToMeters(mercator::FromLatLon(a)), plane.ToMeters(mercator::FromLatLon(b)));
+    auto const found = surroundings.m_map.Find(toMap(from), toMap(to), inMeters);
     if (!found)
       continue;
-    Path path;
-    path.reserve(found->m_path.size());
-    for (auto const & point : found->m_path)
-      path.push_back(mercator::ToLatLon(plane.ToMercator(point)));
-    best = std::move(path);
+    best = convert(surroundings.m_map, plane, *found);
     // A way that leaves the area is at least this long.
     if (found->m_priceBetween <= std::hypot(distance, 2.0 * margin))
       return best;

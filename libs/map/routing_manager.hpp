@@ -168,6 +168,10 @@ public:
   routing::RoutingSession & RoutingSession() { return m_routingSession; }
   void SetRouter(routing::RouterType type);
   routing::RouterType GetRouter() const { return m_currentRouterType; }
+  /// Lets the platform plan walks with a router of its own. The maker gets the regular one, which can do the rest.
+  using WalkingRouterMaker = std::function<std::unique_ptr<routing::IRouter>(std::unique_ptr<routing::IRouter>,
+                                                                             std::shared_ptr<routing::NumMwmIds>)>;
+  void SetWalkingRouterMaker(WalkingRouterMaker && maker);
   bool IsRoutingActive() const { return m_routingSession.IsActive(); }
   bool IsRouteBuilt() const { return m_routingSession.IsBuilt(); }
   bool IsRouteBuilding() const { return m_routingSession.IsBuilding(); }
@@ -175,6 +179,8 @@ public:
   bool IsRouteFinished() const { return m_routingSession.IsFinished(); }
   bool IsOnRoute() const { return m_routingSession.IsOnRoute(); }
   bool IsRoutingFollowing() const { return m_routingSession.IsFollowing(); }
+  /// Finds another route from |point| right away, since the user has left the one that they follow.
+  void LeaveRoute(m2::PointD const & point);
   bool IsRouteValid() const { return m_routingSession.IsRouteValid(); }
   // Requires routing initialization and a regular routing mode; builds from editable route points.
   void BuildRoute(uint32_t timeoutSec = routing::RouterDelegate::kNoTimeout);
@@ -384,6 +390,7 @@ private:
   struct FollowSession;
 
   void SetRouterImpl(routing::RouterType type);
+  void RebuildRoute(m2::PointD const & startPoint);
 
   FollowTrackResult CheckFollowedTrackEditable(bool allowFollowing = false) const;
   bool IsPreviewingTrack() const { return m_followSession && !IsRoutingFollowing(); }
@@ -465,6 +472,7 @@ private:
   Callbacks m_callbacks;
   df::DrapeEngineSafePtr m_drapeEngine;
   routing::RouterType m_currentRouterType = routing::RouterType::Count;
+  WalkingRouterMaker m_walkingRouterMaker;
   routing::RoutingSession m_routingSession;
   Delegate & m_delegate;
 

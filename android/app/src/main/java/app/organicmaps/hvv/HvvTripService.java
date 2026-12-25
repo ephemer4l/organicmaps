@@ -633,9 +633,8 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     if (index < 0 || mSearchingWay)
       return;
     final GtiLeg walk = trip.getLeg(index);
-    final HvvDetour.Search search =
-        mDetour.onPosition(walk.getPath(), trip.getWayFrom(index), trip.getWayTo(index), location.getLatitude(),
-                           location.getLongitude(), accuracy, now);
+    final HvvDetour.Search search = mDetour.onPosition(walk.getPath(), trip.getWayFrom(index), trip.getWayTo(index),
+                                                       location.getLatitude(), location.getLongitude(), accuracy, now);
     if (search != null && (trip.getPhase(now) != HvvTrip.Phase.BEFORE || search.hasSetOff()))
       searchWay(trip, index, search, false);
   }
@@ -659,7 +658,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     final GtiLeg walk = trip.getLeg(index);
     final HvvDetour.Finder finder = HvvCurbs.finderTo(walk, trip.getRideAfterWalk(index));
     sWayExecutor.execute(() -> {
-      double[] found = null;
+      HvvDetour.Way found = null;
       try
       {
         found = HvvDetour.find(search, finder);
@@ -668,7 +667,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
       {
         Logger.e(TAG, "Could not find another way to walk", e);
       }
-      final double[] way = found;
+      final HvvDetour.Way way = found;
       UiThread.run(() -> {
         mSearchingWay = false;
         if (way == null && isAsked)
@@ -676,7 +675,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
         if (way == null || sTrip != trip || trip != mTrip || trip.getLeg(index) != walk)
           return;
         mDetour.onFound(search);
-        trip.setWay(index, way, search.mReached);
+        trip.setWay(index, way.mPath, search.mReached);
         drawFollowed();
         save(this);
         process(System.currentTimeMillis());
@@ -1068,8 +1067,8 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
    *
    * @return whether a search started.
    */
-  private boolean startReroute(@NonNull HvvTrip trip, @NonNull HvvTrip.Event event,
-                               @NonNull HvvTripText.Lines problem, long now)
+  private boolean startReroute(@NonNull HvvTrip trip, @NonNull HvvTrip.Event event, @NonNull HvvTripText.Lines problem,
+                               long now)
   {
     // A ride can only leave without the user once, so that doesn't have to wait.
     final boolean isLeftBehind = event.mProblem == HvvTrip.Problem.LEFT_BEHIND;
@@ -1435,9 +1434,8 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     if (mContentIntent == null)
     {
       final Intent intent = new Intent(this, MwmActivity.class).setAction(HvvFollowUi.ACTION_SHOW_GUIDE);
-      mContentIntent =
-          PendingIntent.getActivity(this, HvvAlerts.TRIP_NOTIFICATION_ID, intent,
-                                    PendingIntent.FLAG_UPDATE_CURRENT | immutable());
+      mContentIntent = PendingIntent.getActivity(this, HvvAlerts.TRIP_NOTIFICATION_ID, intent,
+                                                 PendingIntent.FLAG_UPDATE_CURRENT | immutable());
     }
     return mContentIntent;
   }
