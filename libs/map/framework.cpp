@@ -807,6 +807,14 @@ bool Framework::FillUserMarkInfo(UserMark const * mark, place_page::Info & outIn
     FillSpeedCameraMarkInfo(*static_cast<SpeedCameraMark const *>(mark), outInfo);
     break;
   }
+  case UserMark::Type::MY_PLACE:
+  {
+    auto const & place = *static_cast<MyPlaceMark const *>(mark);
+    GetSelectionProcessor().FillPointInfo(outInfo, place.GetPivot());
+    if (!place.GetName().empty())
+      outInfo.SetCustomName(place.GetName());
+    break;
+  }
   default: CHECK(false, ("Unexpected user mark type", mark->GetMarkType()));
   }
 
@@ -2949,6 +2957,10 @@ UserMark const * Framework::FindUserMarkInTapPosition(place_page::BuildInfo cons
 
     if (type == UserMark::Type::ROUTING || type == UserMark::Type::ROAD_WARNING)
       return df::TapInfo::GetRoutingPointTapRect(buildInfo.m_mercator, m_currentModelView);
+
+    // Nobody means to tap a place that isn't there at this zoom.
+    if (type == UserMark::Type::MY_PLACE && GetDrawScale() < MyPlaceMark::kMinZoom)
+      return m2::AnyRectD();
 
     return df::TapInfo::GetDefaultTapRect(buildInfo.m_mercator, m_currentModelView);
   }, [](UserMark::Type type) { return type == UserMark::Type::TRACK_INFO || type == UserMark::Type::TRACK_SELECTION; });

@@ -2813,6 +2813,9 @@ UserMark const * BookmarkManager::FindNearestUserMark(TTouchRectHolder const & h
     return finder.GetFoundMark();
   }
 
+  if (finder(UserMark::Type::MY_PLACE))
+    return finder.GetFoundMark();
+
   // Look for the closest bookmark.
   for (auto const & pair : m_categories)
     finder(pair.first);

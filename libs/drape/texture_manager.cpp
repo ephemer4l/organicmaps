@@ -40,7 +40,7 @@ size_t constexpr kReservedColors = 1024;
 float constexpr kGlyphAreaMultiplier = 1.2f;
 float constexpr kGlyphAreaCoverage = 0.9f;
 
-std::string const kSymbolTextures[] = {"symbols"};
+std::string const kSymbolTextures[] = {"symbols", "places"};
 uint32_t constexpr kDefaultSymbolsIndex = 0;
 
 template <typename ToDo>

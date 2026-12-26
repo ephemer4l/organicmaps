@@ -54,6 +54,7 @@ public:
     COLORED,
     ROUTE_ALT,    // ETA balloon attached to a route variant (active or alternative).
     TRACK_ROUTE,  // Display-only checkpoints of the followed track.
+    MY_PLACE,
     USER_MARK_TYPES_COUNT,
     USER_MARK_TYPES_COUNT_MAX = 1000,
   };
@@ -156,6 +157,30 @@ public:
 
 private:
   ColoredSymbolZoomInfo m_coloredSymbols;
+};
+
+// A place that the user often goes to, such as home, with its icon and its name.
+class MyPlaceMark : public UserMark
+{
+public:
+  // Further out, the places of a city would cover each other.
+  static int constexpr kMinZoom = 10;
+
+  explicit MyPlaceMark(m2::PointD const & ptOrg);
+
+  void SetName(std::string const & name);
+  std::string const & GetName() const { return m_name; }
+  void SetSymbol(std::string const & symbol);
+
+  // df::UserPointMark overrides.
+  drape_ptr<SymbolNameZoomInfo> GetSymbolNames() const override;
+  drape_ptr<TitlesInfo> GetTitleDecl() const override;
+  int GetMinZoom() const override { return kMinZoom; }
+  int GetMinTitleZoom() const override;
+
+private:
+  std::string m_name;
+  std::string m_symbol;
 };
 
 std::string DebugPrint(UserMark::Type type);

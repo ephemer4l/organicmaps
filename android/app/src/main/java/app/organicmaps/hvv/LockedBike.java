@@ -67,6 +67,7 @@ final class LockedBike
           .putLong(PREF_SINCE, bike.mSince);
     }
     editor.apply();
+    MyPlaces.showOnMap(context);
   }
 
   /** The same bicycle at another place next to the one where it was thought to be. */

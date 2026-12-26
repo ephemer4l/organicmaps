@@ -17,6 +17,9 @@ import androidx.core.content.pm.ShortcutInfoCompat;
 import androidx.core.content.pm.ShortcutManagerCompat;
 import androidx.core.graphics.drawable.IconCompat;
 import app.organicmaps.MwmActivity;
+import app.organicmaps.MwmApplication;
+import app.organicmaps.R;
+import app.organicmaps.sdk.hvv.HvvPlaces;
 import app.organicmaps.sdk.util.log.Logger;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -33,6 +36,8 @@ final class MyPlaces
   private static final String TAG = MyPlaces.class.getSimpleName();
   private static final String PREFS_NAME = "my_places";
   private static final String PREF_PLACES = "places";
+  /** The map's icon for the bicycle. The other ones are called like the keys of {@link MyPlace.Icon}. */
+  private static final String BIKE_ICON = "bicycle";
   /** Launchers show at most this many shortcuts. */
   private static final int MAX_SHORTCUTS = 4;
 
@@ -110,6 +115,36 @@ final class MyPlaces
     }
     prefs(context).edit().putString(PREF_PLACES, array.toString()).apply();
     updateShortcuts(context);
+    showOnMap(context);
+  }
+
+  /** Shows the places on the map, and the bicycle that is locked somewhere. */
+  static void showOnMap(@NonNull Context context)
+  {
+    if (!MwmApplication.from(context).getOrganicMaps().arePlatformAndCoreInitialized())
+      return;
+    final List<MyPlace> places = get(context);
+    final LockedBike bike = LockedBike.get(context);
+    final int count = places.size() + (bike == null ? 0 : 1);
+    final double[] latLons = new double[2 * count];
+    final String[] icons = new String[count];
+    final String[] names = new String[count];
+    for (int i = 0; i < places.size(); i++)
+    {
+      final MyPlace place = places.get(i);
+      latLons[2 * i] = place.mLat;
+      latLons[2 * i + 1] = place.mLon;
+      icons[i] = place.mIcon.mKey;
+      names[i] = place.mName;
+    }
+    if (bike != null)
+    {
+      latLons[2 * count - 2] = bike.mLat;
+      latLons[2 * count - 1] = bike.mLon;
+      icons[count - 1] = BIKE_ICON;
+      names[count - 1] = context.getString(R.string.hvv_bike_title);
+    }
+    HvvPlaces.nativeShow(latLons, icons, names);
   }
 
   @NonNull

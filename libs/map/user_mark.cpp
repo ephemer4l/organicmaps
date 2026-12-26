@@ -1,9 +1,18 @@
 #include "map/user_mark.hpp"
 #include "map/user_mark_id_storage.hpp"
 
+#include "drape_frontend/color_constants.hpp"
 #include "drape_frontend/visual_params.hpp"
 
 #include "geometry/mercator.hpp"
+
+namespace
+{
+df::ColorConstant constexpr kMyPlaceText = "RouteMarkPrimaryText";
+df::ColorConstant constexpr kMyPlaceTextOutline = "RouteMarkPrimaryTextOutline";
+float constexpr kMyPlaceTextSize = 11.0f;
+int constexpr kMyPlaceMinTitleZoom = 13;
+}  // namespace
 
 UserMark::UserMark(kml::MarkId id, m2::PointD const & ptOrg, UserMark::Type type)
   : df::UserPointMark(id == kml::kInvalidMarkId ? UserMarkIdStorage::Instance().GetNextUserMarkId(type) : id)
@@ -84,6 +93,50 @@ drape_ptr<df::UserPointMark::ColoredSymbolZoomInfo> ColoredMarkPoint::GetColored
   return make_unique_dp<ColoredSymbolZoomInfo>(m_coloredSymbols);
 }
 
+MyPlaceMark::MyPlaceMark(m2::PointD const & ptOrg) : UserMark(ptOrg, UserMark::Type::MY_PLACE) {}
+
+void MyPlaceMark::SetName(std::string const & name)
+{
+  SetDirty();
+  m_name = name;
+}
+
+void MyPlaceMark::SetSymbol(std::string const & symbol)
+{
+  SetDirty();
+  m_symbol = symbol;
+}
+
+drape_ptr<df::UserPointMark::SymbolNameZoomInfo> MyPlaceMark::GetSymbolNames() const
+{
+  auto symbol = make_unique_dp<SymbolNameZoomInfo>();
+  symbol->emplace(1 /* zoomLevel */, m_symbol);
+  return symbol;
+}
+
+drape_ptr<df::UserPointMark::TitlesInfo> MyPlaceMark::GetTitleDecl() const
+{
+  if (m_name.empty())
+    return nullptr;
+
+  dp::TitleDecl title;
+  title.m_anchor = dp::Top;
+  title.m_primaryText = m_name;
+  title.m_primaryTextFont.m_size = kMyPlaceTextSize;
+  title.m_primaryTextFont.m_color = df::GetColorConstant(kMyPlaceText);
+  title.m_primaryTextFont.m_outlineColor = df::GetColorConstant(kMyPlaceTextOutline);
+  title.m_primaryOptional = true;
+
+  auto titles = make_unique_dp<TitlesInfo>();
+  titles->push_back(std::move(title));
+  return titles;
+}
+
+int MyPlaceMark::GetMinTitleZoom() const
+{
+  return kMyPlaceMinTitleZoom;
+}
+
 std::string DebugPrint(UserMark::Type type)
 {
   switch (type)
@@ -102,6 +155,7 @@ std::string DebugPrint(UserMark::Type type)
   case UserMark::Type::COLORED: return "COLORED";
   case UserMark::Type::ROUTE_ALT: return "ROUTE_ALT";
   case UserMark::Type::TRACK_ROUTE: return "TRACK_ROUTE";
+  case UserMark::Type::MY_PLACE: return "MY_PLACE";
   case UserMark::Type::USER_MARK_TYPES_COUNT: return "USER_MARK_TYPES_COUNT";
   case UserMark::Type::USER_MARK_TYPES_COUNT_MAX: return "USER_MARK_TYPES_COUNT_MAX";
   }

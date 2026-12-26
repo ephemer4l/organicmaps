@@ -2,6 +2,16 @@
 
 namespace hvv
 {
+std::string GetString(JNIEnv * env, jobjectArray array, jsize index)
+{
+  auto const str = static_cast<jstring>(env->GetObjectArrayElement(array, index));
+  if (str == nullptr)
+    return {};
+  std::string result = jni::ToNativeString(env, str);
+  env->DeleteLocalRef(str);
+  return result;
+}
+
 std::vector<jdouble> GetNumbers(JNIEnv * env, jdoubleArray array)
 {
   std::vector<jdouble> numbers(array == nullptr ? 0 : env->GetArrayLength(array));

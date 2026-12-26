@@ -86,6 +86,7 @@ public final class MyPlacesUi implements LocationListener
   void onMapReady()
   {
     mIsMapReady = true;
+    MyPlaces.showOnMap(mActivity);
     final MyPlace place = MyPlaces.byId(mActivity, mPendingId);
     mPendingId = null;
     if (place != null)

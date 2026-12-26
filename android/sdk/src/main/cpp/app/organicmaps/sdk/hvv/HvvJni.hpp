@@ -5,10 +5,13 @@
 
 #include "geometry/latlon.hpp"
 
+#include <string>
 #include <vector>
 
 namespace hvv
 {
+// A string of a Java array, or an empty one if it is null.
+std::string GetString(JNIEnv * env, jobjectArray array, jsize index);
 // The numbers of a Java array, or none if it is null.
 std::vector<jdouble> GetNumbers(JNIEnv * env, jdoubleArray array);
 // Lines that have the latitude and longitude of both ends.

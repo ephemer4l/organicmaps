@@ -1,5 +1,6 @@
 #include "app/organicmaps/sdk/Framework.hpp"
 #include "app/organicmaps/sdk/core/jni_helper.hpp"
+#include "app/organicmaps/sdk/hvv/HvvJni.hpp"
 #include "app/organicmaps/sdk/hvv/HvvPlatformFinder.hpp"
 
 #include "map/bookmark_helpers.hpp"
@@ -149,16 +150,6 @@ struct StopTitle
   std::string m_color;
 };
 
-std::string GetString(JNIEnv * env, jobjectArray array, jsize index)
-{
-  auto const str = static_cast<jstring>(env->GetObjectArrayElement(array, index));
-  if (str == nullptr)
-    return {};
-  std::string result = jni::ToNativeString(env, str);
-  env->DeleteLocalRef(str);
-  return result;
-}
-
 std::vector<Leg> ReadLegs(JNIEnv * env, jdoubleArray latLons, jintArray legSizes, jobjectArray legColors,
                           jobjectArray legFromNames, jobjectArray legToNames)
 {
@@ -181,9 +172,9 @@ std::vector<Leg> ReadLegs(JNIEnv * env, jdoubleArray latLons, jintArray legSizes
     auto & leg = legs[i];
     for (jint j = 0; j < sizes[i]; ++j, offset += 2)
       leg.m_points.push_back(mercator::FromLatLon(coords[offset], coords[offset + 1]));
-    leg.m_color = GetString(env, legColors, i);
-    leg.m_fromName = GetString(env, legFromNames, i);
-    leg.m_toName = GetString(env, legToNames, i);
+    leg.m_color = hvv::GetString(env, legColors, i);
+    leg.m_fromName = hvv::GetString(env, legFromNames, i);
+    leg.m_toName = hvv::GetString(env, legToNames, i);
   }
   return legs;
 }
@@ -552,7 +543,7 @@ JNIEXPORT void Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeShowVehicles(JNI
       g_vehicleIds.push_back(es.CreateUserMark<VehicleMark>(points[i])->GetId());
     auto const * vehicleColors = &argb[kColorsPerVehicle * i];
     es.GetMarkForEdit<VehicleMark>(g_vehicleIds[i])
-        ->Set(points[i], GetString(env, lines, static_cast<jsize>(i)), ToColor(vehicleColors[0]),
+        ->Set(points[i], hvv::GetString(env, lines, static_cast<jsize>(i)), ToColor(vehicleColors[0]),
               ToColor(vehicleColors[1]), ToColor(vehicleColors[2]));
   }
 }
