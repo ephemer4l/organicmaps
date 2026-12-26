@@ -19,13 +19,13 @@ namespace
 using namespace routing;
 
 // A longer route takes too long to be searched for several times.
-double constexpr kMaxMeters = 30'000.0;
+double constexpr kMaxRideMeters = 30'000.0;
 // Each search shows where to look next. The last one counts, whatever is found along it.
 int constexpr kMaxSearches = 4;
 // A route isn't searched for again for less than this.
 double constexpr kMinDifferenceMeters = 5.0;
 // The app's router leads through what is closed only if any way around takes this much longer. It is about a kilometer.
-double constexpr kClosedSeconds = 5 * 60;
+double constexpr kClosedRideSeconds = 5 * 60;
 
 // Two steps that differ by less than 20 degrees in their direction are taken as straight on.
 double constexpr kMinTurnSin = 0.34;
@@ -101,7 +101,7 @@ BikeRouter::BikeRouter(std::unique_ptr<IRouter> router, std::shared_ptr<NumMwmId
   , m_sides(dataSource, std::move(numMwmIds))
 {
   m_router->SetExtraWeightGetter([this](Segment const & segment, RoadGeometry const & road, double weight)
-  { return (m_sides.GetFactor(segment) - 1.0) * weight + kClosedSeconds * m_closed.Count(segment, road); });
+  { return (m_sides.GetFactor(segment) - 1.0) * weight + kClosedRideSeconds * m_closed.Count(segment, road); });
 }
 
 void BikeRouter::ClearState()
@@ -128,7 +128,7 @@ RouterResultCode BikeRouter::CalculateRoute(Checkpoints const & checkpoints, m2:
   double meters = 0.0;
   for (size_t i = checkpoints.GetPassedIdx(); i < checkpoints.GetNumSubroutes(); ++i)
     meters += mercator::DistanceOnEarth(checkpoints.GetPoint(i), checkpoints.GetPoint(i + 1));
-  bool const isLong = meters > kMaxMeters;
+  bool const isLong = meters > kMaxRideMeters;
   for (int search = 1;; ++search)
   {
     RoutesResult found(result.m_routerName, result.m_routesId);

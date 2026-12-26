@@ -18,12 +18,12 @@ namespace
 {
 // The maps are read in tiles of this size, as far as they come this close to a line.
 double constexpr kTileMeters = 150.0;
-double constexpr kMarginMeters = 50.0;
+double constexpr kAroundMeters = 50.0;
 // Far away from its center, the plane is no longer to scale. A whole country would also take too much memory.
 double constexpr kMaxPlaneMeters = 60'000.0;
 size_t constexpr kMaxTiles = 6000;
 
-double constexpr kCellMeters = 25.0;
+double constexpr kGridMeters = 25.0;
 // How often a segment is looked at.
 double constexpr kSampleMeters = 15.0;
 uint32_t constexpr kMaxSamples = 6;
@@ -53,12 +53,12 @@ struct StreetType
   double m_oneWayOffset;
 };
 
-class Types
+class StreetTypes
 {
 public:
-  static Types const & Instance()
+  static StreetTypes const & Instance()
   {
-    static Types const instance;
+    static StreetTypes const instance;
     return instance;
   }
 
@@ -90,7 +90,7 @@ public:
   bool IsForBoth(feature::TypesHolder const & types) const { return types.Has(m_bidirBicycle); }
 
 private:
-  Types()
+  StreetTypes()
   {
     auto const & c = classif();
     for (auto const & [names, type] : std::initializer_list<std::pair<std::initializer_list<char const *>, StreetType>>{
@@ -158,8 +158,8 @@ void StreetSides::Read(std::vector<m2::PointD> const & line)
   auto const known = m_tiles.size();
   auto const readAround = [this](m2::PointD const & at)
   {
-    for (auto x = GetIndex(at.x - kMarginMeters, kTileMeters); x <= GetIndex(at.x + kMarginMeters, kTileMeters); ++x)
-      for (auto y = GetIndex(at.y - kMarginMeters, kTileMeters); y <= GetIndex(at.y + kMarginMeters, kTileMeters); ++y)
+    for (auto x = GetIndex(at.x - kAroundMeters, kTileMeters); x <= GetIndex(at.x + kAroundMeters, kTileMeters); ++x)
+      for (auto y = GetIndex(at.y - kAroundMeters, kTileMeters); y <= GetIndex(at.y + kAroundMeters, kTileMeters); ++y)
         if (m_tiles.insert(GetKey(x, y)).second)
           ReadTile(x, y);
   };
@@ -168,7 +168,7 @@ void StreetSides::Read(std::vector<m2::PointD> const & line)
   for (size_t i = 1; i < line.size(); ++i)
   {
     auto const next = m_plane->ToMeters(line[i]);
-    auto const steps = std::ceil(last.Length(next) / kMarginMeters);
+    auto const steps = std::ceil(last.Length(next) / kAroundMeters);
     for (double step = 1.0; step <= steps; ++step)
       readAround(last + (next - last) * (step / steps));
     last = next;
@@ -203,7 +203,7 @@ void StreetSides::Add(FeatureType & ft, uint64_t id)
 {
   if (m_ids.contains(id))
     return;
-  auto const & isType = Types::Instance();
+  auto const & isType = StreetTypes::Instance();
   feature::TypesHolder const types(ft);
   auto const * street = isType.GetStreet(types);
   if (street == nullptr && !isType.IsCyclePath(types))
@@ -238,12 +238,12 @@ void StreetSides::Add(FeatureType & ft, uint64_t id)
     {
       auto const & from = way.m_points[i];
       auto const to = way.m_points[i + 1];
-      auto const steps = std::ceil(from.Length(to) / (kCellMeters / 4.0)) + 1.0;
+      auto const steps = std::ceil(from.Length(to) / (kGridMeters / 4.0)) + 1.0;
       std::optional<uint64_t> last;
       for (double step = 0.0; step <= steps; ++step)
       {
         auto const at = from + (to - from) * (step / steps);
-        auto const cell = GetKey(GetIndex(at.x, kCellMeters), GetIndex(at.y, kCellMeters));
+        auto const cell = GetKey(GetIndex(at.x, kGridMeters), GetIndex(at.y, kGridMeters));
         if (cell != last)
           m_cells[cell].emplace_back(index, i);
         last = cell;
@@ -256,9 +256,9 @@ void StreetSides::Add(FeatureType & ft, uint64_t id)
 template <class Fn>
 void StreetSides::ForEachNear(m2::PointD const & at, double radius, Fn && fn) const
 {
-  for (auto x = GetIndex(at.x - radius, kCellMeters); x <= GetIndex(at.x + radius, kCellMeters); ++x)
+  for (auto x = GetIndex(at.x - radius, kGridMeters); x <= GetIndex(at.x + radius, kGridMeters); ++x)
   {
-    for (auto y = GetIndex(at.y - radius, kCellMeters); y <= GetIndex(at.y + radius, kCellMeters); ++y)
+    for (auto y = GetIndex(at.y - radius, kGridMeters); y <= GetIndex(at.y + radius, kGridMeters); ++y)
     {
       auto const it = m_cells.find(GetKey(x, y));
       if (it == m_cells.end())

@@ -13,7 +13,7 @@
 namespace
 {
 // Made on the main thread once and kept until the process ends, just like the framework.
-std::atomic<hvv::BikeFinder *> g_finder = nullptr;
+std::atomic<hvv::BikeFinder *> g_bikeFinder = nullptr;
 
 std::shared_ptr<hvv::Guidance> const & GetGuidance()
 {
@@ -25,12 +25,13 @@ extern "C"
 {
 JNIEXPORT void Java_app_organicmaps_sdk_hvv_HvvBikes_nativePrepare(JNIEnv *, jclass)
 {
-  if (g_finder != nullptr)
+  if (g_bikeFinder != nullptr)
     return;
   auto & framework = *frm();
   // The framework only gives out its maps for reading, but they are no constant, and the router locks them itself.
   auto & dataSource = const_cast<DataSource &>(framework.GetDataSource());
-  g_finder = new hvv::BikeFinder(dataSource, framework.GetCountryInfoGetter(), framework.GetStorage(), GetGuidance());
+  g_bikeFinder =
+      new hvv::BikeFinder(dataSource, framework.GetCountryInfoGetter(), framework.GetStorage(), GetGuidance());
   framework.GetRoutingManager().SetRouterMaker(
       routing::RouterType::Bicycle,
       [&dataSource](std::unique_ptr<routing::IRouter> router, std::shared_ptr<routing::NumMwmIds> numMwmIds)
@@ -51,7 +52,7 @@ JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_hvv_HvvBikes_nativeFind(JNIEnv *
                                                                         jdouble fromLon, jdouble toLat, jdouble toLon,
                                                                         jdoubleArray closed)
 {
-  auto * finder = g_finder.load();
+  auto * finder = g_bikeFinder.load();
   if (finder == nullptr)
     return nullptr;
   auto const way = finder->Find({fromLat, fromLon}, {toLat, toLon}, hvv::GetClosed(env, closed));

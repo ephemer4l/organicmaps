@@ -11,7 +11,7 @@ namespace hvv
 namespace
 {
 // Some kilometers take a fraction of a second.
-uint32_t constexpr kTimeoutSec = 10;
+uint32_t constexpr kRideTimeoutSec = 10;
 }  // namespace
 
 BikeFinder::BikeFinder(DataSource & dataSource, storage::CountryInfoGetter const & countries,
@@ -30,7 +30,7 @@ std::optional<BikeFinder::Way> BikeFinder::Find(ms::LatLon const & from, ms::Lat
   m_ownGuidance->SetBlocked(m_guidance->GetBlocked());
   m_ownGuidance->SetClosed(closed, {} /* later */);
   routing::RouterDelegate delegate;
-  delegate.SetTimeout(kTimeoutSec);
+  delegate.SetTimeout(kRideTimeoutSec);
   routing::RoutesResult result;
   auto const code = m_router.CalculateRoute(routing::Checkpoints(mercator::FromLatLon(from), mercator::FromLatLon(to)),
                                             m2::PointD::Zero() /* startDirection */, false /* adjustToPrevRoute */,
