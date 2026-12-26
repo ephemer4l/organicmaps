@@ -6,6 +6,7 @@
 
 #include "routing_common/pedestrian_model.hpp"
 
+#include "indexer/altitude_loader.hpp"
 #include "indexer/data_source.hpp"
 
 #include "geometry/point2d.hpp"
@@ -47,6 +48,7 @@ private:
     std::shared_ptr<routing::VehicleModelInterface> m_model;
     // Which ways and gates are closed or private.
     routing::RoadAccess m_access;
+    std::unique_ptr<feature::AltitudeLoaderBase> m_heights;
   };
 
   Region const & GetRegion(MwmSet::MwmId const & id);

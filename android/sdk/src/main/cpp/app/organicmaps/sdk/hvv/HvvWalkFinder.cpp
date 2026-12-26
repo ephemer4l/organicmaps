@@ -285,6 +285,8 @@ std::optional<Result> WalkFinder::FindNearby(std::vector<Place> const & from, st
   auto const firstMargin = std::max(kMarginMeters, kMarginFactor * distance);
   auto const closed = GetClosed(conditions.m_closed, GetArea(from, to, firstMargin));
   std::optional<Result> best;
+  // The router doesn't know what is closed, so it has no better way then.
+  bool isGood = !closed.empty();
   for (auto const factor : {1.0, 2.0, 4.0})
   {
     // Only what is closed makes it worth looking that far.
@@ -310,11 +312,13 @@ std::optional<Result> WalkFinder::FindNearby(std::vector<Place> const & from, st
       continue;
     best = convert(surroundings.m_map, plane, *found);
     // A way that leaves the area is at least this long.
-    if (found->m_priceBetween <= std::hypot(distance, 2.0 * margin))
+    auto const longest = std::hypot(distance, 2.0 * margin);
+    if (found->m_priceBetween <= longest)
       return best;
+    // Further away, there could be a way with less of a climb, but this one will do.
+    isGood = isGood || found->m_priceBetween - found->m_climbPrice <= longest;
   }
-  // The router doesn't know what is closed, so it has no better way.
-  return closed.empty() ? std::nullopt : best;
+  return isGood ? best : std::nullopt;
 }
 
 WalkFinder::Surroundings const & WalkFinder::GetSurroundings(std::vector<Place> const & from,

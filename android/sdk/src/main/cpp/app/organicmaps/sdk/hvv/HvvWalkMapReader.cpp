@@ -29,6 +29,8 @@ double constexpr kSidewalkSpeed = 5.5;
 double constexpr kMinSpeed = 0.5;
 // Behind a private gate people have no business, except at the beginning and at the end of the walk.
 double constexpr kPrivateGatePrice = 300.0;
+// The points of a way can be further apart than this.
+double constexpr kHeightStepMeters = 40.0;
 
 class Types
 {
@@ -60,6 +62,7 @@ public:
   }
 
   bool IsForWalking(feature::TypesHolder const & types) const { return Has(types, m_forWalking); }
+  bool IsStairs(feature::TypesHolder const & types) const { return Has(types, m_stairs); }
   bool IsRoad(feature::TypesHolder const & types) const { return Has(types, m_highway); }
   bool IsFerry(feature::TypesHolder const & types) const { return Has(types, m_ferry); }
   bool IsFence(feature::TypesHolder const & types) const { return Has(types, m_fences); }
@@ -112,6 +115,7 @@ private:
     add(m_highway, {{"highway"}});
     add(m_ferry, {{"route", "ferry"}});
     add(m_forWalking, {{"highway", "footway"}, {"highway", "pedestrian"}, {"highway", "path"}, {"highway", "steps"}});
+    add(m_stairs, {{"highway", "steps"}});
     add(m_fences, {{"barrier", "fence"},
                    {"barrier", "wall"},
                    {"barrier", "hedge"},
@@ -187,6 +191,7 @@ private:
   List m_highway;
   List m_ferry;
   List m_forWalking;
+  List m_stairs;
   List m_fences;
   List m_gates;
   List m_impassable;
@@ -208,6 +213,26 @@ uint8_t GetKinds(feature::TypesHolder const & types)
     if (auto const kind = classifier.Get(type))
       options.Add(*kind);
   return options.GetOptions();
+}
+
+// Tells the heights along a way. In between two of its points, the ground is taken to rise evenly.
+void AddHeights(std::vector<m2::PointD> const & points, geometry::Altitudes const & altitudes,
+                std::vector<Slopes::Height> & heights)
+{
+  for (size_t i = 0; i < points.size(); ++i)
+  {
+    double const height = altitudes[i];
+    heights.push_back({points[i], height});
+    if (i + 1 == points.size())
+      break;
+    auto const step = points[i + 1] - points[i];
+    auto const count = static_cast<int>(step.Length() / kHeightStepMeters) + 1;
+    for (int k = 1; k < count; ++k)
+    {
+      auto const part = static_cast<double>(k) / count;
+      heights.push_back({points[i] + step * part, height + (altitudes[i + 1] - height) * part});
+    }
+  }
 }
 }  // namespace
 
@@ -233,7 +258,10 @@ WalkMapReader::Region const & WalkMapReader::GetRegion(MwmSet::MwmId const & id)
   region.m_model = m_models.GetVehicleModelForCountry(id.GetInfo()->GetCountryName());
   auto const handle = m_dataSource.GetMwmHandleById(id);
   if (handle.IsAlive())
+  {
     routing::ReadRoadAccessFromMwm(*handle.GetValue(), routing::VehicleType::Pedestrian, region.m_access);
+    region.m_heights = std::make_unique<feature::AltitudeLoaderBase>(*handle.GetValue());
+  }
   return m_regions.emplace(id, std::move(region)).first->second;
 }
 
@@ -241,7 +269,9 @@ WalkMap WalkMapReader::Read(m2::RectD const & rect, WalkPlane const & plane)
 {
   using Access = routing::RoadAccess::Type;
   auto const & isType = Types::Instance();
-  WalkMap map({plane.ToMeters(rect.LeftBottom()), plane.ToMeters(rect.RightTop())});
+  m2::RectD const area(plane.ToMeters(rect.LeftBottom()), plane.ToMeters(rect.RightTop()));
+  WalkMap map(area);
+  std::vector<Slopes::Height> heights;
   auto const readLine = [&](FeatureType & ft)
   {
     ft.ParseGeometry(FeatureType::BEST_GEOMETRY);
@@ -311,11 +341,15 @@ WalkMap WalkMapReader::Read(m2::RectD const & rect, WalkPlane const & plane)
       way.m_level = level;
       way.m_isPrivate = access == Access::Private || access == Access::Destination;
       way.m_isForWalking = isType.IsForWalking(types);
+      way.m_isStairs = isType.IsStairs(types);
       way.m_id = ft.GetID();
       way.m_hasName = ft.HasName();
       way.m_kinds = GetKinds(types);
       auto const points = readLine(ft);
       map.AddWay(points, way);
+      if (level == 0 && region.m_heights)
+        if (auto const known = region.m_heights->GetAltitudes(id, points.size()); known.m_available)
+          AddHeights(points, known.m_altitudes, heights);
       for (uint32_t i = 0; i < points.size(); ++i)
       {
         auto const gate = region.m_access.GetAccessWithoutConditional(routing::RoadPoint(id, i)).first;
@@ -330,6 +364,7 @@ WalkMap WalkMapReader::Read(m2::RectD const & rect, WalkPlane const & plane)
     default: break;
     }
   }, rect, scales::GetUpperScale());
+  map.SetSlopes(Slopes(area, heights));
   return map;
 }
 }  // namespace hvv

@@ -75,6 +75,8 @@ set(SRC
   app/organicmaps/sdk/hvv/HvvRoadFinder.hpp
   app/organicmaps/sdk/hvv/HvvRoads.cpp
   app/organicmaps/sdk/hvv/HvvRouteLayer.cpp
+  app/organicmaps/sdk/hvv/HvvSlopes.cpp
+  app/organicmaps/sdk/hvv/HvvSlopes.hpp
   app/organicmaps/sdk/hvv/HvvStopFinder.cpp
   app/organicmaps/sdk/hvv/HvvStopFinder.hpp
   app/organicmaps/sdk/hvv/HvvStreetSides.cpp

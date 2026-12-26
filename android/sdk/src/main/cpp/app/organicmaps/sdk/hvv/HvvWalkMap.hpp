@@ -1,5 +1,7 @@
 #pragma once
 
+#include "app/organicmaps/sdk/hvv/HvvSlopes.hpp"
+
 #include "indexer/feature_decl.hpp"
 
 #include "geometry/point2d.hpp"
@@ -38,6 +40,7 @@ public:
     bool m_isPrivate = false;
     // Whether it is made for walking, as a sidewalk is.
     bool m_isForWalking = false;
+    bool m_isStairs = false;
     // Which way it is on the downloaded map, and whether it has a name there.
     FeatureID m_id;
     bool m_hasName = false;
@@ -70,6 +73,8 @@ public:
     double m_price = 0.0;
     // The price without what any way costs at the two ends. A way around that is longer than this isn't better.
     double m_priceBetween = 0.0;
+    // What the climbs and stairs of the way add to it.
+    double m_climbPrice = 0.0;
   };
 
   using Line = std::pair<m2::PointD, m2::PointD>;
@@ -125,6 +130,8 @@ public:
   // Grass and the like, which people only walk over for a good reason.
   void AddLawn(std::vector<m2::TriangleD> const & triangles);
   void AddEntrance(m2::PointD const & point, bool isMain);
+  // Tells how steep the ground is below the ways that are on the map. They are flat without this.
+  void SetSlopes(Slopes const & slopes);
 
   // Finds the best way from any of the places to any of the others.
   std::optional<Found> Find(std::vector<Place> const & from, std::vector<Place> const & to,
@@ -167,6 +174,9 @@ private:
     uint32_t m_way;
     // Which one of the way's segments it is.
     uint32_t m_index;
+    // How many times as much it costs because it leads up or has stairs, in its own direction and against it.
+    double m_climbForward;
+    double m_climbBackward;
   };
 
   struct Edge
@@ -264,6 +274,8 @@ private:
                       double fencePrice) const;
   // Whether there is a gate next to a point.
   bool HasGate(m2::PointD const & point) const;
+  // Whether a step along a segment goes in its direction.
+  bool IsForward(uint32_t segment, m2::PointD const & from, m2::PointD const & to) const;
   // The way by whose name people know a step along a segment.
   FeatureID GetStreet(m2::PointD const & from, m2::PointD const & to, uint32_t segment) const;
 
