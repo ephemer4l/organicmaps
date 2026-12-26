@@ -622,6 +622,19 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     if (trip == null || trip != mTrip || now - mLastPositionAt < POSITION_INTERVAL_MS)
       return;
     mLastPositionAt = now;
+    try
+    {
+      takePosition(trip, location, now);
+    }
+    catch (RuntimeException e)
+    {
+      Logger.e(TAG, "Could not take a position", e);
+    }
+    process(now);
+  }
+
+  private void takePosition(@NonNull HvvTrip trip, @NonNull Location location, long now)
+  {
     // The first position can be one saved a while ago, so its age counts.
     long ageMs = 0;
     if (location.getElapsedRealtimeNanos() > 0)
@@ -639,7 +652,6 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     HvvBlocked.onPosition(this, location, meansOf(trip));
     watchBike(trip, location, accuracy, now - ageMs);
     watchWalk(trip, location, accuracy, now);
-    process(now);
   }
 
   /** How the user gets along where no vehicle takes them. */
@@ -725,7 +737,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
         Logger.e(TAG, "Could not find another way to walk", e);
       }
       final HvvDetour.Way way = found;
-      UiThread.run(() -> {
+      runOnMain(() -> {
         mSearchingWay = false;
         if (way == null && isAsked)
           Toast.makeText(this, R.string.hvv_way_none, Toast.LENGTH_LONG).show();
@@ -742,6 +754,21 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
         process(System.currentTimeMillis());
         notifyListeners();
       });
+    });
+  }
+
+  /** Goes on with what a search has found. An error there must not end the app, which leads the user on their way. */
+  private static void runOnMain(@NonNull Runnable task)
+  {
+    UiThread.run(() -> {
+      try
+      {
+        task.run();
+      }
+      catch (RuntimeException e)
+      {
+        Logger.e(TAG, "Could not go on with what was found", e);
+      }
     });
   }
 
@@ -1182,17 +1209,30 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     mRerouting = true;
     mLastSearchAt = now;
     HvvDepartures.execute(() -> {
-      final HvvConnections.Found any = HvvConnections.find(search.mSource, search.mStart, destination, search.mOptions);
-      final HvvConnections.Found live =
-          isWithBike ? BikePlanner.findTrains(this, any, search.mStart, destination, search.mOptions) : any;
-      if (live.mError != null)
-        Logger.w(TAG, "Found no other connection: " + live.mError.getMessage());
-      final boolean offline = HvvTourPlanner.isOffline(live);
-      final HvvConnections.Found found =
-          offline ? HvvTourPlanner.findOffline(this, live, search.mStart, destination, search.mOptions, search.mRide,
-                                               search.mBoard, gone)
-                  : live;
-      UiThread.run(() -> onRerouted(trip, event, problem, board, found, offline));
+      HvvConnections.Found answer;
+      boolean isOffline = false;
+      try
+      {
+        final HvvConnections.Found any =
+            HvvConnections.find(search.mSource, search.mStart, destination, search.mOptions);
+        answer = isWithBike ? BikePlanner.findTrains(this, any, search.mStart, destination, search.mOptions) : any;
+        if (answer.mError != null)
+          Logger.w(TAG, "Found no other connection: " + answer.mError.getMessage());
+        isOffline = HvvTourPlanner.isOffline(answer);
+        if (isOffline)
+          answer = HvvTourPlanner.findOffline(this, answer, search.mStart, destination, search.mOptions, search.mRide,
+                                              search.mBoard, gone);
+      }
+      catch (RuntimeException e)
+      {
+        // Without another connection, the user still has this one.
+        Logger.e(TAG, "Could not search for another connection", e);
+        answer = new HvvConnections.Found(
+            null, new GtiException(GtiException.Kind.SERVER, String.valueOf(e.getMessage()), e), search.mSource);
+      }
+      final HvvConnections.Found found = answer;
+      final boolean offline = isOffline;
+      runOnMain(() -> onRerouted(trip, event, problem, board, found, offline));
     });
     return true;
   }
@@ -1401,7 +1441,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
         fresh.add(live);
       }
       final long pause = tooOften ? RATE_LIMIT_MS : 0;
-      UiThread.run(() -> {
+      runOnMain(() -> {
         mRefreshing = false;
         mNoRefreshBefore = System.currentTimeMillis() + pause;
         for (String id : unknown)
@@ -1463,7 +1503,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
         exits.add(exit == null ? null : exit.getLabel());
         parts.add(part);
       }
-      UiThread.run(() -> {
+      runOnMain(() -> {
         if (sTrip != trip || trip != mTrip)
           return;
         for (int i = 0; i < exits.size(); i++)

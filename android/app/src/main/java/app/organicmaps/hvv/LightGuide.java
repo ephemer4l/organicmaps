@@ -151,7 +151,16 @@ final class LightGuide
       return;
     mIsFinding = true;
     sExecutor.execute(() -> {
-      final List<LightList.OnWay> lights = list.findOn(way);
+      List<LightList.OnWay> found = Collections.emptyList();
+      try
+      {
+        found = list.findOn(way);
+      }
+      catch (RuntimeException e)
+      {
+        Logger.e(TAG, "Could not find the traffic lights on the way", e);
+      }
+      final List<LightList.OnWay> lights = found;
       UiThread.run(() -> {
         mIsFinding = false;
         if (way == mWay)

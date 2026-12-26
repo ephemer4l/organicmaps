@@ -599,6 +599,9 @@ JNIEXPORT jobjectArray Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeGetStati
                                                                                             jdouble lat, jdouble lon,
                                                                                             jdouble radiusMeters)
 {
+  // A search in the background can come before the maps are there.
+  if (!g_framework)
+    return jni::ToJavaStringArray(env, std::vector<std::string>());
   return jni::ToJavaStringArray(env, GetStationEntrances(*frm(), ms::LatLon(lat, lon), radiusMeters));
 }
 
@@ -606,6 +609,8 @@ JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeGetPlatf
                                                                                      jdouble lon, jdouble radiusMeters)
 {
   std::vector<jdouble> numbers;
+  if (!g_framework)
+    return hvv::ToArray(env, numbers);
   for (auto const & platform : hvv::FindPlatforms(frm()->GetDataSource(), ms::LatLon(lat, lon), radiusMeters))
   {
     numbers.push_back(static_cast<jdouble>(platform.size()));
@@ -615,10 +620,6 @@ JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeGetPlatf
       numbers.push_back(point.m_lon);
     }
   }
-  auto const count = static_cast<jsize>(numbers.size());
-  auto * result = env->NewDoubleArray(count);
-  if (result != nullptr)
-    env->SetDoubleArrayRegion(result, 0, count, numbers.data());
-  return result;
+  return hvv::ToArray(env, numbers);
 }
 }  // extern "C"

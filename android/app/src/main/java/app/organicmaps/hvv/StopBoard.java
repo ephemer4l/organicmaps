@@ -3,11 +3,14 @@ package app.organicmaps.hvv;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
+import app.organicmaps.sdk.util.log.Logger;
 import java.util.List;
 
 /** The next departures at a stop as a source has told them, or why it hasn't. */
 final class StopBoard
 {
+  private static final String TAG = StopBoard.class.getSimpleName();
+
   @NonNull
   final TransitSource mSource;
   @Nullable
@@ -60,6 +63,13 @@ final class StopBoard
     catch (GtiException e)
     {
       return new StopBoard(source, station, isSearched || station != null, null, e);
+    }
+    catch (RuntimeException e)
+    {
+      // An answer that the parsers didn't expect must not take the app down.
+      Logger.e(TAG, "Could not find out what leaves at a stop", e);
+      return new StopBoard(source, station, isSearched || station != null, null,
+                           new GtiException(GtiException.Kind.SERVER, String.valueOf(e.getMessage()), e));
     }
   }
 

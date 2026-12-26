@@ -143,6 +143,19 @@ public final class WayNavigation implements LocationListener
     if (now - mLastPositionAt < POSITION_INTERVAL_MS || !canGoAround())
       return;
     mLastPositionAt = now;
+    try
+    {
+      takePosition(location, now);
+    }
+    catch (RuntimeException e)
+    {
+      // Navigation goes on without this, so it must not take the app down.
+      Logger.e(TAG, "Could not take a position", e);
+    }
+  }
+
+  private void takePosition(@NonNull Location location, long now)
+  {
     final double[] way = getWay();
     if (way == null)
       return;

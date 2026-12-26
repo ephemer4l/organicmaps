@@ -25,6 +25,7 @@ import app.organicmaps.MwmApplication;
 import app.organicmaps.R;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.util.concurrency.UiThread;
+import app.organicmaps.sdk.util.log.Logger;
 import app.organicmaps.util.ThemeUtils;
 import app.organicmaps.util.UiUtils;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
@@ -248,23 +249,38 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
     final boolean isFirst = mNear.isEmpty();
     final int generation = ++mGeneration;
     sExecutor.execute(() -> {
-      final List<NearbyDepartures.Stop> stops = NearbyDepartures.findStops(context, lat, lon);
-      final List<StopBoard> boards = NearbyDepartures.askTimetable(context, stops);
-      if (isFirst)
-        showNear(generation, stops, boards);
-      for (int i = 0; i < stops.size(); i++)
+      try
       {
-        SystemClock.sleep(PAUSE_MS);
-        if (generation != mGeneration)
-          return;
-        final StopBoard live = NearbyDepartures.askLive(source, stops.get(i));
-        if (live.isUnreachable())
-          break;
-        if (live.mDepartures != null)
-          boards.set(i, live);
+        findNear(context, source, lat, lon, isFirst, generation);
       }
-      showNear(generation, stops, boards);
+      catch (RuntimeException e)
+      {
+        // The places are of use without it.
+        Logger.e(TAG, "Could not find out what leaves nearby", e);
+      }
     });
+  }
+
+  @WorkerThread
+  private void findNear(@NonNull Context context, @NonNull TransitSource source, double lat, double lon,
+                        boolean isFirst, int generation)
+  {
+    final List<NearbyDepartures.Stop> stops = NearbyDepartures.findStops(context, lat, lon);
+    final List<StopBoard> boards = NearbyDepartures.askTimetable(context, stops);
+    if (isFirst)
+      showNear(generation, stops, boards);
+    for (int i = 0; i < stops.size(); i++)
+    {
+      SystemClock.sleep(PAUSE_MS);
+      if (generation != mGeneration)
+        return;
+      final StopBoard live = NearbyDepartures.askLive(source, stops.get(i));
+      if (live.isUnreachable())
+        break;
+      if (live.mDepartures != null)
+        boards.set(i, live);
+    }
+    showNear(generation, stops, boards);
   }
 
   @WorkerThread

@@ -21,6 +21,7 @@ import app.organicmaps.sdk.hvv.HvvRoads;
 import app.organicmaps.sdk.hvv.HvvRouteLayer;
 import app.organicmaps.sdk.hvv.HvvWalks;
 import app.organicmaps.sdk.routing.RoutingController;
+import app.organicmaps.sdk.util.log.Logger;
 import app.organicmaps.util.UiUtils;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -33,6 +34,7 @@ import java.util.List;
  */
 public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripService.Listener
 {
+  private static final String TAG = HvvFollowUi.class.getSimpleName();
   /** The action of the intent that opens the app from the notification of following. */
   public static final String ACTION_SHOW_GUIDE = "app.organicmaps.hvv.SHOW_GUIDE";
   /** How often the vehicles on the map move and the card is brought up to date. */
@@ -50,9 +52,17 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
     @Override
     public void run()
     {
-      mVehicles.update(HvvTripService.getTrip(), System.currentTimeMillis());
-      render();
       mHandler.postDelayed(this, STEP_MS);
+      try
+      {
+        mVehicles.update(HvvTripService.getTrip(), System.currentTimeMillis());
+        render();
+      }
+      catch (RuntimeException e)
+      {
+        // The next step comes in a second, and the user finds their way by the map.
+        Logger.e(TAG, "Could not show the step", e);
+      }
     }
   };
   @NonNull
