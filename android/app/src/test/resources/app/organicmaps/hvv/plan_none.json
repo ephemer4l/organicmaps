@@ -1,0 +1,18 @@
+{
+ "requestParameters": {},
+ "debugOutput": {},
+ "from": {
+  "name": "START",
+  "lat": 53.5771,
+  "lon": 10.0901
+ },
+ "to": {
+  "name": "END",
+  "lat": 53.5503,
+  "lon": 10.0068
+ },
+ "direct": [],
+ "itineraries": [],
+ "previousPageCursor": "",
+ "nextPageCursor": ""
+}

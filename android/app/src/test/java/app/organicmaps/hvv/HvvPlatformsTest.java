@@ -5,7 +5,6 @@ import static org.junit.Assert.assertNull;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.test.ext.junit.runners.AndroidJUnit4;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -14,9 +13,10 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
 
 /** All places are given in meters east and north of the stop where the ride ends. The train comes from the west. */
-@RunWith(AndroidJUnit4.class)
+@RunWith(RobolectricTestRunner.class)
 public class HvvPlatformsTest
 {
   private static final double LAT = 53.55;

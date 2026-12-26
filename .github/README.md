@@ -40,7 +40,7 @@ If your city has an API of its own, you can add it with one Java class and one l
 
 ## Building
 
-The [HVV Build](https://github.com/ephemer4l/organicmaps/actions/workflows/hvv-build.yaml) workflow builds an APK for arm64 phones whenever a push changes the code on the `hvv` branch, and for each pull request. The APK is signed with the debug key of this repository, which is public. To sign it with a key of your own, set the secrets `HVV_KEYSTORE` (a PKCS #12 file in base64) and `HVV_KEYSTORE_PASSWORD`.
+The [HVV Build](https://github.com/ephemer4l/organicmaps/actions/workflows/hvv-build.yaml) workflow builds an APK for arm64 phones whenever a push changes the code on the `hvv` branch, and for each pull request. The APK is signed with the debug key of this repository, which is public. To sign it with a key of your own, set the secrets `HVV_KEYSTORE` (a PKCS #12 file in base64) and `HVV_KEYSTORE_PASSWORD`. Next to the build, it runs the tests of the fork (`:app:testFdroidDebugUnitTest --tests 'app.organicmaps.hvv.*'`), and it only signs the APK if they pass.
 
 The app can keep itself up to date, but that is off at first. If you set the repository variable `HVV_PUBLISH_APP` to `true`, the workflow also puts each build into a public release called `hvv-app`. The app then looks there once a day on Wi-Fi, and it installs a new version while you don't use it. Android asks you once whether the app may do that. Whoever can push to `hvv` can change the app on your phone from then on, so sign it with a key of your own and protect your account.
 

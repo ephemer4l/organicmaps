@@ -1,0 +1,97 @@
+{
+ "stopTimes": [
+  {
+   "place": {
+    "name": "Hamburg Hauptbahnhof Süd",
+    "stopId": "de:hbf",
+    "lat": 53.5525,
+    "lon": 10.0064,
+    "scheduledDeparture": "2026-12-05T16:50:00Z",
+    "departure": "2026-12-05T16:52:00Z",
+    "track": "2",
+    "scheduledTrack": "1"
+   },
+   "mode": "SUBWAY",
+   "realTime": true,
+   "headsign": "Barmbek",
+   "routeShortName": "U3",
+   "displayName": "U3",
+   "cancelled": false,
+   "tripCancelled": false,
+   "routeColor": "FFDD00"
+  },
+  {
+   "place": {
+    "name": "Hamburg Hauptbahnhof Süd",
+    "stopId": "de:hbf",
+    "lat": 53.5525,
+    "lon": 10.0064,
+    "scheduledDeparture": "2026-12-05T16:59:00Z",
+    "departure": "2026-12-05T17:03:00Z",
+    "track": "1",
+    "scheduledTrack": "1"
+   },
+   "mode": "SUBWAY",
+   "realTime": true,
+   "headsign": "Ohlstedt",
+   "routeShortName": "U1",
+   "displayName": "U1",
+   "cancelled": false,
+   "tripCancelled": false,
+   "routeColor": "0072BC"
+  },
+  {
+   "place": {
+    "name": "Hamburg Hauptbahnhof Süd",
+    "stopId": "de:hbf",
+    "lat": 53.5525,
+    "lon": 10.0064,
+    "scheduledDeparture": "2026-12-05T17:04:00Z",
+    "departure": "2026-12-05T17:04:00Z",
+    "scheduledTrack": "C"
+   },
+   "mode": "BUS",
+   "realTime": false,
+   "headsign": "Borgweg",
+   "routeShortName": "6",
+   "displayName": "6",
+   "cancelled": false,
+   "tripCancelled": false
+  },
+  {
+   "place": {
+    "name": "Hamburg Hauptbahnhof Süd",
+    "stopId": "de:hbf",
+    "lat": 53.5525,
+    "lon": 10.0064,
+    "scheduledDeparture": "2026-12-05T17:08:00Z",
+    "departure": "2026-12-05T17:08:00Z",
+    "scheduledTrack": "3"
+   },
+   "mode": "SUBURBAN",
+   "realTime": true,
+   "headsign": "Wedel",
+   "routeShortName": "S1",
+   "displayName": "S1",
+   "cancelled": false,
+   "tripCancelled": true
+  },
+  {
+   "place": {
+    "name": "Hamburg Hauptbahnhof Süd",
+    "stopId": "de:hbf",
+    "lat": 53.5525,
+    "lon": 10.0064,
+    "scheduledDeparture": "2026-12-05T19:30:00Z",
+    "departure": "2026-12-05T19:30:00Z"
+   },
+   "mode": "FERRY",
+   "realTime": false,
+   "headsign": "Finkenwerder",
+   "routeShortName": "62",
+   "displayName": "62",
+   "cancelled": false,
+   "tripCancelled": false
+  }
+ ]
+}

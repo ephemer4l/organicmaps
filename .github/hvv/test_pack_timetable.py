@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Packs made-up feeds and compares them with the timetables that the app's tests read.
+
+    test_pack_timetable.py          checks that the script still packs them the same way
+    test_pack_timetable.py --write  writes them again, after the layout of the file has changed
+"""
+
+import os
+import sys
+import tempfile
+import unittest
+import zipfile
+
+import pack_timetable
+
+RESOURCES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "android", "app", "src", "test",
+                         "resources", "app", "organicmaps", "hvv")
+# The time of packing is the only thing that differs.
+PACKED_AT = slice(16, 24)
+
+CALENDAR_HEAD = ["service_id", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+                 "start_date", "end_date"]
+EVERY_DAY = [CALENDAR_HEAD, ["ALL", 1, 1, 1, 1, 1, 1, 1, "20261201", "20270405"]]
+
+
+def hms(seconds):
+    return "%02d:%02d:%02d" % (seconds // 3600, seconds // 60 % 60, seconds % 60)
+
+
+def write_feed(path, files):
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, rows in files.items():
+            text = "".join(",".join(str(value) for value in row) + "\r\n" for row in rows).encode("utf-8")
+            # Some feeds have a byte order mark, and some have their files in a folder.
+            archive.writestr("feed/" + name, b"\xef\xbb\xbf" + text if name == "stops.txt" else text)
+
+
+class Lines:
+    """The trips of some lines and their times."""
+
+    def __init__(self):
+        self.trips = [["route_id", "service_id", "trip_id", "trip_headsign"]]
+        self.times = [["trip_id", "arrival_time", "departure_time", "stop_id", "stop_sequence"]]
+
+    def add(self, route, start, calls, head="", dwell=0):
+        """Adds a trip that calls at some stops, each given with how many seconds after the start that is."""
+        trip = "%s_%d" % (route, start)
+        self.trips.append([route, "ALL", trip, head])
+        for i, (stop, after) in enumerate(calls):
+            stays = dwell if 0 < i < len(calls) - 1 else 0
+            self.times.append([trip, hms(start + after), hms(start + after + stays), stop, i])
+
+    def feed(self, stops, routes):
+        return {"stops.txt": stops, "routes.txt": routes, "calendar.txt": EVERY_DAY, "trips.txt": self.trips,
+                "stop_times.txt": self.times}
+
+
+def small():
+    """An underground line on workdays and at the weekend, a bus, and a fast train that overtakes a slow one."""
+    stops = [["stop_id", "stop_name", "stop_lat", "stop_lon", "location_type", "parent_station", "platform_code"],
+             ["PA", "Alpha", 53.5500, 9.9900, 1, "", ""],
+             ["A1", "Alpha", 53.5500, 9.9900, 0, "PA", "1"],
+             ["A_BUS", "Alpha", 53.5505, 9.9905, 0, "", ""],
+             ["B", "Beta", 53.5550, 10.0000, 0, "", ""],
+             ["PC", "Central", 53.5600, 10.0100, 1, "", ""],
+             ["C_U", "Central", 53.5600, 10.0100, 0, "PC", "2"],
+             ["C_BUS", "Central", 53.5605, 10.0110, 0, "PC", ""],
+             ["D", "Delta", 53.5650, 10.0200, 0, "", ""],
+             ["E", "Echo", 53.5700, 10.0150, 0, "", ""],
+             ["F", "Foxtrot", 53.5750, 10.0200, 0, "", ""],
+             ["UNUSED", "Nowhere", 53.6000, 10.1000, 0, "", ""],
+             ["A_END", "Delta Ende", 53.5660, 10.0220, 0, "", ""]]
+    routes = [["route_id", "agency_id", "route_short_name", "route_long_name", "route_type", "route_color"],
+              ["U1", "HHA", "U1", "", 402, "0067B2"],
+              ["B25", "VHH", "25", "", 3, ""],
+              ["S9", "DB", "S9", "Express", 109, ""]]
+    calendar = [CALENDAR_HEAD,
+                ["WK", 1, 1, 1, 1, 1, 0, 0, "20261201", "20270405"],
+                ["WE", 0, 0, 0, 0, 0, 1, 1, "20261201", "20270405"],
+                ["FRI", 0, 0, 0, 0, 1, 0, 0, "20261201", "20270405"],
+                ["ALL", 1, 1, 1, 1, 1, 1, 1, "20261201", "20270405"]]
+    dates = [["service_id", "date", "exception_type"], ["WK", "20261225", 2], ["WE", "20261225", 1]]
+    trips = [["route_id", "service_id", "trip_id", "trip_headsign"]]
+    times = [["trip_id", "arrival_time", "departure_time", "stop_id", "stop_sequence", "pickup_type", "drop_off_type"]]
+
+    def add_u1(service, trip, start):
+        trips.append(["U1", service, trip, "Delta"])
+        times.extend([[trip, hms(start), hms(start), "A1", 1, 0, 1],
+                      [trip, hms(start + 180), hms(start + 180), "B", 2, 0, 0],
+                      [trip, hms(start + 360), hms(start + 390), "C_U", 3, 0, 0],
+                      # The time at Delta is missing, and has to be filled in from the ones around it.
+                      [trip, "", "", "D", 4, 0, 0],
+                      [trip, hms(start + 780), hms(start + 780), "A_END", 5, 1, 0]])
+
+    count = 0
+    for start in range(5 * 3600, 24 * 3600, 600):
+        add_u1("WK", "u1wk%d" % count, start)
+        count += 1
+    for start in range(6 * 3600, 24 * 3600, 1200):
+        add_u1("WE", "u1we%d" % count, start)
+        count += 1
+    add_u1("FRI", "u1night", 24 * 3600 + 600)
+    for start in range(5 * 3600 + 300, 24 * 3600, 900):
+        trip = "b25_%d" % start
+        trips.append(["B25", "ALL", trip, "Foxtrot"])
+        times.extend([[trip, hms(start), hms(start), "C_BUS", 1, 0, 0],
+                      [trip, hms(start + 240), hms(start + 240), "E", 2, 0, 0],
+                      [trip, hms(start + 480), hms(start + 480), "F", 3, 0, 0]])
+    for trip, start, run in (("s9slow", 8 * 3600, 1800), ("s9fast", 8 * 3600 + 300, 900)):
+        trips.append(["S9", "WK", trip, "Delta"])
+        times.extend([[trip, hms(start), hms(start), "A1", 1, 0, 0],
+                      [trip, hms(start + run), hms(start + run), "D", 2, 0, 0]])
+    return {"stops.txt": stops, "routes.txt": routes, "calendar.txt": calendar, "calendar_dates.txt": dates,
+            "trips.txt": trips, "stop_times.txt": times}
+
+
+def ends():
+    """Changes at one platform, and walks that go on along a footpath at either end."""
+    stops = [["stop_id", "stop_name", "stop_lat", "stop_lon", "platform_code"],
+             ["X", "Xray", 53.5000, 10.0, ""],
+             ["Y1", "Yankee", 53.5200, 10.0, "1"],
+             ["Y2", "Yankee", 53.5205, 10.0, "2"],
+             ["Z", "Zulu", 53.5400, 10.0, ""],
+             ["W", "Whiskey", 53.5600, 10.0, ""]]
+    routes = [["route_id", "route_short_name", "route_type"], ["L1", "1", 3], ["L2", "2", 3], ["L3", "3", 3]]
+    lines = Lines()
+    for route, begin, end, first in (("L1", "X", "Y1", 0), ("L2", "Y1", "Z", 720), ("L3", "Y2", "W", 780)):
+        for start in range(6 * 3600 + first, 22 * 3600, 600):
+            lines.add(route, start, [(begin, 0), (end, 600)])
+    return lines.feed(stops, routes)
+
+
+def ride():
+    """For planning on from a vehicle: the U9 goes west, bus 5 leaves from its third stop and bus 7 from its fifth."""
+    stops = [["stop_id", "stop_name", "stop_lat", "stop_lon", "platform_code"],
+             ["A", "Anton", 53.5500, 10.00, "1"],
+             ["B", "Berta", 53.5500, 9.98, "1"],
+             ["C", "Caesar", 53.5500, 9.96, "1"],
+             ["CB", "Caesar", 53.5504, 9.9603, ""],
+             ["D", "Dora", 53.5500, 9.94, "1"],
+             ["E", "Emil", 53.5500, 9.92, "1"],
+             ["EB", "Emil", 53.5503, 9.9203, ""],
+             ["F", "Friedrich", 53.5500, 9.90, "1"],
+             ["Z", "Zeppelin", 53.6000, 9.94, ""]]
+    routes = [["route_id", "route_short_name", "route_type"], ["U9", "U9", 1], ["B5", "5", 3], ["B7", "7", 3]]
+    lines = Lines()
+    for start in range(6 * 3600, 23 * 3600, 600):
+        lines.add("U9", start, [(stop, 120 * i) for i, stop in enumerate("ABCDEF")], "Friedrich", 20)
+    for start in range(6 * 3600 + 7 * 60, 23 * 3600, 1200):
+        lines.add("B5", start, [("CB", 0), ("Z", 900)], "Zeppelin")
+    for start in range(6 * 3600 + 13 * 60, 23 * 3600, 1200):
+        lines.add("B7", start, [("EB", 0), ("Z", 480)], "Zeppelin")
+    return lines.feed(stops, routes)
+
+
+def river():
+    """Fast lines from across a river, and a slow one from this side."""
+    stops = [["stop_id", "stop_name", "stop_lat", "stop_lon", "platform_code"],
+             ["N", "Nord", 53.5540, 10.0000, ""],
+             ["S", "Sued", 53.5470, 10.0000, ""],
+             ["S2", "Suedlich", 53.5466, 10.0045, ""],
+             ["G", "Goal", 53.6000, 10.0000, ""],
+             ["T", "Tor", 53.6000, 10.0100, ""]]
+    routes = [["route_id", "route_short_name", "route_type"], ["R1", "1", 3], ["R2", "2", 3], ["R3", "3", 3]]
+    lines = Lines()
+    for route, first, every, calls in (("R1", 10, 20, [("N", 0), ("G", 1200), ("T", 1320)]),
+                                       ("R2", 5, 10, [("S", 0), ("G", 480)]), ("R3", 6, 10, [("S2", 0), ("G", 480)])):
+        for start in range(6 * 3600 + first * 60, 23 * 3600, every * 60):
+            lines.add(route, start, calls)
+    return lines.feed(stops, routes)
+
+
+FEEDS = {"small": small, "ends": ends, "ride": ride, "river": river}
+
+
+def pack(name):
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "feed.zip")
+        out = os.path.join(folder, "timetable.bin")
+        write_feed(path, FEEDS[name]())
+        pack_timetable.pack(path, out, name, "", "")
+        with open(out, "rb") as packed:
+            return bytearray(packed.read())
+
+
+class PackTest(unittest.TestCase):
+    def test_the_app_reads_what_the_script_packs(self):
+        for name in FEEDS:
+            with self.subTest(name):
+                with open(os.path.join(RESOURCES, name + ".bin"), "rb") as known:
+                    expected = bytearray(known.read())
+                packed = pack(name)
+                packed[PACKED_AT] = expected[PACKED_AT]
+                self.assertEqual(expected, packed)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--write"]:
+        for name in FEEDS:
+            with open(os.path.join(RESOURCES, name + ".bin"), "wb") as out:
+                out.write(pack(name))
+    else:
+        unittest.main()

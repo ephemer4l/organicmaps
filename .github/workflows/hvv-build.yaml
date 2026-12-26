@@ -90,12 +90,73 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # Runs what the fork's own classes and scripts have to get right, next to the build. If anything fails here, nothing is
+  # signed or published.
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v6
+        with:
+          # The version script counts the commits of the current day.
+          fetch-depth: 200
+
+      - name: Test the packing of the timetable
+        shell: bash
+        run: python3 .github/hvv/test_pack_timetable.py
+
+      - name: Set up Gradle
+        uses: ./.github/actions/setup-gradle
+        with:
+          # The build writes the caches.
+          cache-read-only: true
+
+      - name: Parallel submodules checkout
+        shell: bash
+        run: git submodule update --depth 1 --init --recursive --jobs=$(($(nproc) * 20))
+
+      - name: Restore Robolectric SDK JARs
+        id: robolectric-cache
+        uses: ./.github/actions/robolectric-cache
+        with:
+          mode: restore
+
+      - name: Test the classes of the fork
+        shell: bash
+        working-directory: android
+        run: ./gradlew :app:testFdroidDebugUnitTest --tests 'app.organicmaps.hvv.*'
+
+      # The app's own tests tell whether the fork has broken something else. They don't stop the build, since they can
+      # fail without it.
+      - name: Test everything else
+        shell: bash
+        continue-on-error: true
+        working-directory: android
+        run: ./gradlew :app:testFdroidDebugUnitTest :sdk:testDebugUnitTest --continue
+
+      - name: Upload the reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: android/*/build/reports/tests
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Save Robolectric SDK JARs
+        if: github.ref == 'refs/heads/hvv'
+        uses: ./.github/actions/robolectric-cache
+        with:
+          mode: save
+          restored-key: ${{ steps.robolectric-cache.outputs.restored-key }}
+
   # Anyone can sign with the debug key, since it is public in this repository. The fork's own key comes as a PKCS #12
   # file from the HVV_KEYSTORE secret, in base64, and its password from HVV_KEYSTORE_PASSWORD. Only this job gets to
   # see them, and it runs nothing but apksigner.
   sign:
     name: Sign
-    needs: build
+    needs: [build, check]
     runs-on: ubuntu-latest
     steps:
       - name: Download apk

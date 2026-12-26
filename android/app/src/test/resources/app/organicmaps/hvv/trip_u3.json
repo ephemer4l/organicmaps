@@ -1,0 +1,73 @@
+{
+ "duration": 1800,
+ "legs": [
+  {
+   "mode": "SUBWAY",
+   "headsign": "Barmbek",
+   "routeShortName": "U3",
+   "tripId": "20261205_17:10_u3",
+   "cancelled": false,
+   "from": {
+    "name": "Billstedt",
+    "lat": 53.54,
+    "lon": 10.1,
+    "stopId": "s:Z",
+    "departure": "2026-12-05T17:00:00Z",
+    "scheduledDeparture": "2026-12-05T17:00:00Z"
+   },
+   "to": {
+    "name": "Barmbek",
+    "lat": 53.587,
+    "lon": 10.044,
+    "stopId": "s:E",
+    "arrival": "2026-12-05T17:40:00Z",
+    "scheduledArrival": "2026-12-05T17:38:00Z"
+   },
+   "intermediateStops": [
+    {
+     "name": "Hauptbahnhof Süd",
+     "lat": 53.552,
+     "lon": 10.008,
+     "stopId": "s:A",
+     "arrival": "2026-12-05T17:11:30Z",
+     "departure": "2026-12-05T17:12:00Z",
+     "scheduledArrival": "2026-12-05T17:09:30Z",
+     "scheduledDeparture": "2026-12-05T17:10:00Z",
+     "track": "3",
+     "scheduledTrack": "2"
+    },
+    {
+     "name": "Mönckebergstraße",
+     "lat": 53.551,
+     "lon": 10.002,
+     "stopId": "s:B",
+     "arrival": "2026-12-05T17:13:30Z",
+     "departure": "2026-12-05T17:14:00Z",
+     "scheduledArrival": "2026-12-05T17:12:00Z",
+     "scheduledDeparture": "2026-12-05T17:12:30Z"
+    },
+    {
+     "name": "Rathaus",
+     "lat": 53.5505,
+     "lon": 9.9975,
+     "stopId": "s:C",
+     "arrival": "2026-12-05T17:15:30Z",
+     "departure": "2026-12-05T17:16:00Z",
+     "scheduledArrival": "2026-12-05T17:14:00Z",
+     "scheduledDeparture": "2026-12-05T17:14:30Z"
+    },
+    {
+     "name": "Jungfernstieg",
+     "lat": 53.553,
+     "lon": 9.993,
+     "stopId": "s:D",
+     "arrival": "2026-12-05T17:19:00Z",
+     "departure": "2026-12-05T17:19:30Z",
+     "scheduledArrival": "2026-12-05T17:17:00Z",
+     "scheduledDeparture": "2026-12-05T17:17:30Z",
+     "cancelled": false
+    }
+   ]
+  }
+ ]
+}

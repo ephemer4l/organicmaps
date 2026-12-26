@@ -1,0 +1,260 @@
+{
+ "requestParameters": {},
+ "debugOutput": {},
+ "from": {
+  "name": "START",
+  "lat": 53.5771,
+  "lon": 10.0901
+ },
+ "to": {
+  "name": "END",
+  "lat": 53.5503,
+  "lon": 10.0068
+ },
+ "direct": [
+  {
+   "duration": 4800,
+   "startTime": "2026-12-05T17:00:00Z",
+   "endTime": "2026-12-05T18:20:00Z",
+   "transfers": 0,
+   "id": "w",
+   "legs": [
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "START",
+      "lat": 53.5771,
+      "lon": 10.0901
+     },
+     "to": {
+      "name": "END",
+      "lat": 53.5503,
+      "lon": 10.0068
+     },
+     "startTime": "2026-12-05T17:00:00Z",
+     "endTime": "2026-12-05T18:20:00Z",
+     "scheduledStartTime": "2026-12-05T17:00:00Z",
+     "scheduledEndTime": "2026-12-05T18:20:00Z",
+     "duration": 60,
+     "realTime": false,
+     "scheduled": true,
+     "legGeometry": {
+      "points": "wwaeeBgfzfR~is@fuaD",
+      "precision": 6,
+      "length": 2
+     }
+    }
+   ]
+  }
+ ],
+ "itineraries": [
+  {
+   "duration": 1980,
+   "startTime": "2026-12-05T17:05:00Z",
+   "endTime": "2026-12-05T17:38:00Z",
+   "transfers": 1,
+   "id": "a",
+   "legs": [
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "START",
+      "lat": 53.5771,
+      "lon": 10.0901
+     },
+     "to": {
+      "name": "Wandsbek Markt",
+      "lat": 53.572,
+      "lon": 10.068
+     },
+     "startTime": "2026-12-05T17:05:00Z",
+     "endTime": "2026-12-05T17:14:00Z",
+     "scheduledStartTime": "2026-12-05T17:05:00Z",
+     "scheduledEndTime": "2026-12-05T17:14:00Z",
+     "duration": 60,
+     "realTime": false,
+     "scheduled": true,
+     "legGeometry": {
+      "points": "wwaeeBgfzfRnaDv}HnaDnwHgE~lV",
+      "precision": 6,
+      "length": 4
+     },
+     "steps": [
+      {
+       "relativeDirection": "DEPART",
+       "distance": 300,
+       "streetName": "Walddörferstraße"
+      }
+     ]
+    },
+    {
+     "mode": "SUBWAY",
+     "from": {
+      "name": "Wandsbek Markt",
+      "lat": 53.572,
+      "lon": 10.068,
+      "stopId": "de:1",
+      "track": "2",
+      "scheduledTrack": "1",
+      "departure": "2026-12-05T17:17:00Z",
+      "scheduledDeparture": "2026-12-05T17:16:00Z"
+     },
+     "to": {
+      "name": "Jungfernstieg",
+      "lat": 53.5527,
+      "lon": 9.9936,
+      "stopId": "de:2",
+      "arrival": "2026-12-05T17:28:00Z",
+      "scheduledArrival": "2026-12-05T17:27:00Z"
+     },
+     "startTime": "2026-12-05T17:17:00Z",
+     "endTime": "2026-12-05T17:28:00Z",
+     "scheduledStartTime": "2026-12-05T17:16:00Z",
+     "scheduledEndTime": "2026-12-05T17:27:00Z",
+     "duration": 60,
+     "realTime": true,
+     "scheduled": true,
+     "legGeometry": {
+      "points": "_ywdeB_aoeR~uJn|k@~uJnyo@fgM~pr@",
+      "precision": 6,
+      "length": 4
+     },
+     "headsign": "Norderstedt Mitte",
+     "routeShortName": "U1",
+     "displayName": "U1",
+     "routeColor": "0072BC",
+     "tripId": "trip-u1",
+     "cancelled": false,
+     "intermediateStops": [
+      {
+       "name": "Wartenau",
+       "lat": 53.566,
+       "lon": 10.045
+      },
+      {
+       "name": "Lübecker Straße",
+       "lat": 53.56,
+       "lon": 10.02
+      }
+     ]
+    },
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "Jungfernstieg",
+      "lat": 53.5527,
+      "lon": 9.9936
+     },
+     "to": {
+      "name": "Jungfernstieg",
+      "lat": 53.553,
+      "lon": 9.9925
+     },
+     "startTime": "2026-12-05T17:28:00Z",
+     "endTime": "2026-12-05T17:31:00Z",
+     "scheduledStartTime": "2026-12-05T17:28:00Z",
+     "scheduledEndTime": "2026-12-05T17:31:00Z",
+     "duration": 60,
+     "realTime": false,
+     "scheduled": true,
+     "legGeometry": {
+      "points": "wbrceB_w}`RoKf^gEnd@",
+      "precision": 6,
+      "length": 3
+     }
+    },
+    {
+     "mode": "BUS",
+     "from": {
+      "name": "Jungfernstieg",
+      "lat": 53.553,
+      "lon": 9.9925,
+      "stopId": "de:3",
+      "scheduledTrack": "C"
+     },
+     "to": {
+      "name": "Rathausmarkt",
+      "lat": 53.5503,
+      "lon": 10.0068
+     },
+     "startTime": "2026-12-05T17:33:00Z",
+     "endTime": "2026-12-05T17:38:00Z",
+     "scheduledStartTime": "2026-12-05T17:33:00Z",
+     "scheduledEndTime": "2026-12-05T17:38:00Z",
+     "duration": 60,
+     "realTime": false,
+     "scheduled": true,
+     "legGeometry": {
+      "points": "ourceBgr{`Rn}@guKfiBofN",
+      "precision": 6,
+      "length": 3
+     },
+     "headsign": "Bf. Altona",
+     "routeShortName": "5",
+     "routeColor": "E2001A",
+     "tripId": "trip-5"
+    }
+   ]
+  },
+  {
+   "duration": 1500,
+   "startTime": "2026-12-05T17:01:00Z",
+   "endTime": "2026-12-05T17:26:00Z",
+   "transfers": 0,
+   "id": "b",
+   "legs": [
+    {
+     "mode": "WALK",
+     "from": {
+      "name": "START",
+      "lat": 53.5771,
+      "lon": 10.0901
+     },
+     "to": {
+      "name": "Wandsbek Markt",
+      "lat": 53.572,
+      "lon": 10.068
+     },
+     "startTime": "2026-12-05T17:01:00Z",
+     "endTime": "2026-12-05T17:10:00Z",
+     "scheduledStartTime": "2026-12-05T17:01:00Z",
+     "scheduledEndTime": "2026-12-05T17:10:00Z",
+     "duration": 60,
+     "realTime": false,
+     "scheduled": true,
+     "legGeometry": {
+      "points": "wwaeeBgfzfRnaDv}HnaDnwHgE~lV",
+      "precision": 6,
+      "length": 4
+     }
+    },
+    {
+     "mode": "SUBURBAN",
+     "from": {
+      "name": "Wandsbek Markt",
+      "lat": 53.572,
+      "lon": 10.068,
+      "scheduledTrack": "4"
+     },
+     "to": {
+      "name": "Rathausmarkt",
+      "lat": 53.5503,
+      "lon": 10.0068
+     },
+     "startTime": "2026-12-05T17:11:00Z",
+     "endTime": "2026-12-05T17:26:00Z",
+     "scheduledStartTime": "2026-12-05T17:11:00Z",
+     "scheduledEndTime": "2026-12-05T17:26:00Z",
+     "duration": 60,
+     "realTime": false,
+     "scheduled": true,
+     "headsign": "Wedel",
+     "routeShortName": "S1",
+     "cancelled": true
+    }
+   ]
+  }
+ ],
+ "previousPageCursor": "",
+ "nextPageCursor": ""
+}

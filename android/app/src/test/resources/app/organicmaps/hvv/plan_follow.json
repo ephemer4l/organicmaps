@@ -1,0 +1,361 @@
+{
+ "itineraries": [
+  {
+   "duration": 1140,
+   "legs": [
+    {
+     "mode": "WALK",
+     "startTime": "2026-12-05T17:05:00Z",
+     "endTime": "2026-12-05T17:10:00Z",
+     "scheduledStartTime": "2026-12-05T17:05:00Z",
+     "scheduledEndTime": "2026-12-05T17:10:00Z",
+     "from": {
+      "name": "START",
+      "lat": 53.555,
+      "lon": 10.011
+     },
+     "to": {
+      "name": "Hauptbahnhof Süd",
+      "lat": 53.552,
+      "lon": 10.008
+     },
+     "legGeometry": {
+      "points": "orvceBov_bRnzDnzD",
+      "precision": 6,
+      "length": 2
+     },
+     "steps": [
+      {
+       "relativeDirection": "DEPART",
+       "distance": 300,
+       "fromLevel": 0,
+       "toLevel": 0,
+       "streetName": "Steindamm",
+       "polyline": {
+        "points": "orvceBov_bR~{B~{B",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "STAIRS",
+       "distance": 20,
+       "fromLevel": 0,
+       "toLevel": -1,
+       "streetName": "",
+       "polyline": {
+        "points": "ourceBoy{aRn}@n}@",
+        "precision": 6,
+        "length": 2
+       }
+      }
+     ]
+    },
+    {
+     "mode": "SUBWAY",
+     "headsign": "Barmbek",
+     "routeShortName": "U3",
+     "routeColor": "FFDC00",
+     "tripId": "20261205_17:10_u3",
+     "startTime": "2026-12-05T17:11:00Z",
+     "endTime": "2026-12-05T17:18:00Z",
+     "scheduledStartTime": "2026-12-05T17:10:00Z",
+     "scheduledEndTime": "2026-12-05T17:17:00Z",
+     "from": {
+      "name": "Hauptbahnhof Süd",
+      "lat": 53.552,
+      "lon": 10.008,
+      "stopId": "s:A",
+      "track": "2",
+      "scheduledTrack": "2",
+      "departure": "2026-12-05T17:11:00Z",
+      "scheduledDeparture": "2026-12-05T17:10:00Z"
+     },
+     "to": {
+      "name": "Jungfernstieg",
+      "lat": 53.553,
+      "lon": 9.993,
+      "stopId": "s:D",
+      "arrival": "2026-12-05T17:18:00Z",
+      "scheduledArrival": "2026-12-05T17:17:00Z"
+     },
+     "intermediateStops": [
+      {
+       "name": "Mönckebergstraße",
+       "lat": 53.551,
+       "lon": 10.002,
+       "stopId": "s:B",
+       "arrival": "2026-12-05T17:13:00Z",
+       "departure": "2026-12-05T17:13:30Z",
+       "scheduledArrival": "2026-12-05T17:12:00Z",
+       "scheduledDeparture": "2026-12-05T17:12:30Z"
+      },
+      {
+       "name": "Rathaus",
+       "lat": 53.5505,
+       "lon": 9.9975,
+       "stopId": "s:C",
+       "scheduledArrival": "2026-12-05T17:14:00Z",
+       "scheduledDeparture": "2026-12-05T17:14:30Z"
+      }
+     ],
+     "legGeometry": {
+      "points": "_wpceB_{yaRn}@~uJf^fxGg{CfxG",
+      "precision": 6,
+      "length": 4
+     }
+    },
+    {
+     "mode": "WALK",
+     "startTime": "2026-12-05T17:18:00Z",
+     "endTime": "2026-12-05T17:24:00Z",
+     "scheduledStartTime": "2026-12-05T17:18:00Z",
+     "scheduledEndTime": "2026-12-05T17:24:00Z",
+     "from": {
+      "name": "Jungfernstieg",
+      "lat": 53.553,
+      "lon": 9.993,
+      "level": -2
+     },
+     "to": {
+      "name": "END",
+      "lat": 53.556,
+      "lon": 9.99
+     },
+     "legGeometry": {
+      "points": "ourceBoq|`RwQ_XwQ_X_uCnlF",
+      "precision": 6,
+      "length": 4
+     },
+     "steps": [
+      {
+       "relativeDirection": "DEPART",
+       "distance": 40,
+       "fromLevel": -2,
+       "toLevel": -2,
+       "streetName": "",
+       "polyline": {
+        "points": "ourceBoq|`RwQ_X",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "STAIRS",
+       "distance": 15,
+       "fromLevel": -2,
+       "toLevel": 0,
+       "streetName": "",
+       "polyline": {
+        "points": "ghsceBoj}`RwQ_X",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "LEFT",
+       "distance": 120,
+       "fromLevel": 0,
+       "toLevel": 0,
+       "streetName": "",
+       "polyline": {
+        "points": "_{sceBoc~`Rgw@fpA",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "RIGHT",
+       "distance": 200,
+       "fromLevel": 0,
+       "toLevel": 0,
+       "streetName": "Neuer Jungfernstieg",
+       "polyline": {
+        "points": "gsuceBgr{`Rw|Af{C",
+        "precision": 6,
+        "length": 2
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "duration": 1500,
+   "legs": [
+    {
+     "mode": "WALK",
+     "startTime": "2026-12-05T17:05:00Z",
+     "endTime": "2026-12-05T17:10:00Z",
+     "scheduledStartTime": "2026-12-05T17:05:00Z",
+     "scheduledEndTime": "2026-12-05T17:10:00Z",
+     "from": {
+      "name": "START",
+      "lat": 53.555,
+      "lon": 10.011
+     },
+     "to": {
+      "name": "Hauptbahnhof Süd",
+      "lat": 53.552,
+      "lon": 10.008
+     },
+     "legGeometry": {
+      "points": "orvceBov_bRnzDnzD",
+      "precision": 6,
+      "length": 2
+     },
+     "steps": [
+      {
+       "relativeDirection": "DEPART",
+       "distance": 300,
+       "fromLevel": 0,
+       "toLevel": 0,
+       "streetName": "Steindamm",
+       "polyline": {
+        "points": "orvceBov_bR~{B~{B",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "STAIRS",
+       "distance": 20,
+       "fromLevel": 0,
+       "toLevel": -1,
+       "streetName": "",
+       "polyline": {
+        "points": "ourceBoy{aRn}@n}@",
+        "precision": 6,
+        "length": 2
+       }
+      }
+     ]
+    },
+    {
+     "mode": "SUBWAY",
+     "headsign": "Barmbek",
+     "routeShortName": "U3",
+     "routeColor": "FFDC00",
+     "tripId": "20261205_17:10_u3",
+     "startTime": "2026-12-05T17:11:00Z",
+     "endTime": "2026-12-05T17:18:00Z",
+     "scheduledStartTime": "2026-12-05T17:10:00Z",
+     "scheduledEndTime": "2026-12-05T17:17:00Z",
+     "from": {
+      "name": "Hauptbahnhof Süd",
+      "lat": 53.552,
+      "lon": 10.008,
+      "stopId": "s:A",
+      "track": "2",
+      "scheduledTrack": "2",
+      "departure": "2026-12-05T17:11:00Z",
+      "scheduledDeparture": "2026-12-05T17:10:00Z"
+     },
+     "to": {
+      "name": "Jungfernstieg",
+      "lat": 53.553,
+      "lon": 9.993,
+      "stopId": "s:D",
+      "arrival": "2026-12-05T17:18:00Z",
+      "scheduledArrival": "2026-12-05T17:17:00Z"
+     },
+     "intermediateStops": [
+      {
+       "name": "Mönckebergstraße",
+       "lat": 53.551,
+       "lon": 10.002,
+       "stopId": "s:B",
+       "arrival": "2026-12-05T17:13:00Z",
+       "departure": "2026-12-05T17:13:30Z",
+       "scheduledArrival": "2026-12-05T17:12:00Z",
+       "scheduledDeparture": "2026-12-05T17:12:30Z"
+      },
+      {
+       "name": "Rathaus",
+       "lat": 53.5505,
+       "lon": 9.9975,
+       "stopId": "s:C",
+       "scheduledArrival": "2026-12-05T17:14:00Z",
+       "scheduledDeparture": "2026-12-05T17:14:30Z"
+      }
+     ],
+     "legGeometry": {
+      "points": "_wpceB_{yaRn}@~uJf^fxGg{CfxG",
+      "precision": 6,
+      "length": 4
+     }
+    },
+    {
+     "mode": "WALK",
+     "startTime": "2026-12-05T17:18:00Z",
+     "endTime": "2026-12-05T17:21:00Z",
+     "scheduledStartTime": "2026-12-05T17:18:00Z",
+     "scheduledEndTime": "2026-12-05T17:21:00Z",
+     "from": {
+      "name": "Jungfernstieg",
+      "lat": 53.553,
+      "lon": 9.993,
+      "level": -2
+     },
+     "to": {
+      "name": "Jungfernstieg",
+      "lat": 53.5527,
+      "lon": 9.9936,
+      "level": -1
+     },
+     "steps": [
+      {
+       "relativeDirection": "DEPART",
+       "distance": 30,
+       "fromLevel": -2,
+       "toLevel": -2,
+       "streetName": "",
+       "polyline": {
+        "points": "ourceBoq|`RfEwQ",
+        "precision": 6,
+        "length": 2
+       }
+      },
+      {
+       "relativeDirection": "STAIRS",
+       "distance": 10,
+       "fromLevel": -2,
+       "toLevel": -1,
+       "streetName": "",
+       "polyline": {
+        "points": "gorceBgd}`RnKwQ",
+        "precision": 6,
+        "length": 2
+       }
+      }
+     ]
+    },
+    {
+     "mode": "SUBWAY",
+     "headsign": "Niendorf Nord",
+     "routeShortName": "U2",
+     "tripId": "20261205_17:21_u2",
+     "startTime": "2026-12-05T17:21:00Z",
+     "endTime": "2026-12-05T17:30:00Z",
+     "scheduledStartTime": "2026-12-05T17:21:00Z",
+     "scheduledEndTime": "2026-12-05T17:30:00Z",
+     "from": {
+      "name": "Jungfernstieg",
+      "lat": 53.5527,
+      "lon": 9.9936,
+      "stopId": "s:J2",
+      "scheduledTrack": "1"
+     },
+     "to": {
+      "name": "Christuskirche",
+      "lat": 53.57,
+      "lon": 9.96,
+      "stopId": "s:K"
+     },
+     "intermediateStops": []
+    }
+   ]
+  }
+ ],
+ "direct": []
+}

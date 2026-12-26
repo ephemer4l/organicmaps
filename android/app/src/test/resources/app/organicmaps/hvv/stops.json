@@ -1,0 +1,34 @@
+[
+ {
+  "type": "STOP",
+  "id": "de:hbf-sued",
+  "name": "Hamburg Hauptbahnhof Süd",
+  "lat": 53.5525,
+  "lon": 10.0064,
+  "score": 1
+ },
+ {
+  "type": "STOP",
+  "id": "de:hbf-nord",
+  "name": "Hamburg Hauptbahnhof Nord",
+  "lat": 53.5547,
+  "lon": 10.0063,
+  "score": 1
+ },
+ {
+  "type": "ADDRESS",
+  "id": "addr",
+  "name": "Steintorwall 1",
+  "lat": 53.552,
+  "lon": 10.006,
+  "score": 1
+ },
+ {
+  "type": "STOP",
+  "id": "de:far",
+  "name": "Berliner Tor",
+  "lat": 53.5528,
+  "lon": 10.025,
+  "score": 1
+ }
+]
