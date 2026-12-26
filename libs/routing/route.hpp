@@ -171,6 +171,7 @@ public:
   Segment const & GetSegment() const { return m_segment; }
   Segment & GetSegment() { return m_segment; }
   geometry::PointWithAltitude const & GetJunction() const { return m_junction; }
+  void SetJunction(geometry::PointWithAltitude const & junction) { m_junction = junction; }
   void SetAltitude(geometry::Altitude altitude) { m_junction.SetAltitude(altitude); }
   RoadNameInfo const & GetRoadNameInfo() const { return m_roadNameInfo; }
   turns::TurnItem const & GetTurn() const { return m_turn; }

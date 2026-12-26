@@ -58,6 +58,17 @@ set(SRC
   app/organicmaps/sdk/editor/OpeningHours.cpp
   app/organicmaps/sdk/editor/OsmOAuth.cpp
   app/organicmaps/sdk/Framework.cpp
+  app/organicmaps/sdk/hvv/HvvAppRouter.cpp
+  app/organicmaps/sdk/hvv/HvvAppRouter.hpp
+  app/organicmaps/sdk/hvv/HvvBikeFinder.cpp
+  app/organicmaps/sdk/hvv/HvvBikeFinder.hpp
+  app/organicmaps/sdk/hvv/HvvBikeRouter.cpp
+  app/organicmaps/sdk/hvv/HvvBikeRouter.hpp
+  app/organicmaps/sdk/hvv/HvvBikes.cpp
+  app/organicmaps/sdk/hvv/HvvGuidance.cpp
+  app/organicmaps/sdk/hvv/HvvGuidance.hpp
+  app/organicmaps/sdk/hvv/HvvJni.cpp
+  app/organicmaps/sdk/hvv/HvvJni.hpp
   app/organicmaps/sdk/hvv/HvvPlatformFinder.cpp
   app/organicmaps/sdk/hvv/HvvPlatformFinder.hpp
   app/organicmaps/sdk/hvv/HvvRoadFinder.cpp
@@ -66,6 +77,8 @@ set(SRC
   app/organicmaps/sdk/hvv/HvvRouteLayer.cpp
   app/organicmaps/sdk/hvv/HvvStopFinder.cpp
   app/organicmaps/sdk/hvv/HvvStopFinder.hpp
+  app/organicmaps/sdk/hvv/HvvStreetSides.cpp
+  app/organicmaps/sdk/hvv/HvvStreetSides.hpp
   app/organicmaps/sdk/hvv/HvvWalkFinder.cpp
   app/organicmaps/sdk/hvv/HvvWalkFinder.hpp
   app/organicmaps/sdk/hvv/HvvWalkMap.cpp

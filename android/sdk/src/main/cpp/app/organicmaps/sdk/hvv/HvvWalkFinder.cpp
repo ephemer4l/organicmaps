@@ -1,7 +1,5 @@
 #include "app/organicmaps/sdk/hvv/HvvWalkFinder.hpp"
 
-#include "storage/routing_helpers.hpp"
-
 #include "routing/checkpoints.hpp"
 #include "routing/route.hpp"
 #include "routing/router_delegate.hpp"
@@ -111,18 +109,9 @@ WalkFinder::WalkFinder(DataSource & dataSource, storage::CountryInfoGetter const
   : m_dataSource(dataSource)
   , m_countries(countries)
   , m_storage(storage)
+  , m_app(routing::VehicleType::Pedestrian, dataSource, countries, storage)
   , m_reader(dataSource, [&storage](std::string const & id) { return storage.GetParentIdFor(id); })
-{
-  // The same as in RoutingManager::SetRouterImpl().
-  auto const getParent = [&storage](std::string const & id) { return storage.GetParentIdFor(id); };
-  auto const getCountry = [&countries](m2::PointD const & point) { return countries.GetRegionCountryId(point); };
-  auto const getRect = [&countries](std::string const & id) { return countries.GetLimitRectForLeaf(id); };
-  auto numMwmIds = routing::CreateNumMwmIds(storage);
-  auto numMwmTree = routing::MakeNumMwmTree(*numMwmIds, countries);
-  m_router = std::make_unique<routing::IndexRouter>(routing::VehicleType::Pedestrian, false /* loadAltitudes */,
-                                                    getParent, getCountry, getRect, std::move(numMwmIds),
-                                                    std::move(numMwmTree), m_noTraffic, dataSource);
-}
+{}
 
 void WalkFinder::SetBlocked(Closed blocked)
 {
@@ -190,9 +179,9 @@ std::optional<WalkFinder::Path> WalkFinder::Find(std::vector<Place> const & from
   delegate.SetTimeout(kTimeoutSec);
   routing::RoutesResult result;
   auto const code =
-      m_router->CalculateRoute(routing::Checkpoints(start, finish), m2::PointD::Zero() /* startDirection */,
-                               false /* adjustToPrevRoute */, false /* needAlternatives */, delegate, result);
-  m_router->ClearState();
+      m_app.m_router->CalculateRoute(routing::Checkpoints(start, finish), m2::PointD::Zero() /* startDirection */,
+                                     false /* adjustToPrevRoute */, false /* needAlternatives */, delegate, result);
+  m_app.m_router->ClearState();
 
   using enum routing::RouterResultCode;
   switch (code)

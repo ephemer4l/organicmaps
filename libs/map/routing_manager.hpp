@@ -168,10 +168,11 @@ public:
   routing::RoutingSession & RoutingSession() { return m_routingSession; }
   void SetRouter(routing::RouterType type);
   routing::RouterType GetRouter() const { return m_currentRouterType; }
-  /// Lets the platform plan walks with a router of its own. The maker gets the regular one, which can do the rest.
-  using WalkingRouterMaker = std::function<std::unique_ptr<routing::IRouter>(std::unique_ptr<routing::IRouter>,
-                                                                             std::shared_ptr<routing::NumMwmIds>)>;
-  void SetWalkingRouterMaker(WalkingRouterMaker && maker);
+  /// Lets the platform plan routes of a type with a router of its own. The maker gets the regular one, which can do the
+  /// rest.
+  using RouterMaker = std::function<std::unique_ptr<routing::IRouter>(std::unique_ptr<routing::IRouter>,
+                                                                      std::shared_ptr<routing::NumMwmIds>)>;
+  void SetRouterMaker(routing::RouterType type, RouterMaker && maker);
   bool IsRoutingActive() const { return m_routingSession.IsActive(); }
   bool IsRouteBuilt() const { return m_routingSession.IsBuilt(); }
   bool IsRouteBuilding() const { return m_routingSession.IsBuilding(); }
@@ -472,7 +473,7 @@ private:
   Callbacks m_callbacks;
   df::DrapeEngineSafePtr m_drapeEngine;
   routing::RouterType m_currentRouterType = routing::RouterType::Count;
-  WalkingRouterMaker m_walkingRouterMaker;
+  std::map<routing::RouterType, RouterMaker> m_routerMakers;
   routing::RoutingSession m_routingSession;
   Delegate & m_delegate;
 

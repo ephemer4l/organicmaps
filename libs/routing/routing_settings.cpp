@@ -38,7 +38,7 @@ RoutingSettings GetRoutingSettings(VehicleType vehicleType)
     return {.m_useDirectionForRouteBuilding = false,
             .m_matchRoute = true,
             .m_soundDirection = true,
-            .m_matchingThresholdM = 30.0,
+            .m_matchingThresholdM = 20.0,
             .m_showTurnAfterNext = false,
             .m_minSpeedForRouteRebuildMpS = -1,
             .m_finishToleranceM = 15.0,

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/organicmaps/sdk/hvv/HvvGuidance.hpp"
 #include "app/organicmaps/sdk/hvv/HvvWalkFinder.hpp"
 
 #include "routing/checkpoints.hpp"
@@ -11,7 +12,6 @@
 #include "indexer/data_source.hpp"
 
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <set>
 #include <string>
@@ -19,40 +19,14 @@
 
 namespace hvv
 {
-// What is known about the user and their way when a walk is planned. The main thread tells it, and the router's thread
-// goes by it.
-class WalkGuidance
-{
-public:
-  // How fast the user walks in meters per second.
-  void SetPace(double pace);
-  double GetPace() const;
-
-  // Tells where nobody gets through. |next| only counts for the next route, and |later| for the ones after it.
-  void SetClosed(WalkFinder::Closed next, WalkFinder::Closed later);
-  // What is closed for a route that is planned now.
-  WalkFinder::Closed TakeClosed();
-  // The user is no longer on that way.
-  void Reset();
-
-private:
-  // About what the app's own router reckons with.
-  static double constexpr kUsualPace = 1.3;
-
-  mutable std::mutex m_mutex;
-  double m_pace = kUsualPace;
-  std::optional<WalkFinder::Closed> m_next;
-  WalkFinder::Closed m_later;
-};
-
 // Plans the walks of route planning and navigation as WalkFinder finds them. The app's own router does what that can't,
 // such as hikes over many kilometers and walks along tracks.
 class WalkRouter : public routing::IRouter
 {
 public:
-  // |finder| and |dataSource| have to outlive the router.
+  // |finder| and |dataSource| have to outlive the router. The pace of |guidance| is in meters per second.
   WalkRouter(std::unique_ptr<routing::IRouter> router, std::shared_ptr<routing::NumMwmIds> numMwmIds,
-             WalkFinder & finder, DataSource const & dataSource, std::shared_ptr<WalkGuidance> guidance);
+             WalkFinder & finder, DataSource const & dataSource, std::shared_ptr<Guidance> guidance);
 
   // IRouter overrides:
   std::string GetName() const override { return m_router->GetName(); }
@@ -81,7 +55,8 @@ private:
   std::shared_ptr<routing::NumMwmIds> const m_numMwmIds;
   WalkFinder & m_finder;
   DataSource const & m_dataSource;
-  std::shared_ptr<WalkGuidance> const m_guidance;
+  std::shared_ptr<Guidance> const m_guidance;
+  ClosedLines m_closed;
 
   bool m_hasGuides = false;
   // Whether the last route is one of the app's router or goes by it.

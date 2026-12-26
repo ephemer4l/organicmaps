@@ -1,6 +1,7 @@
 #include "app/organicmaps/sdk/hvv/HvvWalkRouter.hpp"
 
 #include "routing/edge_estimator.hpp"
+#include "routing/geometry.hpp"
 #include "routing/router_delegate.hpp"
 #include "routing/routing_options.hpp"
 #include "routing/turns.hpp"
@@ -45,6 +46,9 @@ double constexpr kSameWayCos = 0.9995;
 // How steep it is matters over at least this far, since the heights are in whole meters.
 double constexpr kSlopeMeters = 50.0;
 double constexpr kMinSlopeMeters = 10.0;
+
+// The app's router leads through what is closed only if any way around takes this much longer. It is about a kilometer.
+double constexpr kClosedSeconds = 12 * 60;
 
 // An alternative may take this many times as long.
 double constexpr kMaxLonger = 1.35;
@@ -252,46 +256,17 @@ turns::PedestrianDirection GetDirection(double turn)
 }
 }  // namespace
 
-void WalkGuidance::SetPace(double pace)
-{
-  std::lock_guard lock(m_mutex);
-  m_pace = pace;
-}
-
-double WalkGuidance::GetPace() const
-{
-  std::lock_guard lock(m_mutex);
-  return m_pace;
-}
-
-void WalkGuidance::SetClosed(WalkFinder::Closed next, WalkFinder::Closed later)
-{
-  std::lock_guard lock(m_mutex);
-  m_next = std::move(next);
-  m_later = std::move(later);
-}
-
-WalkFinder::Closed WalkGuidance::TakeClosed()
-{
-  std::lock_guard lock(m_mutex);
-  return std::exchange(m_next, std::nullopt).value_or(m_later);
-}
-
-void WalkGuidance::Reset()
-{
-  std::lock_guard lock(m_mutex);
-  m_next.reset();
-  m_later.clear();
-}
-
 WalkRouter::WalkRouter(std::unique_ptr<IRouter> router, std::shared_ptr<NumMwmIds> numMwmIds, WalkFinder & finder,
-                       DataSource const & dataSource, std::shared_ptr<WalkGuidance> guidance)
+                       DataSource const & dataSource, std::shared_ptr<Guidance> guidance)
   : m_router(std::move(router))
   , m_numMwmIds(std::move(numMwmIds))
   , m_finder(finder)
   , m_dataSource(dataSource)
   , m_guidance(std::move(guidance))
-{}
+{
+  m_router->SetExtraWeightGetter([this](Segment const & segment, RoadGeometry const & road, double /* weight */)
+  { return kClosedSeconds * static_cast<double>(m_closed.Count(segment, road)); });
+}
 
 void WalkRouter::ClearState()
 {
@@ -331,6 +306,9 @@ RouterResultCode WalkRouter::CalculateRoute(Checkpoints const & checkpoints, m2:
   if (options.Has(RoutingOptions::DifficultTrail))
     options.Add(RoutingOptions::ExpertTrail);
   WalkFinder::Conditions conditions{m_guidance->TakeClosed(), options.GetOptions(), {}};
+  auto closed = m_guidance->GetBlocked();
+  closed.insert(closed.end(), conditions.m_closed.begin(), conditions.m_closed.end());
+  m_closed = ClosedLines(closed);
 
   auto const calculate = [&](RoutesResult & to)
   {

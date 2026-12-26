@@ -605,8 +605,8 @@ void RoutingManager::SetRouterImpl(RouterType type)
                                            countryFileGetter, getMwmRectByName, m_numMwmIDs, m_numMwmTree,
                                            m_routingSession, dataSource);
     absentFinder = std::make_unique<AbsentRegionsFinder>(countryFileGetter, localFileChecker, m_numMwmIDs, dataSource);
-    if (type == RouterType::Pedestrian && m_walkingRouterMaker)
-      router = m_walkingRouterMaker(std::move(router), m_numMwmIDs);
+    if (auto const maker = m_routerMakers.find(type); maker != m_routerMakers.end())
+      router = maker->second(std::move(router), m_numMwmIDs);
   }
 
   m_routingSession.SetRoutingSettings(GetRoutingSettings(vehicleType));
@@ -614,13 +614,13 @@ void RoutingManager::SetRouterImpl(RouterType type)
   m_currentRouterType = type;
 }
 
-void RoutingManager::SetWalkingRouterMaker(WalkingRouterMaker && maker)
+void RoutingManager::SetRouterMaker(RouterType type, RouterMaker && maker)
 {
-  CHECK_THREAD_CHECKER(m_threadChecker, ("SetWalkingRouterMaker"));
-  m_walkingRouterMaker = std::move(maker);
-  // Init() has installed the regular router if walking is what the user chose last.
-  if (m_currentRouterType == RouterType::Pedestrian && !IsRoutingActive())
-    SetRouterImpl(m_currentRouterType);
+  CHECK_THREAD_CHECKER(m_threadChecker, ("SetRouterMaker"));
+  m_routerMakers[type] = std::move(maker);
+  // Init() has installed the regular router of the type that the user chose last.
+  if (m_currentRouterType == type && !IsRoutingActive())
+    SetRouterImpl(type);
 }
 
 void RoutingManager::RemoveRoute(bool deactivateFollowing)

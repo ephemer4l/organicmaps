@@ -1,14 +1,11 @@
 #pragma once
 
+#include "app/organicmaps/sdk/hvv/HvvAppRouter.hpp"
 #include "app/organicmaps/sdk/hvv/HvvWalkMap.hpp"
 #include "app/organicmaps/sdk/hvv/HvvWalkMapReader.hpp"
 
 #include "storage/country_info_getter.hpp"
 #include "storage/storage.hpp"
-
-#include "routing/index_router.hpp"
-
-#include "traffic/traffic_cache.hpp"
 
 #include "indexer/data_source.hpp"
 
@@ -112,10 +109,8 @@ private:
   DataSource & m_dataSource;
   storage::CountryInfoGetter const & m_countries;
   storage::Storage const & m_storage;
-  // Traffic jams don't slow anyone down on foot.
-  traffic::TrafficCache const m_noTraffic;
   std::mutex m_mutex;
-  std::unique_ptr<routing::IndexRouter> m_router;
+  AppRouter m_app;
   // A search can take a while, so these have a lock of their own.
   std::mutex mutable m_blockedMutex;
   Closed m_blocked;
