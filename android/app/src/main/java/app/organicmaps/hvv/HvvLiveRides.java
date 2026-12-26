@@ -129,7 +129,8 @@ final class HvvLiveRides
     return null;
   }
 
-  private static boolean isSameRide(@NonNull GtiLeg live, @NonNull GtiLeg ride)
+  /** Whether two sources mean the same ride: the same line at the same time from the same station to another. */
+  static boolean isSameRide(@NonNull GtiLeg live, @NonNull GtiLeg ride)
   {
     if (live.getLine() == null || ride.getLine() == null || !OfflineRide.isSameLine(live.getLine(), ride.getLine())
         || live.getPlannedDepartureMillis() == GtiLeg.UNKNOWN_TIME

@@ -236,6 +236,7 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
     if (mRoutingBottomMenuController != null)
       mRoutingBottomMenuController.destroy();
     mModeTimes.destroy();
+    mPlanLine.destroy();
   }
 
   private void updateMenuInternal()

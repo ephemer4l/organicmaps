@@ -20,6 +20,8 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * The public transport connections of route planning: the last search, the connection picked among its answers, and
@@ -30,7 +32,11 @@ import java.util.Locale;
  * <p>The picked connection can be followed. That starts a trip of its own, and the trip goes on whatever is searched
  * or picked here afterward.
  *
- * <p>Everything here runs on the main thread, except the requests, which share the departures' background thread.
+ * <p>The timetable on the phone answers within a moment, and a server takes a second or more. So where the timetable
+ * can plan the trip too, its connections are there first, and the live ones take their place once they are in.
+ *
+ * <p>Everything here runs on the main thread, except the requests, which share the departures' background thread, and
+ * the search on the timetable, which has one of its own.
  */
 public final class HvvConnections
 {
@@ -64,6 +70,8 @@ public final class HvvConnections
   private static BikeUse sBikeUse = BikeUse.NONE;
   /** Whether the connections come from the timetable on the phone because the server couldn't be reached. */
   private static boolean sIsWithoutServer;
+  /** Whether the connections come from the timetable on the phone while the live ones are still on their way. */
+  private static boolean sIsEarly;
   /** What keeps the timetable from planning the route offline. The app's own routing plans it then. */
   @NonNull
   private static OfflineSource.Obstacle sObstacle = OfflineSource.Obstacle.NONE;
@@ -71,6 +79,7 @@ public final class HvvConnections
   /** How many minutes the user stays at the stops of this planning, by the stops' keys. */
   private static final java.util.Map<String, Integer> sStays = new HashMap<>();
 
+  private static final ExecutorService sTimetable = Executors.newSingleThreadExecutor();
   private static final List<Listener> sListeners = new ArrayList<>();
   @Nullable
   private static List<HvvPlan> sPlans;
@@ -93,6 +102,8 @@ public final class HvvConnections
   private static String sCreditUrl;
   /** The connection drawn on the map, or -1. */
   private static int sSelected = -1;
+  /** Whether the user has picked it. Otherwise it is there because it is the best one. */
+  private static boolean sIsPicked;
   /** When the last search began, by the clock that never jumps. */
   private static long sSearchedMs;
   /** When the map last moved to show a connection, by the clock that never jumps. */
@@ -289,6 +300,12 @@ public final class HvvConnections
     return sIsWithoutServer;
   }
 
+  /** Whether the connections come from the timetable on the phone while the live ones are still on their way. */
+  static boolean isEarly()
+  {
+    return sIsEarly;
+  }
+
   @NonNull
   static OfflineSource.Obstacle getObstacle()
   {
@@ -358,6 +375,8 @@ public final class HvvConnections
     sMissing = null;
     sIsTooLate = false;
     sIsWithoutServer = false;
+    sIsEarly = false;
+    sIsPicked = false;
     sLoading = true;
     sSearchedMs = SystemClock.elapsedRealtime();
     sLast = null;
@@ -374,6 +393,14 @@ public final class HvvConnections
       return;
     }
 
+    if (!offline && use == BikeUse.NONE && !source.isMadeUp())
+      sTimetable.execute(() -> {
+        if (!canPlanOffline(app, fromLat, fromLon, tour, options.mTimeMillis))
+          return;
+        final HvvPlanner.Result early = plan(app, use, true, fromLat, fromLon, tour, null, options);
+        UiThread.run(() -> onFoundEarly(generation, early, onDone));
+      });
+
     HvvDepartures.execute(() -> {
       final HvvPlanner.Result live = plan(app, use, offline, fromLat, fromLon, tour, toBike, options);
       final boolean isUnreachable =
@@ -388,6 +415,18 @@ public final class HvvConnections
         searchLast(app, offline || isWithoutServer, generation, TransitSource.Start.atPoint(fromLat, fromLon),
                    tour.getGoal(), options);
     });
+  }
+
+  /** Whether the timetable on the phone can plan the way through all places of a tour. */
+  @WorkerThread
+  private static boolean canPlanOffline(@NonNull Context context, double fromLat, double fromLon, @NonNull HvvTour tour,
+                                        long time)
+  {
+    final TransitSource.Destination goal = tour.getGoal();
+    boolean can = OfflineSource.canPlan(context, fromLat, fromLon, goal.mLat, goal.mLon, time);
+    for (HvvTour.Stop stop : tour.getStops())
+      can &= OfflineSource.canPlan(context, stop.mPlace.mLat, stop.mPlace.mLon, goal.mLat, goal.mLon, time);
+    return can;
   }
 
   /**
@@ -575,6 +614,19 @@ public final class HvvConnections
     }
   }
 
+  /** Shows what the timetable has if the server isn't faster. Finding nothing there doesn't mean anything yet. */
+  @MainThread
+  private static void onFoundEarly(int generation, @NonNull HvvPlanner.Result result, @NonNull Runnable onDone)
+  {
+    if (generation != sGeneration || !sLoading || result.mPlans == null || result.mPlans.isEmpty())
+      return;
+    sLoading = false;
+    sIsEarly = true;
+    show(result, null);
+    notifyListeners();
+    onDone.run();
+  }
+
   /**
    * @param result what the search has found, or null if there was nothing to search yet.
    * @param isWithoutServer whether it comes from the timetable, since the server couldn't be reached.
@@ -585,33 +637,74 @@ public final class HvvConnections
   {
     if (generation != sGeneration)
       return;
+    final HvvPlan before = sIsEarly ? getSelectedPlan() : null;
+    // A server that reports an error is of no more help than none. Only the login is the user's to put right.
+    final boolean keepsEarly = sIsEarly && result != null && result.mError != null
+                            && result.mError.getKind() != GtiException.Kind.AUTH
+                            && result.mError.getKind() != GtiException.Kind.NO_ROUTE;
     sLoading = false;
-    sIsWithoutServer = isWithoutServer;
+    sIsEarly = false;
+    sIsWithoutServer = isWithoutServer || keepsEarly;
     // Whoever hasn't been asked by now has seen how long they stay in the list.
     if (sTour != null)
     {
       for (HvvTour.Stop stop : sTour.getStops())
         sStays.putIfAbsent(stop.mPlace.mKey, stop.mMinutes);
     }
-    if (result != null)
-    {
-      sPlans = result.mPlans == null ? null : bestFirst(result.mPlans, sArriveBy, System.currentTimeMillis());
-      sError = result.mError;
-      sMissing = result.mMissing;
-      sIsTooLate = result.mIsTooLate;
-      setSources(result.mSources);
-    }
-    if (sPlans != null)
-    {
-      final List<GtiRoute> routes = new ArrayList<>();
-      for (HvvPlan plan : sPlans)
-        routes.add(plan.getWhole());
-      final int pick = pickFirst(routes, System.currentTimeMillis());
-      if (pick >= 0)
-        sSelected = draw(routes.get(pick), true) ? pick : -1;
-    }
+    if (result != null && !keepsEarly)
+      show(result, before);
     notifyListeners();
     onDone.run();
+  }
+
+  /**
+   * Puts the connections of a search into the list and draws the best one, or the one that the user has picked among
+   * the early ones.
+   *
+   * @param before the connection of the timetable that is on the map already, or null.
+   */
+  @MainThread
+  private static void show(@NonNull HvvPlanner.Result result, @Nullable HvvPlan before)
+  {
+    final boolean wasPicked = sIsPicked;
+    final boolean wasExpanded = sExpanded;
+    final long now = System.currentTimeMillis();
+    sPlans = result.mPlans == null ? null : bestFirst(result.mPlans, sArriveBy, now);
+    sError = result.mError;
+    sMissing = result.mMissing;
+    sIsTooLate = result.mIsTooLate;
+    setSources(result.mSources);
+    final List<GtiRoute> routes = new ArrayList<>();
+    for (HvvPlan plan : sPlans == null ? Collections.<HvvPlan>emptyList() : sPlans)
+      routes.add(plan.getWhole());
+    final int same = before == null ? -1 : indexOfSame(routes, before.getWhole());
+    final int pick = wasPicked && same >= 0 ? same : pickFirst(routes, now);
+    if (pick < 0)
+    {
+      clearRoute();
+      return;
+    }
+    // The map only moves for another connection.
+    sSelected = draw(routes.get(pick), before == null || pick != same) ? pick : -1;
+    sIsPicked = wasPicked && pick == same;
+    sExpanded = wasExpanded && pick == same;
+  }
+
+  /** The place in a list of the connection that has the same rides, or -1. */
+  @VisibleForTesting
+  static int indexOfSame(@NonNull List<GtiRoute> routes, @NonNull GtiRoute route)
+  {
+    final List<GtiLeg> rides = route.getRides();
+    for (int i = 0; i < routes.size(); i++)
+    {
+      final List<GtiLeg> others = routes.get(i).getRides();
+      boolean isSame = others.size() == rides.size();
+      for (int j = 0; isSame && j < rides.size(); j++)
+        isSame = HvvLiveRides.isSameRide(others.get(j), rides.get(j));
+      if (isSame)
+        return i;
+    }
+    return -1;
   }
 
   /** Credits every source that has part in the connections. */
@@ -738,6 +831,8 @@ public final class HvvConnections
     sMissing = null;
     sIsTooLate = false;
     sIsWithoutServer = false;
+    sIsEarly = false;
+    sIsPicked = false;
     sLoading = false;
     sLast = null;
     sTour = null;
@@ -758,6 +853,7 @@ public final class HvvConnections
   {
     if (sPlans == null || index < 0 || index >= sPlans.size())
       return;
+    sIsPicked = true;
     if (index == sSelected)
       sExpanded = !sExpanded;
     else

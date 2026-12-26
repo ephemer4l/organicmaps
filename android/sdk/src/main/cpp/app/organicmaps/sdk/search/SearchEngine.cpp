@@ -285,30 +285,27 @@ JNIEXPORT jboolean Java_app_organicmaps_sdk_search_SearchEngine_nativeRunInterac
       {},  // Empty m_onCompleted callback
   };
 
-  // TODO (@alexzatsepin): set up vparams.m_onCompleted here and use
-  // HotelsClassifier for hotel queries detection.
-  // Don't move vparams here, because it's used below.
-  g_framework->NativeFramework()->GetSearchAPI().SearchInViewport(vparams);
-
+  auto & api = g_framework->NativeFramework()->GetSearchAPI();
+  // Viewport-only search (isMapAndTable == false): always considered started.
+  bool isStarted = true;
   if (isMapAndTable)
   {
+    // The engine works on one search at a time. The list goes first, because it is what the user waits for.
     search::EverywhereSearchParams eparams{
-        std::move(vparams.m_query),
-        std::move(vparams.m_inputLocale),
+        vparams.m_query,
+        vparams.m_inputLocale,
         {},  // default timeout
         static_cast<bool>(isCategory),
         std::bind(&OnResults, std::placeholders::_1, timestamp, isMapAndTable, hasPosition, lat, lon)};
-
-    if (g_framework->NativeFramework()->GetSearchAPI().SearchEverywhere(std::move(eparams)))
-    {
+    isStarted = api.SearchEverywhere(std::move(eparams));
+    if (isStarted)
       g_queryTimestamp = timestamp;
-      return JNI_TRUE;
-    }
-    return JNI_FALSE;
   }
 
-  // Viewport-only search (isMapAndTable == false): always considered started.
-  return JNI_TRUE;
+  // TODO (@alexzatsepin): set up vparams.m_onCompleted here and use
+  // HotelsClassifier for hotel queries detection.
+  api.SearchInViewport(std::move(vparams));
+  return static_cast<jboolean>(isStarted);
 }
 
 JNIEXPORT void Java_app_organicmaps_sdk_search_SearchEngine_nativeRunSearchMaps(JNIEnv * env, jclass clazz,

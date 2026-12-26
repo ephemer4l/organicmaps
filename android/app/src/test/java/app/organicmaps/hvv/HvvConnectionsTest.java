@@ -85,6 +85,32 @@ public class HvvConnectionsTest
     assertEquals("AB", order(true, unknown, known));
   }
 
+  /** A connection as one of the sources tells it, from an hour from now on: its lines, each with its last stop. */
+  @NonNull
+  private static GtiRoute told(int delayMinutes, @NonNull String... rides)
+  {
+    final List<GtiLeg> legs = new ArrayList<>();
+    for (int i = 0; i < rides.length; i += 2)
+    {
+      final long departure = NOW + (60 + 10 * i) * MINUTE;
+      legs.add(new GtiLeg("TRAIN", rides[i], "Somewhere", "A", rides[i + 1], null, departure, departure + 9 * MINUTE,
+                          delayMinutes * 60, delayMinutes * 60, false, new double[] {53.5, 10.0, 53.6 + 0.01 * i, 10.0},
+                          0));
+    }
+    return new GtiRoute(legs, -1);
+  }
+
+  @Test
+  public void theLiveConnectionTakesThePlaceOfTheOneFromTheTimetable()
+  {
+    final GtiRoute early = told(0, "U1", "Museum", "RE8", "Stadtpark");
+    final List<GtiRoute> live = Arrays.asList(told(0, "U1", "Museum"), told(0, "U1", "Museum", "RE7", "Stadtpark"),
+                                              told(4, "U1", "U Museum", "RE 8", "Stadtpark"));
+    assertEquals(2, HvvConnections.indexOfSame(live, early));
+    assertEquals(-1, HvvConnections.indexOfSame(live.subList(0, 2), early));
+    assertEquals(-1, HvvConnections.indexOfSame(live, told(0, "U1", "Museum", "RE8", "Stadtpark", "25", "Home")));
+  }
+
   @Test
   public void aReminderDoesNotTakeTheNextConnectionForThePickedOne()
   {

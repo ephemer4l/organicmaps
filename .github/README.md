@@ -28,6 +28,7 @@ I wanted HVV's live departures and connections on the map that I already use. I 
 - The last good connection of the night, before only the night buses are left, and a reminder before it leaves.
 - Disruptions on the rides that they affect.
 - Planning without internet in the HVV area, with HVV's timetable on the phone. The app uses it on its own when it can't reach the server. The walks follow the streets on the downloaded maps.
+- Connections at once. In the HVV area, the timetable on the phone answers within a moment, and the live connections take the place of the planned ones as soon as the server has answered.
 - A location arrow that also uses the gyroscope, so it points in the right direction more often.
 - A dark version in the colors of [Catppuccin Mocha](https://catppuccin.com/palette), and the map has them too.
 

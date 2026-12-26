@@ -17,7 +17,7 @@ import app.organicmaps.sdk.routing.RoutingController;
  * and names only what isn't as usual. A tap opens everything that can be changed about them.
  */
 @MainThread
-public final class HvvPlanLine
+public final class HvvPlanLine implements HvvConnections.Listener
 {
   @NonNull
   private final TextView mText;
@@ -29,6 +29,18 @@ public final class HvvPlanLine
     mText = line.findViewById(R.id.hvv_plan_text);
     mChange = line.findViewById(R.id.hvv_plan_change);
     line.setOnClickListener(v -> onChange.run());
+    HvvConnections.addListener(this);
+  }
+
+  public void destroy()
+  {
+    HvvConnections.removeListener(this);
+  }
+
+  @Override
+  public void onConnectionsChanged()
+  {
+    update();
   }
 
   /** @param isOpen whether everything that can be changed shows now. */
@@ -66,6 +78,8 @@ public final class HvvPlanLine
       text = HvvTripText.join(text, HvvRoutingPanel.timeText(context));
     if (HvvConnections.getBikeUse() != BikeUse.NONE)
       text = HvvTripText.join(text, context.getString(R.string.hvv_plan_with_bike));
+    if (HvvConnections.isEarly())
+      text = HvvTripText.join(text, context.getString(R.string.hvv_plan_live_soon));
     return text;
   }
 

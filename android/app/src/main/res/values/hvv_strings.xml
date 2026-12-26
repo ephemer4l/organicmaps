@@ -42,7 +42,7 @@
   <string name="hvv_connections_error_offline">There is no internet.</string>
   <!-- %1$s is the message of the server. -->
   <string name="hvv_connections_error_server">The server reported an error: %1$s.</string>
-  <string name="hvv_connections_without_server">No internet, so these are the planned times. Tap to try again.</string>
+  <string name="hvv_connections_without_server">No live times right now, so these are the planned ones. Tap to try again.</string>
   <!-- Below the ways to pick from in route planning. %1$s and %2$s are places. -->
   <string name="hvv_plan_to">To %1$s</string>
   <string name="hvv_plan_from_to">From %1$s to %2$s</string>
@@ -51,6 +51,8 @@
     <item quantity="other">with %d stops</item>
   </plurals>
   <string name="hvv_plan_with_bike">with your bike</string>
+  <!-- The connections are there already, and their live times are still on their way. -->
+  <string name="hvv_plan_live_soon">getting live times…</string>
   <string name="hvv_plan_your_position">your position</string>
   <!-- Opens everything that can be changed about the planned way. -->
   <string name="hvv_plan_change">Change</string>
