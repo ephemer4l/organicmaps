@@ -143,7 +143,7 @@ final class RegularTripRun
   }
 
   /**
-   * The connection that gets the user there in time and leaves last, or null.
+   * The connection that gets the user there in time and leaves last, or null. A change has to save some time.
    *
    * @param routes the connections to choose from.
    */
@@ -153,25 +153,21 @@ final class RegularTripRun
     GtiRoute best = null;
     for (GtiRoute route : routes)
     {
-      final long start = route.getStartMillis();
-      final long end = route.getEndMillis();
-      if (!canTake(route, now) || end > arriveBy + EARLY_MS)
-        continue;
-      if (best == null || start > best.getStartMillis()
-          || (start == best.getStartMillis() && route.getChanges() < best.getChanges()))
+      if (canTake(route, now) && route.getEndMillis() <= arriveBy + EARLY_MS
+          && (best == null || route.getWeighedStart() > best.getWeighedStart()))
         best = route;
     }
     return best;
   }
 
-  /** The connection that gets the user there first, or null. */
+  /** The connection that gets the user there first, or null. A change has to save some time. */
   @Nullable
   static GtiRoute firstThere(@NonNull List<GtiRoute> routes, long now)
   {
     GtiRoute best = null;
     for (GtiRoute route : routes)
     {
-      if (canTake(route, now) && (best == null || route.getEndMillis() < best.getEndMillis()))
+      if (canTake(route, now) && (best == null || route.getWeighedEnd() < best.getWeighedEnd()))
         best = route;
     }
     return best;

@@ -89,7 +89,7 @@ final class GtiSource implements TransitSource
       final GtiStation station =
           to.mIsStop ? HvvDepartures.findStation(this, to.mKey, to.mLat, to.mLon, to.mName) : null;
       final GtiPlace dest = station != null ? GtiPlace.fromStation(station) : placeAt(to.mLat, to.mLon);
-      final List<GtiRoute> routes = mClient.getRoutesAtPace(start, dest, count, options);
+      final List<GtiRoute> routes = mClient.getRoutesToTaste(start, dest, count, options);
       return mClient.isMock() ? routes : HvvTracks.onStreets(routes);
     }
     catch (JSONException e)

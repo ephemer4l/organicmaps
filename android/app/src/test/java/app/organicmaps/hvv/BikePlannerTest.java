@@ -256,7 +256,8 @@ public class BikePlannerTest
   @Test
   public void transitousPutsTheUserOnTheBicycle() throws Exception
   {
-    check(TransitousSource.bikeQuery(false, 1).equals("&preTransitModes=BIKE&maxPreTransitTime=1500&cyclingSpeed=4.2"),
+    check(TransitousSource.bikeQuery(false, 1).equals(
+              "&preTransitModes=BIKE&maxPreTransitTime=1500&cyclingSpeed=4.2&maxPostTransitTime=1250"),
           TransitousSource.bikeQuery(false, 1));
     check(TransitousSource.bikeQuery(true, 1.2).equals(
               "&preTransitModes=BIKE&maxPreTransitTime=1500&cyclingSpeed=5.0&postTransitModes=BIKE"
@@ -266,7 +267,7 @@ public class BikePlannerTest
         "{\"itineraries\":[{\"duration\":3000,\"legs\":[" + leg("BIKE", "START", "Nord", "12:00", "12:10", "") + ","
         + leg("SUBWAY", "Nord", "Hafen", "12:15", "12:26", ",\"routeShortName\":\"U2\",\"tripId\":\"t1\"") + ","
         + leg("BIKE", "Hafen", "END", "12:26", "12:40", "") + "]}]}");
-    final List<GtiRoute> routes = TransitousSource.parseRoutes(answer, 4, "Goal", "en");
+    final List<GtiRoute> routes = TransitousSource.parseRoutes(answer, 4, false, "Goal", "en");
     check(routes.size() == 1 && BikeWays.isRide(routes.get(0).getLegs().get(0)) && routes.get(0).getRides().size() == 1,
           "two rides on the bicycle and one on the train");
     final HvvPlan takes = BikePlanner.split(routes.get(0), BikeUse.TAKE, HvvTour.to(GOAL), mTimetable, 0);

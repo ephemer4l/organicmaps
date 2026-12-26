@@ -185,10 +185,10 @@
    "legs": [
     {
      "mode": "WALK",
-     "startTime": "2026-12-05T17:05:00Z",
-     "endTime": "2026-12-05T17:10:00Z",
-     "scheduledStartTime": "2026-12-05T17:05:00Z",
-     "scheduledEndTime": "2026-12-05T17:10:00Z",
+     "startTime": "2026-12-05T17:10:00Z",
+     "endTime": "2026-12-05T17:15:00Z",
+     "scheduledStartTime": "2026-12-05T17:10:00Z",
+     "scheduledEndTime": "2026-12-05T17:15:00Z",
      "from": {
       "name": "START",
       "lat": 53.555,
@@ -237,10 +237,10 @@
      "routeShortName": "U3",
      "routeColor": "FFDC00",
      "tripId": "20261205_17:10_u3",
-     "startTime": "2026-12-05T17:11:00Z",
-     "endTime": "2026-12-05T17:18:00Z",
-     "scheduledStartTime": "2026-12-05T17:10:00Z",
-     "scheduledEndTime": "2026-12-05T17:17:00Z",
+     "startTime": "2026-12-05T17:16:00Z",
+     "endTime": "2026-12-05T17:23:00Z",
+     "scheduledStartTime": "2026-12-05T17:15:00Z",
+     "scheduledEndTime": "2026-12-05T17:22:00Z",
      "from": {
       "name": "Hauptbahnhof Süd",
       "lat": 53.552,
@@ -248,16 +248,16 @@
       "stopId": "s:A",
       "track": "2",
       "scheduledTrack": "2",
-      "departure": "2026-12-05T17:11:00Z",
-      "scheduledDeparture": "2026-12-05T17:10:00Z"
+      "departure": "2026-12-05T17:16:00Z",
+      "scheduledDeparture": "2026-12-05T17:15:00Z"
      },
      "to": {
       "name": "Jungfernstieg",
       "lat": 53.553,
       "lon": 9.993,
       "stopId": "s:D",
-      "arrival": "2026-12-05T17:18:00Z",
-      "scheduledArrival": "2026-12-05T17:17:00Z"
+      "arrival": "2026-12-05T17:23:00Z",
+      "scheduledArrival": "2026-12-05T17:22:00Z"
      },
      "intermediateStops": [
       {
@@ -265,18 +265,18 @@
        "lat": 53.551,
        "lon": 10.002,
        "stopId": "s:B",
-       "arrival": "2026-12-05T17:13:00Z",
-       "departure": "2026-12-05T17:13:30Z",
-       "scheduledArrival": "2026-12-05T17:12:00Z",
-       "scheduledDeparture": "2026-12-05T17:12:30Z"
+       "arrival": "2026-12-05T17:18:00Z",
+       "departure": "2026-12-05T17:18:30Z",
+       "scheduledArrival": "2026-12-05T17:17:00Z",
+       "scheduledDeparture": "2026-12-05T17:17:30Z"
       },
       {
        "name": "Rathaus",
        "lat": 53.5505,
        "lon": 9.9975,
        "stopId": "s:C",
-       "scheduledArrival": "2026-12-05T17:14:00Z",
-       "scheduledDeparture": "2026-12-05T17:14:30Z"
+       "scheduledArrival": "2026-12-05T17:19:00Z",
+       "scheduledDeparture": "2026-12-05T17:19:30Z"
       }
      ],
      "legGeometry": {
@@ -287,10 +287,10 @@
     },
     {
      "mode": "WALK",
-     "startTime": "2026-12-05T17:18:00Z",
-     "endTime": "2026-12-05T17:21:00Z",
-     "scheduledStartTime": "2026-12-05T17:18:00Z",
-     "scheduledEndTime": "2026-12-05T17:21:00Z",
+     "startTime": "2026-12-05T17:23:00Z",
+     "endTime": "2026-12-05T17:26:00Z",
+     "scheduledStartTime": "2026-12-05T17:23:00Z",
+     "scheduledEndTime": "2026-12-05T17:26:00Z",
      "from": {
       "name": "Jungfernstieg",
       "lat": 53.553,
@@ -335,10 +335,10 @@
      "headsign": "Niendorf Nord",
      "routeShortName": "U2",
      "tripId": "20261205_17:21_u2",
-     "startTime": "2026-12-05T17:21:00Z",
-     "endTime": "2026-12-05T17:30:00Z",
-     "scheduledStartTime": "2026-12-05T17:21:00Z",
-     "scheduledEndTime": "2026-12-05T17:30:00Z",
+     "startTime": "2026-12-05T17:26:00Z",
+     "endTime": "2026-12-05T17:35:00Z",
+     "scheduledStartTime": "2026-12-05T17:26:00Z",
+     "scheduledEndTime": "2026-12-05T17:35:00Z",
      "from": {
       "name": "Jungfernstieg",
       "lat": 53.5527,

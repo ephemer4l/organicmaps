@@ -128,12 +128,14 @@ public class OfflineSourceTest
     check(delta.size() == 1 && clock(delta.get(0).getEndMillis()).equals("08:09:45"),
           "Delta is reached at 08:09:45 by the interpolated time: " + (delta.isEmpty() ? "-" : describe(delta.get(0))));
 
-    // A weekday morning: the U1 to Central, a short walk to the bus, and bus 25 to Foxtrot.
+    // A weekday morning: the U1 to Delta and 19 minutes on foot, or the U1 to Central, a short walk to the bus, and bus
+    // 25 to Foxtrot. The bus would have to save 12 minutes to be the better way.
     final List<GtiRoute> monday = plan("Alpha", "Foxtrot", "2026-12-14T08:00", false, 4);
-    times(monday, "Monday 08:00", "08:10-08:28:00", "08:20-08:43:00", "08:40-08:58:00", "08:50-09:13:00");
-    if (!monday.isEmpty())
+    times(monday, "Monday 08:00", "08:00-08:28:17", "08:10-08:38:17", "08:10-08:28:00", "08:20-08:48:17");
+    if (monday.size() == 4)
     {
-      final GtiRoute first = monday.get(0);
+      check(monday.get(0).getChanges() == 0 && monday.get(0).getLegs().size() == 2, "the U1 and the walk");
+      final GtiRoute first = monday.get(2);
       final List<GtiLeg> legs = first.getLegs();
       check(legs.size() == 3, "U1, the change and the bus are 3 legs: " + legs.size());
       if (legs.size() == 3)
@@ -164,8 +166,9 @@ public class OfflineSourceTest
     }
 
     // Saturday and Christmas run the weekend timetable.
-    times(plan("Alpha", "Foxtrot", "2026-12-19T08:00", false, 2), "Saturday 08:00", "08:00-08:28:00", "08:20-08:43:00");
-    times(plan("Alpha", "Foxtrot", "2026-12-25T08:00", false, 2), "Christmas 08:00", "08:00-08:28:00",
+    // Nobody walks half an hour to a bus that the train gets to as well, 17 minutes later.
+    times(plan("Alpha", "Foxtrot", "2026-12-19T08:01", false, 2), "Saturday 08:01", "08:20-08:48:17", "08:20-08:43:00");
+    times(plan("Alpha", "Foxtrot", "2026-12-25T08:01", false, 2), "Christmas 08:01", "08:20-08:48:17",
           "08:20-08:43:00");
 
     // Late on Friday the night trip after midnight, which belongs to Friday.
@@ -180,16 +183,16 @@ public class OfflineSourceTest
     times(plan("Alpha", "Delta", "2026-12-17T23:55", false, 1), "Thursday 23:55", "05:00-05:09:45");
 
     // Arriving by a time.
-    times(plan("Alpha", "Foxtrot", "2026-12-14T08:30", true, 4), "arrive by 08:30", "07:20-07:43:00", "07:40-07:58:00",
-          "07:50-08:13:00", "08:10-08:28:00");
+    times(plan("Alpha", "Foxtrot", "2026-12-14T08:30", true, 4), "arrive by 08:30", "07:40-08:08:17", "07:50-08:18:17",
+          "08:00-08:28:17", "08:10-08:28:00");
 
     // Summer time begins on 28 March, and the timetable's 09:00 is 09:00 on the clock.
     final List<GtiRoute> dst = plan("Alpha", "Foxtrot", "2027-03-28T09:00", false, 1);
-    times(dst, "28 March 09:00", "09:00-09:28:00");
+    times(dst, "28 March 09:00", "09:00-09:28:17");
     if (!dst.isEmpty())
       check(dst.get(0).getStartMillis() == at("2027-03-28T09:00"), "summer time: 09:00 is 07:00 UTC");
     // And the night before, after the clocks go forward, still finds the first trains.
-    times(plan("Alpha", "Foxtrot", "2027-03-28T03:30", false, 1), "28 March 03:30", "06:00-06:28:00");
+    times(plan("Alpha", "Delta", "2027-03-28T03:30", false, 1), "28 March 03:30", "06:00-06:09:45");
 
     // Late at night a walk beats waiting for the first train.
     final List<GtiRoute> late = plan("Alpha", "Beta", "2026-12-14T23:55", false, 4);
@@ -248,12 +251,12 @@ public class OfflineSourceTest
               && "FOOTPATH".equals(ende.get(0).getLegs().get(1).getType())
               && "Delta".equals(ende.get(0).getLegs().get(0).getToName()),
           "to Delta Ende by getting off at Delta: " + (ende.isEmpty() ? "-" : describe(ende.get(0))));
-    // Nobody gets on at Delta Ende, and nothing goes back to Alpha.
+    // Nobody gets on at Delta Ende, and nothing goes back to Alpha. That leaves 46 minutes on foot.
     final List<GtiRoute> back = OfflineSource.plan(
         table, OfflineWalks.NONE, TransitSource.Start.atPoint(e[0], e[1]),
         new TransitSource.Destination("k", alpha[0], alpha[1], "Alpha", false), 2,
         new TransitSource.Options(at("2026-12-14T08:00"), false, false), java.util.List.of(), 0, "en");
-    check(back.isEmpty(), "no way back to Alpha: " + back.size());
+    check(back.size() == 1 && back.get(0).getRides().isEmpty(), "only a walk back to Alpha: " + back.size());
 
     check(OfflineSource.simpleType(402).equals("TRAIN") && OfflineSource.simpleType(109).equals("TRAIN")
               && OfflineSource.simpleType(2).equals("TRAIN") && OfflineSource.simpleType(3).equals("BUS")
@@ -387,44 +390,21 @@ public class OfflineSourceTest
             "bus 1, the walk to platform 2 and bus 3 at 06:13");
     }
 
-    // A place 980 m north of platform 2 is 1035 m from platform 1, too far for the walk to begin there. Bus 1 ends at
-    // platform 1, and the walk goes on from there by the footpath to platform 2.
-    final double[] y2 = where("Yankee");
+    // A place 980 m north of platform 2 is 1035 m from platform 1. If that is too far for a walk to begin there, it
+    // goes by the footpath to platform 2 and on from there. The same goes for the way to platform 2 from 980 m south of
+    // platform 1.
     final double north = 0.0088;
-    final List<GtiRoute> beyond =
-        OfflineSource.plan(table, OfflineWalks.NONE, TransitSource.Start.atPoint(53.5, 10.0),
-                           new TransitSource.Destination("k", 53.5205 + north, 10.0, "Beyond", false), 1,
-                           new TransitSource.Options(at(time), false, false), java.util.List.of(), 0, "en");
-    check(beyond.size() == 1, "a connection to the place beyond Yankee");
-    if (!beyond.isEmpty())
+    final double first = where("Yankee")[0];
+    final int walk = OfflineSource.walkSeconds(HvvDepartures.distanceMeters(53.52, 10.0, 53.52 + north, 10.0));
+    final OfflineRouter.Ends from = OfflineSource.destinationEnds(table, 53.5205 + north, 10.0, 1000);
+    final OfflineRouter.Ends to =
+        OfflineSource.startEnds(table, TransitSource.Start.atPoint(53.52 - north, 10.0), 1000);
+    check(from.mStops.length == 2 && to.mStops.length == 2, "both platforms of Yankee");
+    for (int i = 0; i < 2; i++)
     {
-      final List<GtiLeg> legs = beyond.get(0).getLegs();
-      final int walk = OfflineSource.walkSeconds(HvvDepartures.distanceMeters(53.5205, 10.0, 53.5205 + north, 10.0));
-      check(legs.size() == 2 && "FOOTPATH".equals(legs.get(1).getType()) && "Beyond".equals(legs.get(1).getToName())
-                && legs.get(1).getArrivalMillis() - legs.get(1).getDepartureMillis() == (116 + walk) * 1000L,
-            "bus 1, then one walk along the footpath and on to the place: " + (116 + walk) + " s");
-    }
-    // The other way round: from 980 m south of platform 1 the walk goes on to platform 2 for bus 3.
-    final TransitSource.Start south = TransitSource.Start.atPoint(53.52 - north, 10.0);
-    final double[] w = where("Whiskey");
-    final TransitSource.Destination toWhiskey = new TransitSource.Destination("k", w[0], w[1], "Whiskey", false);
-    final List<GtiRoute> leave =
-        OfflineSource.plan(table, OfflineWalks.NONE, south, toWhiskey, 1,
-                           new TransitSource.Options(at(time), false, false), java.util.List.of(), 0, "en");
-    final List<GtiRoute> arrive = OfflineSource.plan(table, OfflineWalks.NONE, south, toWhiskey, 1,
-                                                     new TransitSource.Options(at("2026-12-14T06:35"), true, false),
-                                                     java.util.List.of(), 0, "en");
-    final int walk = OfflineSource.walkSeconds(HvvDepartures.distanceMeters(53.52 - north, 10.0, 53.52, 10.0)) + 116;
-    for (List<GtiRoute> routes : List.of(leave, arrive))
-    {
-      check(routes.size() == 1, "a connection from south of Yankee");
-      if (routes.isEmpty())
-        continue;
-      final List<GtiLeg> legs = routes.get(0).getLegs();
-      check(legs.size() == 2 && "FOOTPATH".equals(legs.get(0).getType()) && "3".equals(legs.get(1).getLine())
-                && clock(legs.get(1).getDepartureMillis()).equals("06:23:00")
-                && legs.get(0).getArrivalMillis() - legs.get(0).getDepartureMillis() == walk * 1000L,
-            "the walk on to platform 2 and bus 3 at 06:23, leaving at a time and arriving by one alike");
+      final boolean isFirst = table.stopLat(from.mStops[i]) == first;
+      check(from.mSeconds[i] == (isFirst ? 116 + walk : walk), "from a platform in " + from.mSeconds[i] + " s");
+      check(to.mSeconds[i] == (isFirst ? walk : 116 + walk), "to a platform in " + to.mSeconds[i] + " s");
     }
   }
 

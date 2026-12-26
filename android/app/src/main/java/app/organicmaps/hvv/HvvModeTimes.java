@@ -163,11 +163,11 @@ public final class HvvModeTimes implements HvvConnections.Listener
       final List<HvvPlan> plans = HvvConnections.getPlans();
       if (plans == null || HvvConnections.isLoading())
         return;
-      int least = -1;
-      for (HvvPlan plan : plans)
-        least =
-            shorter(least, secondsOf(plan.getWhole(), HvvConnections.options(mContext), System.currentTimeMillis()));
-      put(router, least);
+      // The best one comes first, but it can be a walk.
+      int seconds = -1;
+      for (int i = 0; i < plans.size() && seconds < 0; i++)
+        seconds = secondsOf(plans.get(i).getWhole(), HvvConnections.options(mContext), System.currentTimeMillis());
+      put(router, seconds);
       return;
     }
     final RoutingInfo info = controller.getCachedRoutingInfo();
@@ -217,19 +217,23 @@ public final class HvvModeTimes implements HvvConnections.Listener
     if (!OfflineSource.canPlan(context, trip.mFromLat, trip.mFromLon, trip.mToLat, trip.mToLon,
                                trip.mOptions.mTimeMillis))
       return -1;
-    int least = -1;
+    final long now = System.currentTimeMillis();
+    GtiRoute best = null;
     try
     {
-      final long now = System.currentTimeMillis();
       for (GtiRoute route : TransitSource.offline(context).getRoutes(
                TransitSource.Start.atPoint(trip.mFromLat, trip.mFromLon), goal, CONNECTIONS, trip.mOptions))
-        least = shorter(least, secondsOf(route, trip.mOptions, now));
+      {
+        if (secondsOf(route, trip.mOptions, now) >= 0
+            && (best == null || GtiRoute.compare(route, best, trip.mOptions.mArriveBy) < 0))
+          best = route;
+      }
     }
     catch (GtiException e)
     {
       Logger.d(TAG, "The timetable has no connection: " + e.getMessage());
     }
-    return least;
+    return best == null ? -1 : secondsOf(best, trip.mOptions, now);
   }
 
   /**

@@ -53,7 +53,7 @@ final class OfflineWalks
   private static final double NEIGHBOUR_M = 600;
   /** Without a way on the map, a stop this close is taken to be there all the same. */
   private static final double NEXT_DOOR_M = 150;
-  private static final int MAX_LOOKUPS = 8;
+  private static final int MAX_LOOKUPS = 12;
   private static final int CACHE_SIZE = 100;
   static final int NO_WAY = Integer.MAX_VALUE;
 

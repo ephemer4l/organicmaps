@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -17,6 +18,9 @@ import java.util.List;
  * for nothing, so the same search then goes backward from that arrival and finds the latest departure that still
  * makes it. Arriving by a time goes the other way round.
  *
+ * <p>A change costs more than the time it takes. What a round can arrive at has to make up for that, and as soon as it
+ * can't anymore, the search is over.
+ *
  * <p>Times count in seconds from the base of a {@link OfflineTimetable.DayView}.
  */
 final class OfflineRouter
@@ -25,8 +29,12 @@ final class OfflineRouter
   static final int MAX_RIDES = 8;
   /** Changing at the same stop takes this long. */
   static final int CHANGE_S = 60;
-  /** A change counts as this much travel time. A connection with fewer changes then wins a close race. */
-  static final int CHANGE_PENALTY_S = 120;
+  /** A change counts as this much travel time, as it does for {@link GtiRoute}. */
+  static final int CHANGE_COST_S = (int) (GtiRoute.CHANGE_COST_MS / 1000);
+  /** A connection that is faster but has more changes is told too if it isn't worse than the best one by more. */
+  private static final int WORSE_S = 15 * 60;
+  /** How many searches there are at most for each connection that is wanted. */
+  private static final int MAX_SEARCHES = 3;
   /** A search looks this far past its time. */
   static final int HORIZON_S = 8 * 60 * 60;
 
@@ -98,6 +106,20 @@ final class OfflineRouter
       mDeparture = departure;
       mArrival = arrival;
       mParts = parts;
+    }
+
+    int countRides()
+    {
+      int rides = 0;
+      for (Part part : mParts)
+        rides += part.mKind == Part.RIDE ? 1 : 0;
+      return rides;
+    }
+
+    private boolean isBeatenBy(@NonNull Journey other)
+    {
+      return GtiRoute.isBeaten(mDeparture * 1000L, mArrival * 1000L, countRides(), other.mDeparture * 1000L,
+                               other.mArrival * 1000L, other.countRides());
     }
   }
 
@@ -236,62 +258,113 @@ final class OfflineRouter
   }
 
   /**
-   * Connections that leave from a time on, in the order they leave. Each arrives as early as it can for its departure,
-   * and leaves as late as it can for its arrival.
+   * The best connections that leave from a time on, in the order they leave. Each arrives as early as it can for its
+   * departure and its number of rides, and leaves as late as it can for its arrival.
+   *
+   * @param maxSeconds how long a connection takes at most.
    */
   @NonNull
-  List<Journey> leavingAt(@NonNull Ends start, @NonNull Ends destination, int time, int count)
+  List<Journey> leavingAt(@NonNull Ends start, @NonNull Ends destination, int time, int count, int maxSeconds)
   {
-    final List<Journey> journeys = new ArrayList<>();
+    List<Journey> journeys = new ArrayList<>();
     int cursor = time;
-    while (journeys.size() < count)
+    for (int i = 0; cursor != INF && isGoingOn(i, count, journeys); i++)
     {
-      Journey journey = forward(start, destination, cursor, cursor + HORIZON_S);
-      if (journey == null)
-        break;
-      final Journey later = backward(start, destination, journey.mArrival, journey.mDeparture);
-      if (later != null)
-        journey = later;
-      journeys.add(journey);
-      cursor = journey.mDeparture + 60;
+      // The next search begins after the first of these that leaves, so that it doesn't miss any.
+      int next = INF;
+      for (Journey first : forward(start, destination, cursor, cursor + HORIZON_S, MAX_RIDES, WORSE_S))
+      {
+        final List<Journey> later =
+            backward(start, destination, first.mArrival, first.mDeparture, first.countRides(), 0);
+        final Journey journey = later.isEmpty() ? first : later.get(0);
+        if (journey.mArrival - journey.mDeparture <= maxSeconds)
+          journeys.add(journey);
+        next = Math.min(next, journey.mDeparture + 60);
+      }
+      journeys = GtiRoute.withoutBeaten(journeys, Journey::isBeatenBy);
+      cursor = next;
     }
-    return journeys;
+    return pickBest(journeys, count, (a, b) -> Integer.compare(weighedArrival(a), weighedArrival(b)));
   }
 
   /**
-   * Connections that arrive by a time, in the order they leave. Each leaves as late as it can for its arrival, and
-   * arrives as early as it can for its departure.
+   * The best connections that arrive by a time, in the order they leave. Each leaves as late as it can for its arrival
+   * and its number of rides, and arrives as early as it can for its departure.
+   *
+   * @param maxSeconds how long a connection takes at most.
    */
   @NonNull
-  List<Journey> arrivingBy(@NonNull Ends start, @NonNull Ends destination, int time, int count)
+  List<Journey> arrivingBy(@NonNull Ends start, @NonNull Ends destination, int time, int count, int maxSeconds)
   {
-    final List<Journey> journeys = new ArrayList<>();
+    List<Journey> journeys = new ArrayList<>();
     int cursor = time;
-    while (journeys.size() < count)
+    for (int i = 0; cursor != NEG && isGoingOn(i, count, journeys); i++)
     {
-      Journey journey = backward(start, destination, cursor, cursor - HORIZON_S);
-      if (journey == null)
-        break;
-      final Journey earlier = forward(start, destination, journey.mDeparture, journey.mArrival);
-      if (earlier != null)
-        journey = earlier;
-      journeys.add(journey);
-      cursor = journey.mArrival - 60;
+      int next = NEG;
+      for (Journey last : backward(start, destination, cursor, cursor - HORIZON_S, MAX_RIDES, WORSE_S))
+      {
+        final List<Journey> earlier = forward(start, destination, last.mDeparture, last.mArrival, last.countRides(), 0);
+        final Journey journey = earlier.isEmpty() ? last : earlier.get(0);
+        if (journey.mArrival - journey.mDeparture <= maxSeconds)
+          journeys.add(journey);
+        next = Math.max(next, journey.mArrival - 60);
+      }
+      journeys = GtiRoute.withoutBeaten(journeys, Journey::isBeatenBy);
+      cursor = next;
     }
-    // A connection with more changes can leave later and arrive earlier than one found before it.
-    Collections.sort(journeys, (a, b) -> Integer.compare(a.mDeparture, b.mDeparture));
-    return journeys;
+    return pickBest(journeys, count, (a, b) -> Integer.compare(weighedDeparture(b), weighedDeparture(a)));
+  }
+
+  /** Whether another search is worth it after some. Not each of them finds a connection that somebody would take. */
+  private static boolean isGoingOn(int searches, int count, @NonNull List<Journey> found)
+  {
+    return searches < count || (searches < MAX_SEARCHES * count && found.size() < count);
+  }
+
+  @NonNull
+  private static List<Journey> pickBest(@NonNull List<Journey> journeys, int count, @NonNull Comparator<Journey> order)
+  {
+    Collections.sort(journeys, order);
+    final List<Journey> best = new ArrayList<>(journeys.subList(0, Math.min(count, journeys.size())));
+    Collections.sort(best, (a, b) -> Integer.compare(a.mDeparture, b.mDeparture));
+    return best;
+  }
+
+  private static int weighedArrival(@NonNull Journey journey)
+  {
+    return journey.mArrival + (journey.countRides() - 1) * CHANGE_COST_S;
+  }
+
+  private static int weighedDeparture(@NonNull Journey journey)
+  {
+    return journey.mDeparture - (journey.countRides() - 1) * CHANGE_COST_S;
   }
 
   /**
-   * The connection that arrives first when leaving at a time. Of two that arrive close together, the one with fewer
-   * changes wins.
+   * The best connection when leaving at a time. It arrives first, but each change has to save some time.
    *
    * @param limit the latest arrival that counts.
    * @return the connection, or null if none arrives by the limit.
    */
   @Nullable
   Journey forward(@NonNull Ends start, @NonNull Ends destination, int time, int limit)
+  {
+    final List<Journey> found = forward(start, destination, time, limit, MAX_RIDES, 0);
+    return found.isEmpty() ? null : found.get(0);
+  }
+
+  /**
+   * The connections that arrive first when leaving at a time: one for each number of rides, if it arrives earlier than
+   * all with fewer.
+   *
+   * @param limit the latest arrival that counts.
+   * @param maxRides how many rides a connection has at most.
+   * @param worse how much worse than the best one a connection may be, with the cost of its changes.
+   * @return the connections, the best one first.
+   */
+  @NonNull
+  private List<Journey> forward(@NonNull Ends start, @NonNull Ends destination, int time, int limit, int maxRides,
+                                int worse)
   {
     reset(INF);
     final int[] egress = new int[mStops];
@@ -319,8 +392,14 @@ final class OfflineRouter
     final int[] roundArrival = new int[MAX_RIDES + 1];
     final int[] roundStop = new int[MAX_RIDES + 1];
     Arrays.fill(roundArrival, INF);
-    for (int k = 1; k <= MAX_RIDES; k++)
+    // The least that an arrival comes to with the cost of its changes. The more of them there are, the earlier a
+    // connection has to arrive to count.
+    int least = INF;
+    for (int k = 1; k <= maxRides; k++)
     {
+      final int cost = (k - 1) * CHANGE_COST_S;
+      if (least != INF)
+        target = Math.min(target, least + worse - cost + 1);
       final int queued = queuePatterns(true);
       if (queued == 0)
         break;
@@ -360,6 +439,7 @@ final class OfflineRouter
               {
                 roundArrival[k] = arrival + egress[s];
                 roundStop[k] = s;
+                least = Math.min(least, roundArrival[k] + cost);
                 target = roundArrival[k];
               }
             }
@@ -410,33 +490,43 @@ final class OfflineRouter
       System.arraycopy(mMarkedNext, 0, mMarked, 0, mStops);
     }
 
-    int bestRound = -1;
-    long bestScore = Long.MAX_VALUE;
-    for (int k = 1; k <= MAX_RIDES; k++)
+    final List<Journey> journeys = new ArrayList<>();
+    for (int k = 1; k <= maxRides; k++)
     {
-      if (roundArrival[k] == INF)
+      if (roundArrival[k] == INF || roundArrival[k] + (k - 1) * CHANGE_COST_S > least + worse)
         continue;
-      final long score = roundArrival[k] + (long) (k - 1) * CHANGE_PENALTY_S;
-      if (score < bestScore)
-      {
-        bestScore = score;
-        bestRound = k;
-      }
+      journeys.add(forwardJourney(k, roundStop[k], egress[roundStop[k]]));
     }
-    if (bestRound < 0)
-      return null;
-    return forwardJourney(bestRound, roundStop[bestRound], egress[roundStop[bestRound]]);
+    // Of two that are as good, the one with fewer changes stays in front.
+    Collections.sort(journeys, (a, b) -> Integer.compare(weighedArrival(a), weighedArrival(b)));
+    return journeys;
   }
 
   /**
-   * The connection that leaves last and still arrives by a time. Of two that leave close together, the one with fewer
-   * changes wins.
+   * The best connection that arrives by a time. It leaves last, but each change has to save some time.
    *
    * @param limit the earliest departure that counts.
    * @return the connection, or null if none leaves at the limit or later.
    */
   @Nullable
   Journey backward(@NonNull Ends start, @NonNull Ends destination, int time, int limit)
+  {
+    final List<Journey> found = backward(start, destination, time, limit, MAX_RIDES, 0);
+    return found.isEmpty() ? null : found.get(0);
+  }
+
+  /**
+   * The connections that leave last and still arrive by a time: one for each number of rides, if it leaves later than
+   * all with fewer.
+   *
+   * @param limit the earliest departure that counts.
+   * @param maxRides how many rides a connection has at most.
+   * @param worse how much worse than the best one a connection may be, with the cost of its changes.
+   * @return the connections, the best one first.
+   */
+  @NonNull
+  private List<Journey> backward(@NonNull Ends start, @NonNull Ends destination, int time, int limit, int maxRides,
+                                 int worse)
   {
     reset(NEG);
     final int[] access = new int[mStops];
@@ -463,8 +553,13 @@ final class OfflineRouter
     final int[] roundDeparture = new int[MAX_RIDES + 1];
     final int[] roundStop = new int[MAX_RIDES + 1];
     Arrays.fill(roundDeparture, NEG);
-    for (int k = 1; k <= MAX_RIDES; k++)
+    // The most that a departure comes to with the cost of its changes.
+    int most = NEG;
+    for (int k = 1; k <= maxRides; k++)
     {
+      final int cost = (k - 1) * CHANGE_COST_S;
+      if (most != NEG)
+        bound = Math.max(bound, most - worse + cost - 1);
       final int queued = queuePatterns(false);
       if (queued == 0)
         break;
@@ -503,6 +598,7 @@ final class OfflineRouter
               {
                 roundDeparture[k] = departure - access[s];
                 roundStop[k] = s;
+                most = Math.max(most, roundDeparture[k] - cost);
                 bound = roundDeparture[k];
               }
             }
@@ -553,22 +649,15 @@ final class OfflineRouter
       System.arraycopy(mMarkedNext, 0, mMarked, 0, mStops);
     }
 
-    int bestRound = -1;
-    long bestScore = Long.MIN_VALUE;
-    for (int k = 1; k <= MAX_RIDES; k++)
+    final List<Journey> journeys = new ArrayList<>();
+    for (int k = 1; k <= maxRides; k++)
     {
-      if (roundDeparture[k] == NEG)
+      if (roundDeparture[k] == NEG || roundDeparture[k] - (k - 1) * CHANGE_COST_S < most - worse)
         continue;
-      final long score = roundDeparture[k] - (long) (k - 1) * CHANGE_PENALTY_S;
-      if (score > bestScore)
-      {
-        bestScore = score;
-        bestRound = k;
-      }
+      journeys.add(backwardJourney(k, roundStop[k], access[roundStop[k]]));
     }
-    if (bestRound < 0)
-      return null;
-    return backwardJourney(bestRound, roundStop[bestRound], access[roundStop[bestRound]]);
+    Collections.sort(journeys, (a, b) -> Integer.compare(weighedDeparture(b), weighedDeparture(a)));
+    return journeys;
   }
 
   private void reset(int empty)

@@ -49,8 +49,9 @@ public class HvvConnectionsTest
   @Test
   public void aChangeHasToSaveSomeMinutes()
   {
-    assertEquals("AB", order(false, plan("B", 5, 33, 1), plan("A", 5, 35, 0)));
-    assertEquals("BA", order(false, plan("A", 5, 35, 0), plan("B", 5, 30, 1)));
+    assertEquals("AB", order(false, plan("B", 5, 33, 1), plan("A", 5, 42, 0)));
+    assertEquals("BA", order(false, plan("A", 5, 47, 0), plan("B", 5, 33, 1)));
+    assertEquals("AB", order(false, plan("B", 5, 30, 2), plan("A", 5, 48, 0)));
   }
 
   @Test
@@ -63,7 +64,7 @@ public class HvvConnectionsTest
   public void whoHasToBeThereByATimeLeavesAsLateAsTheyCan()
   {
     assertEquals("CBA", order(true, plan("A", 10, 40, 0), plan("B", 20, 58, 0), plan("C", 25, 55, 0)));
-    assertEquals("AB", order(true, plan("B", 22, 58, 1), plan("A", 20, 50, 0)));
+    assertEquals("AB", order(true, plan("B", 28, 58, 1), plan("A", 20, 50, 0)));
   }
 
   @Test

@@ -43,8 +43,6 @@ public final class HvvConnections
   public static final int MAX_CONNECTIONS = 4;
   /** A connection that left longer ago than this is not picked on its own. */
   private static final long PICK_SLACK_MS = 60_000;
-  /** A connection with one change more has to be this much faster to be better. */
-  private static final long CHANGE_COST_MS = 3 * 60_000;
   /** Following can start this long before a connection leaves. It keeps the position on for all that time. */
   private static final long MAX_START_AHEAD_MS = 60 * 60_000L;
   /** The servers aren't asked again for this long, even if they only know connections that have left. */
@@ -638,7 +636,7 @@ public final class HvvConnections
 
   /**
    * Sorts connections so that the best one comes first. It is the one that gets there first, or the one that leaves
-   * last if the user wants to be there by a time. A change has to save some minutes to be worth it, and of two that
+   * last if the user wants to be there by a time. A change counts as {@link GtiRoute#CHANGE_COST_MS}, and of two that
    * are equally good, the one that leaves later wins. Those that nobody can take anymore come last.
    */
   @VisibleForTesting
@@ -650,25 +648,11 @@ public final class HvvConnections
       final int byChance = Boolean.compare(canTake(b.getWhole(), now), canTake(a.getWhole(), now));
       if (byChance != 0)
         return byChance;
-      final int byStart = Long.compare(startOf(b), startOf(a));
-      final int byEnd = Long.compare(endOf(a), endOf(b));
+      final int byStart = Long.compare(b.getWeighedStart(), a.getWeighedStart());
+      final int byEnd = Long.compare(a.getWeighedEnd(), b.getWeighedEnd());
       return arriveBy || byEnd == 0 ? byStart : byEnd;
     });
     return sorted;
-  }
-
-  /** When the user has to leave, some minutes earlier for each change. One without times is the worst. */
-  private static long startOf(@NonNull HvvPlan plan)
-  {
-    final long start = plan.getWhole().getStartMillis();
-    return start == GtiLeg.UNKNOWN_TIME ? Long.MIN_VALUE : start - plan.getChanges() * CHANGE_COST_MS;
-  }
-
-  /** When the user is there, some minutes later for each change. One without times is the worst. */
-  private static long endOf(@NonNull HvvPlan plan)
-  {
-    final long end = plan.getWhole().getEndMillis();
-    return end == GtiLeg.UNKNOWN_TIME ? Long.MAX_VALUE : end + plan.getChanges() * CHANGE_COST_MS;
   }
 
   /** Whether a connection runs and hasn't left yet. */

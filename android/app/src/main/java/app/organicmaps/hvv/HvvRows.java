@@ -32,6 +32,8 @@ import java.util.List;
 final class HvvRows
 {
   private static final int MAX_BADGES = 5;
+  /** A walk to a stop or from one is told along with the lines if it takes this long. */
+  private static final int LONG_WALK_MIN = 10;
   /** A connection that left longer ago than this gets no "in … min". */
   private static final long DEPARTED_SLACK_MS = 60_000;
   /** A connection that leaves later than this gets its time alone. */
@@ -50,8 +52,8 @@ final class HvvRows
   private HvvRows() {}
 
   /**
-   * A row for one connection: its lines, when the user is there, how soon they set off, and a sign if a ride is
-   * disrupted. All of it fits into one line, unless there are many changes.
+   * A row for one connection: its lines and long walks, when the user is there, how soon they set off, and a sign if a
+   * ride is disrupted. All of it fits into one line, unless there are many changes.
    *
    * @param selected whether the connection is the one on the map. Its row is tinted.
    * @param expanded whether its legs are listed under it. The chevron shows it.
@@ -69,15 +71,24 @@ final class HvvRows
     final ImageView chevron = row.findViewById(R.id.hvv_connection_chevron);
 
     final List<GtiLeg> rides = route.getRides();
-    for (int i = 0; i < Math.min(rides.size(), MAX_BADGES); i++)
+    int lines = 0;
+    for (GtiLeg leg : route.getLegs())
     {
-      final GtiLeg ride = rides.get(i);
-      final String line = ride.getLine();
-      if (line == null)
-        continue;
-      final TextView badge = (TextView) inflater.inflate(R.layout.hvv_line_badge, parts, false);
-      HvvUi.styleBadge(badge, line, HvvUi.colorOf(ride, line));
-      parts.addView(badge, parts.indexOfChild(summary));
+      final String line = leg.getLine();
+      TextView badge = null;
+      if (leg.isRide() && line != null && ++lines <= MAX_BADGES)
+      {
+        badge = (TextView) inflater.inflate(R.layout.hvv_line_badge, parts, false);
+        HvvUi.styleBadge(badge, line, HvvUi.colorOf(leg, line));
+      }
+      else if (!rides.isEmpty() && "FOOTPATH".equals(leg.getType()) && leg.getDurationMinutes() >= LONG_WALK_MIN)
+      {
+        badge = (TextView) inflater.inflate(R.layout.hvv_walk_badge, parts, false);
+        badge.setText(HvvTripText.minutesText(context, leg.getDurationMinutes()));
+        badge.setContentDescription(context.getString(R.string.hvv_leg_walk, leg.getDurationMinutes()));
+      }
+      if (badge != null)
+        parts.addView(badge, parts.indexOfChild(summary));
     }
     // The sources suggest a connection on foot only when the place is close by.
     final ImageView walk = row.findViewById(R.id.hvv_connection_walk);

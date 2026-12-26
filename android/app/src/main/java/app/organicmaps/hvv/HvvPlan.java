@@ -51,6 +51,18 @@ final class HvvPlan
     return mChanges;
   }
 
+  /** See {@link GtiRoute#getWeighedEnd}. */
+  long getWeighedEnd()
+  {
+    return GtiRoute.weighedEnd(mWhole, mChanges);
+  }
+
+  /** See {@link GtiRoute#getWeighedStart}. */
+  long getWeighedStart()
+  {
+    return GtiRoute.weighedStart(mWhole, mChanges);
+  }
+
   /** The stop that the known way ends at, or null if it leads to the goal. */
   @Nullable
   TransitSource.Destination getOpenEnd()

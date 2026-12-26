@@ -138,7 +138,7 @@ public class GermanyTest
         + "\"lon\":9.991,\"scheduledArrival\":\"2026-12-11T12:13:00Z\",\"arrival\":\"2026-12-11T12:18:00Z\","
         + "\"scheduledDeparture\":\"2026-12-11T12:15:00Z\",\"departure\":\"2026-12-11T12:20:00Z\"}]}"
         + "]}]}");
-    final List<GtiRoute> routes = TransitousSource.parseRoutes(plan, 4, "Hannover", "en");
+    final List<GtiRoute> routes = TransitousSource.parseRoutes(plan, 4, false, "Hannover", "en");
     final GtiLeg leg = routes.get(0).getLegs().get(0);
     check("ICE 1003".equals(leg.getLine()) && "TRAIN".equals(leg.getType()) && "Platform 7".equals(leg.getPlatform())
               && leg.getDepartureDelayMinutes() == 5 && "20261211_ICE1003".equals(leg.getTripId())
@@ -150,9 +150,13 @@ public class GermanyTest
         new TransitSource.Destination("48.14000,11.56000", 48.14, 11.56, "München", false);
     String query =
         TransitousSource.planQuery(TransitSource.Start.atPoint(53.553, 10.007), munich, 4, TransitSource.Options.NOW);
-    check(query.equals("v6/plan?fromPlace=53.553000,10.007000&toPlace=48.140000,11.560000&numItineraries=4"
+    check(query.equals("v6/plan?fromPlace=53.553000,10.007000&toPlace=48.140000,11.560000&numItineraries=8"
                        + "&detailedTransfers=true&useRoutedTransfers=true"),
-          "leaving now from a point: " + query);
+          "leaving now from a point, with more connections than needed to pick from: " + query);
+    query = TransitousSource.walkQuery(TransitSource.Start.atPoint(53.553, 10.007), munich);
+    check(query.equals("&maxPreTransitTime=1250&maxPostTransitTime=1250"), "1.5 km on foot: " + query);
+    query = TransitousSource.walkQuery(TransitSource.Start.atPoint(48.15, 11.56), munich);
+    check(query.endsWith("&maxPostTransitTime=1250&maxDirectTime=3600"), "or an hour all the way: " + query);
     final long at = Instant.parse("2026-12-12T08:30:00Z").toEpochMilli() + 456;
     query = TransitousSource.planQuery(TransitSource.Start.atPoint(53.553, 10.007), munich, 4,
                                        new TransitSource.Options(at, true, true));

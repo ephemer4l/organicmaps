@@ -200,16 +200,12 @@ final class CitySource implements TransitSource
       if (route != null)
         routes.add(route);
     }
-    Collections.sort(routes, (a, b) -> Long.compare(a.getStartMillis(), b.getStartMillis()));
-    // The last ones are the best for arriving in time.
-    while (routes.size() > count)
-      routes.remove(options.mArriveBy ? 0 : routes.size() - 1);
-    addWalk(routes, from, to, count, options, time);
-    return HvvTracks.onStreets(routes);
+    addWalk(routes, from, to, options, time);
+    return HvvTracks.onStreets(GtiRoute.pickBest(routes, count, options.mArriveBy));
   }
 
-  /** Adds the walk all the way if nobody gets there sooner. */
-  private void addWalk(@NonNull List<GtiRoute> routes, @NonNull Start from, @NonNull Destination to, int count,
+  /** Adds the walk all the way if it is as good as the best connection. */
+  private void addWalk(@NonNull List<GtiRoute> routes, @NonNull Start from, @NonNull Destination to,
                        @NonNull Options options, long time)
   {
     if (from.mStopId != null || routes.isEmpty())
@@ -219,8 +215,8 @@ final class CitySource implements TransitSource
     long latest = Long.MIN_VALUE;
     for (GtiRoute route : routes)
     {
-      earliest = Math.min(earliest, route.getEndMillis());
-      latest = Math.max(latest, route.getStartMillis());
+      earliest = Math.min(earliest, route.getWeighedEnd());
+      latest = Math.max(latest, route.getWeighedStart());
     }
     final long straight = Math.round(line / getPlanningPace() * 1000);
     if (options.mArriveBy ? time - straight < latest : time + straight > earliest)
@@ -230,12 +226,9 @@ final class CitySource implements TransitSource
     if (walk.mSeconds == OfflineWalks.NO_WAY || (options.mArriveBy ? time - millis < latest : time + millis > earliest))
       return;
     final long begin = options.mArriveBy ? time - millis : time;
-    final GtiRoute route = new GtiRoute(
+    routes.add(new GtiRoute(
         Collections.singletonList(walkLeg("FOOTPATH", from.mStopName, to.mName, begin, walk.mSeconds, walk.mWay)),
-        walk.mSeconds / 60);
-    routes.add(options.mArriveBy ? routes.size() : 0, route);
-    if (routes.size() > count)
-      routes.remove(options.mArriveBy ? 0 : routes.size() - 1);
+        walk.mSeconds / 60));
   }
 
   /** The rides with the walks in between, or null if the user can't get to them or doesn't want one of them. */

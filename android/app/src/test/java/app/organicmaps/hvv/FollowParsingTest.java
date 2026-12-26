@@ -50,7 +50,7 @@ public class FollowParsingTest
   {
     // Transitous: stops, trips and walks.
     final List<GtiRoute> routes =
-        TransitousSource.parseRoutes(new JSONObject(read("plan_follow.json")), 4, "Alsterhaus", "de");
+        TransitousSource.parseRoutes(new JSONObject(read("plan_follow.json")), 4, false, "Alsterhaus", "de");
     check(routes.size() == 2, "two connections");
     final GtiRoute first = routes.get(0);
     check(first.getLegs().size() == 3, "walk, ride, walk");

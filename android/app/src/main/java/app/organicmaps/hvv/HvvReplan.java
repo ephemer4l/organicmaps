@@ -65,8 +65,8 @@ final class HvvReplan
   private HvvReplan() {}
 
   /**
-   * Picks the connection that arrives first among those that the search from the board found and that the user can
-   * still catch. One that is the rest of the planned connection again is no other.
+   * Picks the best one of the connections that the search from the board found and that the user can still catch. One
+   * that is the rest of the planned connection again is no other.
    *
    * @param ride the ride the user is on.
    * @param planned the rides of the planned connection from the one the user is on.
@@ -121,9 +121,9 @@ final class HvvReplan
   }
 
   /**
-   * Picks the connection that arrives first among those that a search from where the user is found and that don't set
-   * off before now. The source thinks the ride the user is heading for can still be caught if it offers that ride at
-   * its time again, so such a connection is no other.
+   * Picks the best one of the connections that a search from where the user is found and that don't set off before now.
+   * The source thinks the ride the user is heading for can still be caught if it offers that ride at its time again,
+   * so such a connection is no other.
    *
    * @param ridesLeft the rides of the planned connection from the one the user is on or heading for.
    * @return the connection, or null if there is no other.
@@ -267,19 +267,11 @@ final class HvvReplan
     return a.getLine() != null && b.getLine() != null && OfflineRide.isSameLine(a.getLine(), b.getLine());
   }
 
-  /** Earlier arrival wins, and fewer changes at the same arrival. */
+  /** An earlier arrival wins, but each change has to save some time. */
   private static boolean isBetter(@NonNull GtiRoute route, @NonNull GtiRoute than)
   {
-    final long end = sortKey(route.getEndMillis());
-    final long thanEnd = sortKey(than.getEndMillis());
-    if (end != thanEnd)
-      return end < thanEnd;
-    return route.getChanges() < than.getChanges();
-  }
-
-  private static long sortKey(long time)
-  {
-    return time == GtiLeg.UNKNOWN_TIME ? Long.MAX_VALUE : time;
+    final int byEnd = Long.compare(route.getWeighedEnd(), than.getWeighedEnd());
+    return byEnd != 0 ? byEnd < 0 : route.getChanges() < than.getChanges();
   }
 
   private static boolean isClose(long a, long b)

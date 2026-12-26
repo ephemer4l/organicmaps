@@ -95,7 +95,8 @@ public class TransitousSourceTest
     List<GtiDeparture> en = TransitousSource.parseDepartures(new JSONObject(read("stoptimes.json")), now, 120, "en");
     check("Platform 1".equals(en.get(0).getPlatform()), "English platform word");
 
-    List<GtiRoute> routes = TransitousSource.parseRoutes(new JSONObject(read("plan.json")), 4, "Rathausmarkt", "de");
+    List<GtiRoute> routes =
+        TransitousSource.parseRoutes(new JSONObject(read("plan.json")), 4, false, "Rathausmarkt", "de");
     check(routes.size() == 2, "two connections, the slow walk left out");
     check(types(routes.get(0)).equals("[FOOTPATH, S1/TRAIN]") && routes.get(0).isCancelled(),
           "first leaves first and is cancelled: " + types(routes.get(0)));
@@ -123,13 +124,15 @@ public class TransitousSourceTest
     check(Arrays.toString(d.mColors).equals("[null, #0072BC, null, #E2001A]"),
           "map colours " + Arrays.toString(d.mColors));
 
-    List<GtiRoute> close = TransitousSource.parseRoutes(new JSONObject(read("plan_close.json")), 4, "Kiosk", "de");
-    check(close.size() == 2 && close.get(0).getRides().isEmpty()
+    List<GtiRoute> close =
+        TransitousSource.parseRoutes(new JSONObject(read("plan_close.json")), 4, false, "Kiosk", "de");
+    check(close.size() == 1 && close.get(0).getRides().isEmpty()
               && "Kiosk".equals(close.get(0).getLegs().get(0).getToName()),
-          "a quicker walk comes first and ends at the place's name");
-    List<GtiRoute> capped = TransitousSource.parseRoutes(new JSONObject(read("plan_close.json")), 1, "Kiosk", "de");
-    check(capped.size() == 1 && capped.get(0).getRides().isEmpty(), "the cap keeps the walk");
-    check(TransitousSource.parseRoutes(new JSONObject(read("plan_none.json")), 4, "x", "de").isEmpty(),
+          "nobody takes longer than on foot, and the walk ends at the place's name");
+    List<GtiRoute> capped =
+        TransitousSource.parseRoutes(new JSONObject(read("plan.json")), 1, false, "Rathausmarkt", "de");
+    check(capped.size() == 1 && !capped.get(0).isCancelled(), "the cap keeps the one that runs");
+    check(TransitousSource.parseRoutes(new JSONObject(read("plan_none.json")), 4, false, "x", "de").isEmpty(),
           "no connection");
 
     check(TransitousSource.parseColor("0072BC") == 0xFF0072BC && TransitousSource.parseColor("#e2001a") == 0xFFE2001A

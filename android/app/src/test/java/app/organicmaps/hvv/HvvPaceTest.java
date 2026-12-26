@@ -174,14 +174,17 @@ public class HvvPaceTest
           "MOTIS");
     try
     {
-      final String json = GtiClient.withPace(new org.json.JSONObject(), -1).toString();
-      check(json.equals("{\"penalties\":[{\"name\":\"AnyHandicap\",\"value\":\"-1\"}]}")
-                || json.equals("{\"penalties\":[{\"value\":\"-1\",\"name\":\"AnyHandicap\"}]}"),
-            "GTI's penalty: " + json);
+      final org.json.JSONArray words = GtiClient.withTaste(new org.json.JSONObject(), -1).getJSONArray("penalties");
+      final StringBuilder text = new StringBuilder();
+      for (int i = 0; i < words.length(); i++)
+        text.append(words.getJSONObject(i).getString("name")).append(words.getJSONObject(i).getString("value"));
+      check(text.toString().equals("ChangeEvent8Walker0AnyHandicap-1"), "GTI's penalties: " + text);
+      check(GtiClient.withTaste(new org.json.JSONObject(), 0).getJSONArray("penalties").length() == 2,
+            "none for the usual pace");
     }
-    catch (GtiException e)
+    catch (GtiException | org.json.JSONException e)
     {
-      check(false, "GTI's penalty");
+      check(false, "GTI's penalties");
     }
     check(GtiClient.paceWord() == 0, "none for the usual pace");
   }

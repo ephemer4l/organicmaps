@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A long walk among the lines of a connection. -->
+<TextView
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="wrap_content"
+  android:layout_height="wrap_content"
+  android:layout_marginEnd="@dimen/margin_quarter"
+  android:gravity="center_vertical"
+  android:singleLine="true"
+  android:textAppearance="@style/MwmTextAppearance.Body3"
+  app:drawableStartCompat="@drawable/ic_20px_route_planning_walk"
+  app:drawableTint="?iconTint"
+  tools:text="18 min" />

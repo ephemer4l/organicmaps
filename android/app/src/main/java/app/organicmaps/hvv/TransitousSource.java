@@ -113,10 +113,12 @@ final class TransitousSource implements TransitSource
       throws GtiException
   {
     // The language is for the notices about disruptions. Few of them come in English.
-    final String query = planQuery(from, to, count, options) + paceQuery(getPlanningPace()) + "&language=" + mLanguage;
+    final String query = planQuery(from, to, count, options) + walkQuery(from, to) + paceQuery(getPlanningPace())
+                       + "&language=" + mLanguage;
     try
     {
-      return HvvTracks.onStreets(parseRoutes(new JSONObject(get(query)), count, to.mName, mLanguage));
+      return HvvTracks.onStreets(
+          parseRoutes(new JSONObject(get(query)), count, options.mArriveBy, to.mName, mLanguage));
     }
     catch (JSONException e)
     {
@@ -138,12 +140,32 @@ final class TransitousSource implements TransitSource
                        + paceQuery(getPlanningPace()) + "&language=" + mLanguage;
     try
     {
-      return HvvTracks.onStreets(parseRoutes(new JSONObject(get(query)), count, to.mName, mLanguage));
+      return HvvTracks.onStreets(
+          parseRoutes(new JSONObject(get(query)), count, options.mArriveBy, to.mName, mLanguage));
     }
     catch (JSONException e)
     {
       throw unreadable(e);
     }
+  }
+
+  /** How long the user walks to a stop or from one at most, in seconds. The server's own limit is 15 minutes. */
+  private static long maxToStop()
+  {
+    return Math.round(OfflineSource.MAX_TO_STOP_M / HvvPace.get());
+  }
+
+  /** The part of a plan request that says how far the user walks. It also asks for walks all the way up to an hour. */
+  @VisibleForTesting
+  @NonNull
+  static String walkQuery(@NonNull Start from, @NonNull Destination to)
+  {
+    final long max = maxToStop();
+    final double meters = HvvDepartures.distanceMeters(from.mLat, from.mLon, to.mLat, to.mLon);
+    final boolean isWalkable =
+        !Double.isNaN(meters) && OfflineSource.walkSeconds(meters) <= OfflineSource.LONGEST_WALK_S;
+    return "&maxPreTransitTime=" + max + "&maxPostTransitTime=" + max
+  + (isWalkable ? "&maxDirectTime=" + OfflineSource.LONGEST_WALK_S : "");
   }
 
   /** The part of a plan request that puts the user on their bicycle, and on trains that take it along. */
@@ -156,10 +178,13 @@ final class TransitousSource implements TransitSource
     final double speed = Math.round(42 * pace) / 10.0;
     final String toStop = "&preTransitModes=BIKE&maxPreTransitTime=" + max + "&cyclingSpeed=" + speed;
     return takesBike ? toStop + "&postTransitModes=BIKE&maxPostTransitTime=" + max + "&requireBikeTransport=true"
-                     : toStop;
+                     : toStop + "&maxPostTransitTime=" + maxToStop();
   }
 
-  /** The plan request for a search. Routed transfers make the walks between two stops follow the paths as well. */
+  /**
+   * The plan request for a search. Routed transfers make the walks between two stops follow the paths as well. The
+   * server doesn't know what a change is worth, so it is asked for more connections than needed to pick from.
+   */
   @VisibleForTesting
   @NonNull
   static String planQuery(@NonNull Start from, @NonNull Destination to, int count, @NonNull Options options)
@@ -168,7 +193,7 @@ final class TransitousSource implements TransitSource
     final StringBuilder query = new StringBuilder("v6/plan?fromPlace=");
     query.append(from.mStopId != null ? encode(from.mStopId) : latLon(from.mLat, from.mLon));
     query.append("&toPlace=").append(latLon(to.mLat, to.mLon));
-    query.append("&numItineraries=").append(count).append("&detailedTransfers=true&useRoutedTransfers=true");
+    query.append("&numItineraries=").append(2 * count).append("&detailedTransfers=true&useRoutedTransfers=true");
     if (options.mTimeMillis != 0)
     {
       final String time = Instant.ofEpochMilli(options.mTimeMillis).truncatedTo(ChronoUnit.SECONDS).toString();
@@ -309,14 +334,16 @@ final class TransitousSource implements TransitSource
   }
 
   /**
-   * Reads a plan answer as connections in the order they leave. A walk all the way comes first when it arrives no
-   * later than the earliest of them.
+   * Reads the best connections of a plan answer, in the order they leave. A walk all the way comes first when it is as
+   * good as the best of them, and a connection that takes longer than walking is left out.
    */
   @VisibleForTesting
   @NonNull
-  static List<GtiRoute> parseRoutes(@NonNull JSONObject response, int maxRoutes, @Nullable String destName,
-                                    @NonNull String language)
+  static List<GtiRoute> parseRoutes(@NonNull JSONObject response, int maxRoutes, boolean arriveBy,
+                                    @Nullable String destName, @NonNull String language)
   {
+    final JSONArray direct = response.optJSONArray("direct");
+    final GtiRoute walk = direct == null ? null : parseItinerary(direct.optJSONObject(0), destName, language);
     final List<GtiRoute> routes = new ArrayList<>();
     final JSONArray itineraries = response.optJSONArray("itineraries");
     if (itineraries != null)
@@ -324,23 +351,19 @@ final class TransitousSource implements TransitSource
       for (int i = 0; i < itineraries.length(); i++)
       {
         final GtiRoute route = parseItinerary(itineraries.optJSONObject(i), destName, language);
-        if (route != null)
+        if (route != null && (walk == null || route.getDurationMinutes() < walk.getDurationMinutes()))
           routes.add(route);
       }
     }
-    Collections.sort(routes, (a, b) -> Long.compare(sortKey(a.getStartMillis()), sortKey(b.getStartMillis())));
-    while (routes.size() > maxRoutes)
-      routes.remove(routes.size() - 1);
-
-    final JSONArray direct = response.optJSONArray("direct");
-    final GtiRoute walk = direct == null ? null : parseItinerary(direct.optJSONObject(0), destName, language);
-    if (walk != null && (routes.isEmpty() || sortKey(walk.getEndMillis()) <= earliestEnd(routes)))
+    if (walk != null)
     {
-      routes.add(0, walk);
-      if (routes.size() > maxRoutes)
-        routes.remove(routes.size() - 1);
+      boolean isBest = true;
+      for (GtiRoute route : routes)
+        isBest &= GtiRoute.compare(walk, route, arriveBy) <= 0;
+      if (isBest)
+        routes.add(0, walk);
     }
-    return routes;
+    return GtiRoute.pickBest(routes, maxRoutes, arriveBy);
   }
 
   @Nullable
@@ -760,19 +783,6 @@ final class TransitousSource implements TransitSource
     if (scheduled == GtiLeg.UNKNOWN_TIME || actual == GtiLeg.UNKNOWN_TIME)
       return 0;
     return (int) ((actual - scheduled) / 1000);
-  }
-
-  private static long sortKey(long time)
-  {
-    return time == GtiLeg.UNKNOWN_TIME ? Long.MAX_VALUE : time;
-  }
-
-  private static long earliestEnd(@NonNull List<GtiRoute> routes)
-  {
-    long earliest = Long.MAX_VALUE;
-    for (GtiRoute route : routes)
-      earliest = Math.min(earliest, sortKey(route.getEndMillis()));
-    return earliest;
   }
 
   @NonNull

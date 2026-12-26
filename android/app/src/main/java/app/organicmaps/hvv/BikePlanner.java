@@ -155,12 +155,13 @@ final class BikePlanner
         takes ? new OfflineWalks(table, tools.mBikeWays.asFinder(after, DISLIKE), next.mLat, next.mLon,
                                  stationsNear(table, next.mLat, next.mLon, true, after), false)
               : new OfflineWalks(table, tools.mWalks, next.mLat, next.mLon,
-                                 OfflineSource.destinationEnds(table, next.mLat, next.mLon), false);
+                                 OfflineSource.destinationEnds(table, next.mLat, next.mLon, OfflineSource.REACH_M),
+                                 false);
     final OfflineRouter router = new OfflineRouter(table, view);
     if (takes)
       router.takeBike();
-    final List<OfflineRouter.Journey> journeys =
-        OfflineSource.search(router, access, egress, OfflineSource.seconds(view, time), JOURNEYS, options.mArriveBy);
+    final List<OfflineRouter.Journey> journeys = OfflineSource.search(
+        router, access, egress, OfflineSource.seconds(view, time), JOURNEYS, Integer.MAX_VALUE, options.mArriveBy);
 
     final List<HvvPlan> plans = new ArrayList<>();
     final List<TransitSource> sources = new ArrayList<>();
@@ -414,13 +415,22 @@ final class BikePlanner
     return HvvPlanner.Result.found(plans, null, Collections.singletonList(found.mSource));
   }
 
-  /** The ways that no other one beats, as many as other searches show: the first ones, or the last ones in time. */
+  /** The ways that no other one beats, as many as other searches show. The best ones stay. */
   @NonNull
   private static List<HvvPlan> pick(@NonNull List<HvvPlan> plans, @NonNull TransitSource.Options options)
   {
     final List<HvvPlan> best = HvvPlanner.worthTaking(plans);
     while (best.size() > HvvConnections.MAX_CONNECTIONS)
-      best.remove(options.mArriveBy ? 0 : best.size() - 1);
+    {
+      HvvPlan worst = best.get(0);
+      for (HvvPlan plan : best)
+      {
+        if (options.mArriveBy ? plan.getWeighedStart() < worst.getWeighedStart()
+                              : plan.getWeighedEnd() > worst.getWeighedEnd())
+          worst = plan;
+      }
+      best.remove(worst);
+    }
     return best;
   }
 
@@ -561,15 +571,16 @@ final class BikePlanner
                                  @NonNull TransitSource.Options options, long time, @NonNull String language)
   {
     final OfflineTimetable.DayView view = table.dayView(OfflineTimetable.dayOf(time));
-    final OfflineWalks access =
-        new OfflineWalks(table, walks, start.mLat, start.mLon, OfflineSource.startEnds(table, start), true);
+    final OfflineWalks access = new OfflineWalks(table, walks, start.mLat, start.mLon,
+                                                 OfflineSource.startEnds(table, start, OfflineSource.REACH_M), true);
     final OfflineWalks egress =
-        new OfflineWalks(table, walks, to.mLat, to.mLon, OfflineSource.destinationEnds(table, to.mLat, to.mLon), false);
+        new OfflineWalks(table, walks, to.mLat, to.mLon,
+                         OfflineSource.destinationEnds(table, to.mLat, to.mLon, OfflineSource.REACH_M), false);
     final OfflineRouter router = new OfflineRouter(table, view);
     router.takeBike();
     final List<GtiRoute> routes = new ArrayList<>();
-    for (OfflineRouter.Journey journey :
-         OfflineSource.search(router, access, egress, OfflineSource.seconds(view, time), JOURNEYS, options.mArriveBy))
+    for (OfflineRouter.Journey journey : OfflineSource.search(router, access, egress, OfflineSource.seconds(view, time),
+                                                              JOURNEYS, Integer.MAX_VALUE, options.mArriveBy))
       routes.add(OfflineSource.toRoute(table, view, journey, access, egress, start, to, language));
     return routes;
   }

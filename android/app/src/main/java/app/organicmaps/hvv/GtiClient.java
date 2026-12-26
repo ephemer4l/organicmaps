@@ -41,8 +41,11 @@ public final class GtiClient
   private static final int CONNECT_TIMEOUT_MS = 10_000;
   private static final int READ_TIMEOUT_MS = 15_000;
   private static final int HTTP_TOO_MANY_REQUESTS = 429;
-  /** Whether GTI takes a word for the user's pace, which it does as long as it hasn't refused one. */
-  private static volatile boolean sTakesPace = true;
+  /** GTI's words for changing "ungern" and for walking "gern". Its usual ones are 4 and 1. */
+  private static final String CHANGE_WORD = "8";
+  private static final String WALK_WORD = "0";
+  /** Whether GTI takes words for what the user likes, which it does as long as it hasn't refused them. */
+  private static volatile boolean sTakesWords = true;
 
   @NonNull
   private final String mUser;
@@ -130,27 +133,26 @@ public final class GtiClient
   }
 
   /**
-   * The same with the walks timed for the user's own pace. If GTI doesn't take the word for it, the connections are
-   * those for the usual pace, now and later on.
+   * The same for somebody who would rather walk than change, with the walks timed for their own pace. If GTI doesn't
+   * take the words for that, the connections are those that everybody gets, now and later on.
    */
   @WorkerThread
   @NonNull
-  List<GtiRoute> getRoutesAtPace(@NonNull GtiPlace start, @NonNull GtiPlace dest, int count,
-                                 @NonNull TransitSource.Options options) throws GtiException
+  List<GtiRoute> getRoutesToTaste(@NonNull GtiPlace start, @NonNull GtiPlace dest, int count,
+                                  @NonNull TransitSource.Options options) throws GtiException
   {
-    final int word = paceWord();
-    if (word == 0)
+    if (!sTakesWords)
       return getRoutes(start, dest, count, options);
     try
     {
-      return parseRoutes(call("getRoute", withPace(routeRequest(start, dest, count, options), word)), count);
+      return parseRoutes(call("getRoute", withTaste(routeRequest(start, dest, count, options), paceWord())), count);
     }
     catch (GtiException e)
     {
       if (e.getKind() != GtiException.Kind.SERVER)
         throw e;
       final List<GtiRoute> routes = getRoutes(start, dest, count, options);
-      sTakesPace = false;
+      sTakesWords = false;
       return routes;
     }
   }
@@ -158,19 +160,21 @@ public final class GtiClient
   /** GTI's word for the pace that connections are searched for. */
   static int paceWord()
   {
-    return sTakesPace ? HvvPace.toGti(HvvPace.get()) : 0;
+    return sTakesWords ? HvvPace.toGti(HvvPace.get()) : 0;
   }
 
   @VisibleForTesting
   @NonNull
-  static JSONObject withPace(@NonNull JSONObject request, int word) throws GtiException
+  static JSONObject withTaste(@NonNull JSONObject request, int pace) throws GtiException
   {
     try
     {
-      final JSONObject penalty = new JSONObject();
-      penalty.put("name", "AnyHandicap");
-      penalty.put("value", String.valueOf(word));
-      request.put("penalties", new JSONArray().put(penalty));
+      final JSONArray penalties = new JSONArray();
+      penalties.put(new JSONObject().put("name", "ChangeEvent").put("value", CHANGE_WORD));
+      penalties.put(new JSONObject().put("name", "Walker").put("value", WALK_WORD));
+      if (pace != 0)
+        penalties.put(new JSONObject().put("name", "AnyHandicap").put("value", String.valueOf(pace)));
+      request.put("penalties", penalties);
     }
     catch (JSONException e)
     {

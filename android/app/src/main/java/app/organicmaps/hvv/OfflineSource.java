@@ -21,15 +21,19 @@ import java.util.List;
 final class OfflineSource implements TransitSource
 {
   static final String ID = "offline";
-  /** Stops up to this many meters from a point can be walked to. */
-  static final double NEAR_M = 1000;
-  /** A point without a stop that near walks to its nearest few stops up to this far. */
-  static final double FAR_M = 3000;
-  static final int FAR_STOPS = 3;
+  /** Nobody walks further than this to a stop or from one, in meters along the way. */
+  static final double MAX_TO_STOP_M = 1500;
+  /** How far away in a straight line such a stop is, in meters. */
+  static final double REACH_M = MAX_TO_STOP_M / HvvTrip.DETOUR;
   /** Walking all the way is offered when it takes this long at most. */
   static final int MAX_WALK_S = 30 * 60;
+  /** A connection makes no sense if walking all the way is as fast. For longer walks than this, nobody looks. */
+  static final int LONGEST_WALK_S = 60 * 60;
+  /** A point without a stop that near walks to its nearest few stops up to this many meters. */
+  static final double FAR_M = 3000;
+  static final int FAR_STOPS = 3;
   /** A search is done again this often at most when the walks of what it found take another time than estimated. */
-  private static final int MAX_ROUNDS = 8;
+  private static final int MAX_ROUNDS = 12;
   /** A stop id from a ride names its stop only if the stop lies this close to where the ride had it. */
   private static final double SAME_STOP_M = 50;
   private static final String CREDIT_NAME = "hvv (dl-de/by-2-0)";
@@ -357,7 +361,7 @@ final class OfflineSource implements TransitSource
 
   /**
    * Plans the connections on a timetable. A walk all the way is offered too when it is as good as the best connection,
-   * and a connection that takes longer than that walk is left out.
+   * and a connection that takes longer than walking is left out.
    *
    * @param finder finds the ways to the first stop, from the last one, and all the way.
    * @param gone rides that are canceled or out of reach.
@@ -375,12 +379,16 @@ final class OfflineSource implements TransitSource
     final OfflineTimetable.DayView view = table.dayView(OfflineTimetable.dayOf(timeMillis));
     final int time = seconds(view, timeMillis);
 
+    // A stop that comes without a position has no walk from it.
+    final double distance = HvvDepartures.distanceMeters(from.mLat, from.mLon, to.mLat, to.mLon);
+    // Whoever has walked half of the way walks on.
+    final double reach = Double.isNaN(distance) ? REACH_M : Math.min(REACH_M, distance / 2);
     // From a platform, the walks to the others are the timetable's own.
     final boolean isPlatform = stopOf(table, from.mStopId, from.mLat, from.mLon) >= 0;
     final OfflineWalks access = new OfflineWalks(table, isPlatform ? OfflineWalks.NONE : finder, from.mLat, from.mLon,
-                                                 startEnds(table, from), true);
+                                                 startEnds(table, from, reach), true);
     final OfflineWalks egress =
-        new OfflineWalks(table, finder, to.mLat, to.mLon, destinationEnds(table, to.mLat, to.mLon), false);
+        new OfflineWalks(table, finder, to.mLat, to.mLon, destinationEnds(table, to.mLat, to.mLon, reach), false);
     final OfflineRouter router = new OfflineRouter(table, view);
     for (GtiLeg ride : gone)
     {
@@ -388,34 +396,31 @@ final class OfflineSource implements TransitSource
       if (match != null)
         router.skip(match.mInstance);
     }
-    final List<OfflineRouter.Journey> journeys = search(router, access, egress, time, count, options.mArriveBy);
-
-    // A stop that comes without a position has no walk from it.
-    final double distance = HvvDepartures.distanceMeters(from.mLat, from.mLon, to.mLat, to.mLon);
-    final OfflineWalks.Walk onFoot = !Double.isNaN(distance) && walkSeconds(distance) <= MAX_WALK_S
+    final OfflineWalks.Walk onFoot = !Double.isNaN(distance) && walkSeconds(distance) <= LONGEST_WALK_S
                                        ? OfflineWalks.between(finder, from.mLat, from.mLon, to.mLat, to.mLon)
                                        : null;
-    // Where nothing runs, a long way round is better than no answer.
-    final boolean canWalk = onFoot != null && onFoot.mSeconds != OfflineWalks.NO_WAY
-                         && (onFoot.mSeconds <= MAX_WALK_S || journeys.isEmpty());
-    final int walk = canWalk ? onFoot.mSeconds : Integer.MAX_VALUE;
+    final int walk = onFoot == null ? OfflineWalks.NO_WAY : onFoot.mSeconds;
+    final List<OfflineRouter.Journey> journeys =
+        search(router, access, egress, time, count, walk - 1, options.mArriveBy);
     final List<GtiRoute> routes = new ArrayList<>();
-    int earliestArrival = Integer.MAX_VALUE;
-    int latestDeparture = Integer.MIN_VALUE;
+    // With the cost of the changes on the way, since a walk has none.
+    long earliestEnd = Long.MAX_VALUE;
+    long latestStart = Long.MIN_VALUE;
     for (OfflineRouter.Journey journey : journeys)
     {
-      if (canWalk && journey.mArrival - journey.mDeparture >= walk)
-        continue;
-      routes.add(toRoute(table, view, journey, access, egress, from, to, language));
-      earliestArrival = Math.min(earliestArrival, journey.mArrival);
-      latestDeparture = Math.max(latestDeparture, journey.mDeparture);
+      final GtiRoute route = toRoute(table, view, journey, access, egress, from, to, language);
+      routes.add(route);
+      earliestEnd = Math.min(earliestEnd, route.getWeighedEnd());
+      latestStart = Math.max(latestStart, route.getWeighedStart());
     }
     // Nothing leaves earlier than the walk when leaving at a time, so it goes first in the list. Arriving by a time,
     // nothing leaves later than the walk, so it goes last. There the connections that leave last are the ones to keep.
-    if (canWalk)
+    // Where nothing runs, a long walk is better than no answer.
+    if (walk <= MAX_WALK_S || (walk != OfflineWalks.NO_WAY && routes.isEmpty()))
     {
       final int walkStart = options.mArriveBy ? time - walk : time;
-      final boolean asGood = options.mArriveBy ? walkStart >= latestDeparture : walkStart + walk <= earliestArrival;
+      final boolean asGood =
+          options.mArriveBy ? millis(view, walkStart) >= latestStart : millis(view, walkStart + walk) <= earliestEnd;
       if (asGood)
       {
         final List<GtiLeg> legs = new ArrayList<>();
@@ -423,18 +428,19 @@ final class OfflineSource implements TransitSource
         routes.add(options.mArriveBy ? routes.size() : 0, new GtiRoute(legs, walk / 60));
       }
     }
-    while (routes.size() > count)
-      routes.remove(options.mArriveBy ? 0 : routes.size() - 1);
-    return routes;
+    return routes.size() > count ? GtiRoute.pickBest(routes, count, options.mArriveBy) : routes;
   }
 
   /**
    * Searches with the walks as far as they are known, looks up the ones of what it finds, and does it again as long as
    * one of them takes another time than thought.
+   *
+   * @param maxSeconds how long a connection takes at most.
    */
   @NonNull
   static List<OfflineRouter.Journey> search(@NonNull OfflineRouter router, @NonNull OfflineWalks access,
-                                            @NonNull OfflineWalks egress, int time, int count, boolean arriveBy)
+                                            @NonNull OfflineWalks egress, int time, int count, int maxSeconds,
+                                            boolean arriveBy)
   {
     for (int round = 0;; round++)
     {
@@ -442,8 +448,8 @@ final class OfflineSource implements TransitSource
       final OfflineRouter.Ends end = egress.ends();
       if (start.mStops.length == 0 || end.mStops.length == 0)
         return Collections.emptyList();
-      final List<OfflineRouter.Journey> journeys =
-          arriveBy ? router.arrivingBy(start, end, time, count) : router.leavingAt(start, end, time, count);
+      final List<OfflineRouter.Journey> journeys = arriveBy ? router.arrivingBy(start, end, time, count, maxSeconds)
+                                                            : router.leavingAt(start, end, time, count, maxSeconds);
       if (round == MAX_ROUNDS)
         return journeys;
       boolean again = false;
@@ -460,26 +466,30 @@ final class OfflineSource implements TransitSource
   /**
    * The stops where a search begins, with the seconds the walk to each takes. A stop of this source's own begins right
    * at its platform, and anything else is a point. The walk may go on along a footpath to the next platform.
+   *
+   * @param reach how far away the stops may be, in meters.
    */
   @VisibleForTesting
   @NonNull
-  static OfflineRouter.Ends startEnds(@NonNull OfflineTimetable table, @NonNull Start from)
+  static OfflineRouter.Ends startEnds(@NonNull OfflineTimetable table, @NonNull Start from, double reach)
   {
     final int stop = stopOf(table, from.mStopId, from.mLat, from.mLon);
-    final OfflineRouter.Ends near =
-        stop >= 0 ? new OfflineRouter.Ends(new int[] {stop}, new int[] {0}) : pointEnds(table, from.mLat, from.mLon);
+    final OfflineRouter.Ends near = stop >= 0 ? new OfflineRouter.Ends(new int[] {stop}, new int[] {0})
+                                              : pointEnds(table, from.mLat, from.mLon, reach);
     return withFootpaths(table, near, true);
   }
 
   /**
    * The stops where the walk to a point can begin, with the seconds it takes. It may begin with a footpath from the
    * platform next to a stop near the point.
+   *
+   * @param reach how far away the stops may be, in meters.
    */
   @VisibleForTesting
   @NonNull
-  static OfflineRouter.Ends destinationEnds(@NonNull OfflineTimetable table, double lat, double lon)
+  static OfflineRouter.Ends destinationEnds(@NonNull OfflineTimetable table, double lat, double lon, double reach)
   {
-    return withFootpaths(table, pointEnds(table, lat, lon), false);
+    return withFootpaths(table, pointEnds(table, lat, lon, reach), false);
   }
 
   /**
@@ -493,6 +503,7 @@ final class OfflineSource implements TransitSource
   private static OfflineRouter.Ends withFootpaths(@NonNull OfflineTimetable table, @NonNull OfflineRouter.Ends ends,
                                                   boolean outwards)
   {
+    final double farthest = MAX_TO_STOP_M / HvvPace.get();
     final int[] best = new int[table.stopCount()];
     Arrays.fill(best, Integer.MAX_VALUE);
     for (int i = 0; i < ends.mStops.length; i++)
@@ -505,7 +516,8 @@ final class OfflineSource implements TransitSource
       {
         final int other = outwards ? table.mFootTo[f] : table.mFootInFrom[f];
         final int seconds = ends.mSeconds[i] + (outwards ? table.footSeconds(f) : table.footInSeconds(f));
-        best[other] = Math.min(best[other], seconds);
+        if (seconds <= farthest)
+          best[other] = Math.min(best[other], seconds);
       }
     }
     int count = 0;
@@ -574,7 +586,7 @@ final class OfflineSource implements TransitSource
 
   /** The stops that can be walked to from a point, with the seconds that takes. */
   @NonNull
-  private static OfflineRouter.Ends pointEnds(@NonNull OfflineTimetable table, double lat, double lon)
+  private static OfflineRouter.Ends pointEnds(@NonNull OfflineTimetable table, double lat, double lon, double reach)
   {
     if (Double.isNaN(lat) || Double.isNaN(lon))
       return new OfflineRouter.Ends(new int[0], new int[0]);
@@ -584,7 +596,7 @@ final class OfflineSource implements TransitSource
     for (int s = 0; s < count; s++)
     {
       distances[s] = HvvDepartures.distanceMeters(lat, lon, table.stopLat(s), table.stopLon(s));
-      if (distances[s] <= NEAR_M)
+      if (distances[s] <= reach)
         near++;
     }
     final int[] stops;
@@ -594,7 +606,7 @@ final class OfflineSource implements TransitSource
       int i = 0;
       for (int s = 0; s < count; s++)
       {
-        if (distances[s] <= NEAR_M)
+        if (distances[s] <= reach)
           stops[i++] = s;
       }
     }

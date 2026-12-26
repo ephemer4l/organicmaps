@@ -112,7 +112,7 @@ final class HvvPlanner
       mFinder = finder;
     }
 
-    /** The connection that gets there first if the user leaves at a time or later, or null. */
+    /** The connection that is best if the user leaves at a time or later, or null. */
     @Nullable
     Option leavingAt(long millis)
     {
@@ -121,7 +121,7 @@ final class HvvPlanner
       return firstAfter(millis);
     }
 
-    /** The connection that leaves last among those that get there by a time, or null. */
+    /** The connection that is best among those that get there by a time, or null. */
     @Nullable
     Option arrivingBy(long millis)
     {
@@ -146,9 +146,9 @@ final class HvvPlanner
       Option best = null;
       for (Option option : mFound)
       {
-        final long end = option.mRoute.getEndMillis();
-        if (end != GtiLeg.UNKNOWN_TIME && HvvTour.leavesAfter(option.mRoute, millis)
-            && (best == null || end < best.mRoute.getEndMillis()))
+        final GtiRoute route = option.mRoute;
+        if (route.getEndMillis() != GtiLeg.UNKNOWN_TIME && HvvTour.leavesAfter(route, millis)
+            && (best == null || route.getWeighedEnd() < best.mRoute.getWeighedEnd()))
           best = option;
       }
       return best;
@@ -162,7 +162,7 @@ final class HvvPlanner
       {
         final GtiRoute route = option.mRoute;
         if (route.getEndMillis() != GtiLeg.UNKNOWN_TIME && route.getEndMillis() <= millis && !route.isCancelled()
-            && (best == null || route.getStartMillis() > best.mRoute.getStartMillis()))
+            && (best == null || route.getWeighedStart() > best.mRoute.getWeighedStart()))
           best = option;
       }
       return best;
@@ -360,17 +360,7 @@ final class HvvPlanner
   {
     final List<HvvPlan> sorted = new ArrayList<>(plans);
     Collections.sort(sorted, (a, b) -> Long.compare(a.getWhole().getStartMillis(), b.getWhole().getStartMillis()));
-    final List<HvvPlan> kept = new ArrayList<>();
-    long earliestEnd = Long.MAX_VALUE;
-    for (int i = sorted.size() - 1; i >= 0; i--)
-    {
-      final long end = sorted.get(i).getWhole().getEndMillis();
-      if (end != GtiLeg.UNKNOWN_TIME && end >= earliestEnd)
-        continue;
-      kept.add(0, sorted.get(i));
-      if (end != GtiLeg.UNKNOWN_TIME)
-        earliestEnd = end;
-    }
-    return kept;
+    return GtiRoute.withoutBeaten(
+        sorted, (a, b) -> GtiRoute.isBeaten(a.getWhole(), a.getChanges(), b.getWhole(), b.getChanges()));
   }
 }

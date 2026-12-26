@@ -133,8 +133,9 @@ final class OfflineRide
         router.skip(match.mInstance);
     }
     final OfflineRouter.Ends start = ends(ready, time);
-    final OfflineWalks egress = new OfflineWalks(table, finder, to.mLat, to.mLon,
-                                                 OfflineSource.destinationEnds(table, to.mLat, to.mLon), false);
+    final OfflineWalks egress =
+        new OfflineWalks(table, finder, to.mLat, to.mLon,
+                         OfflineSource.destinationEnds(table, to.mLat, to.mLon, OfflineSource.REACH_M), false);
     OfflineRouter.Journey journey;
     do
     {
