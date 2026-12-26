@@ -41,6 +41,7 @@
 #include "indexer/feature_source.hpp"
 #include "indexer/feature_utils.hpp"
 #include "indexer/feature_visibility.hpp"
+#include "indexer/ftypes_matcher.hpp"
 #include "indexer/map_style_reader.hpp"
 #include "indexer/scales.hpp"
 #include "indexer/transliteration_loader.hpp"
@@ -72,6 +73,7 @@
 #include "std/target_os.hpp"
 
 #include <algorithm>
+#include <limits>
 
 using namespace location;
 using namespace routing;
@@ -186,6 +188,35 @@ bool HasHigherTrackSelectionPriority(Track::TrackSelectionInfo const & lhs, Trac
   if (lhs.IsRelation() != rhs.IsRelation())
     return !lhs.IsRelation();  // non-relation tracks has higher priority
   return lhs.m_squareDist < rhs.m_squareDist;
+}
+
+// The closest stop or station on the map with a name that comes from a timetable. The timetables put them some meters
+// next to where they are on the map, and add the city or the kind of the stop to some names.
+FeatureID FindStop(DataSource const & dataSource, m2::PointD const & point, std::string const & name)
+{
+  double constexpr kRadiusM = 300.0;
+  auto const & isStop = ftypes::IsPublicTransportStopChecker::Instance();
+  auto const & isStation = ftypes::IsRailwayStationChecker::Instance();
+
+  FeatureID found;
+  double foundM = std::numeric_limits<double>::max();
+  dataSource.ForEachInRect([&](FeatureType & ft)
+  {
+    if (!isStop(ft) && !isStation(ft))
+      return;
+    auto const stopName = ft.GetReadableName();
+    if (stopName.empty() || (name.find(stopName) == std::string::npos && stopName.find(name) == std::string::npos))
+      return;
+    // One with the very same name can be further away.
+    double const distanceM =
+        mercator::DistanceOnEarth(feature::GetCenter(ft), point) + (stopName == name ? 0.0 : kRadiusM);
+    if (distanceM < foundM)
+    {
+      found = ft.GetID();
+      foundM = distanceM;
+    }
+  }, mercator::RectByCenterXYAndSizeInMeters(point, kRadiusM), scales::GetUpperScale());
+  return found;
 }
 }  // namespace
 
@@ -1060,8 +1091,27 @@ void Framework::FillSpeedCameraMarkInfo(SpeedCameraMark const & speedCameraMark,
 
 void Framework::FillTransitMarkInfo(TransitMark const & transitMark, place_page::Info & info) const
 {
-  GetSelectionProcessor().FillFeatureInfo(transitMark.GetFeatureID(), info);
+  auto id = transitMark.GetFeatureID();
+  std::string name;
+  if (!id.IsValid())
+  {
+    // The stop of a connection that the maps know nothing about. It only has a name and a position.
+    if (auto const titles = transitMark.GetTitleDecl(); titles && !titles->empty())
+      name = titles->front().m_primaryText;
+    if (!name.empty())
+      id = FindStop(m_featuresFetcher.GetDataSource(), transitMark.GetPivot(), name);
+  }
+
   /// @todo Add useful info in PP for TransitMark (public transport).
+  if (id.IsValid())
+  {
+    GetSelectionProcessor().FillFeatureInfo(id, info);
+    return;
+  }
+
+  GetSelectionProcessor().FillPointInfo(info, transitMark.GetPivot());
+  if (!name.empty())
+    info.SetCustomName(name);
 }
 
 void Framework::FillRoadTypeMarkInfo(RoadWarningMark const & roadTypeMark, place_page::Info & info) const
@@ -2569,11 +2619,14 @@ void Framework::OnTapEvent(place_page::BuildInfo buildInfo)
     return;
   }
 
-  // Track checkpoints are display-only. Let a tap on a stop number reach the map underneath
-  // so it can move the preview entry. FillUserMarkInfo handles interactive marks.
-  if (buildInfo.m_userMarkId != kml::kInvalidMarkId &&
-      UserMark::GetMarkType(buildInfo.m_userMarkId) == UserMark::TRACK_ROUTE)
-    buildInfo.m_userMarkId = kml::kInvalidMarkId;
+  // Track checkpoints and colored marks are display-only. Let a tap on a stop number reach the map underneath
+  // so it can move the preview entry. FillUserMarkInfo handles interactive marks and CHECK-fails for the others.
+  if (buildInfo.m_userMarkId != kml::kInvalidMarkId)
+  {
+    auto const type = UserMark::GetMarkType(buildInfo.m_userMarkId);
+    if (type == UserMark::TRACK_ROUTE || type == UserMark::COLORED)
+      buildInfo.m_userMarkId = kml::kInvalidMarkId;
+  }
 
   // Taps on an alternative route's ETA balloon (ROUTE_ALT mark) or on its polyline,
   // swap the active variant instead of PP opening.
