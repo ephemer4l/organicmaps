@@ -90,8 +90,8 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # Runs what the fork's own classes and scripts have to get right, next to the build. If anything fails here, nothing is
-  # signed or published.
+  # Runs what the fork's own classes and scripts have to get right, next to the build. If anything fails here, there is
+  # still an APK to try, but it isn't published.
   check:
     name: Check
     runs-on: ubuntu-latest
@@ -156,7 +156,7 @@ jobs:
   # see them, and it runs nothing but apksigner.
   sign:
     name: Sign
-    needs: [build, check]
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - name: Download apk
@@ -198,7 +198,7 @@ jobs:
   # there, so this only runs if the repository variable HVV_PUBLISH_APP is "true".
   publish:
     name: Publish
-    needs: sign
+    needs: [sign, check]
     if: vars.HVV_PUBLISH_APP == 'true' && github.ref == 'refs/heads/hvv'
     runs-on: ubuntu-latest
     permissions:
