@@ -1,6 +1,6 @@
 # Adding a city
 
-The app gets public transport from HVV in the Hamburg area and from [Transitous](https://transitous.org) everywhere else. If your city has an API of its own, you can add it with one Java class and one line in a list. You need neither Android Studio nor a phone for that.
+Geodesic gets public transport from HVV in the Hamburg area and from [Transitous](https://transitous.org) everywhere else. If your city has an API of its own, you can add it with one Java class and one line in a list. You need neither Android Studio nor a phone for that.
 
 ## Do you need this?
 

@@ -62,7 +62,7 @@ final class TransitousSource implements TransitSource
 
   TransitousSource(@NonNull String appVersion, @NonNull String language)
   {
-    mUserAgent = "OrganicMaps-HVV/" + appVersion + " (" + CONTACT + ")";
+    mUserAgent = "Geodesic/" + appVersion + " (" + CONTACT + ")";
     mLanguage = language;
   }
 

@@ -73,7 +73,7 @@ The data was converted into another format.
 LEAD_DAYS = 3
 # A run that finds no newer timetable fails if the one that is out ends within this many days.
 ALARM_DAYS = 7
-USER_AGENT = "OrganicMaps-HVV (+https://github.com/ephemer4l/organicmaps)"
+USER_AGENT = "Geodesic (+https://github.com/ephemer4l/organicmaps)"
 
 # Walking, as the app's trip follower counts it.
 WALK_SPEED = 1.2

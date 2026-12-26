@@ -193,10 +193,19 @@ jobs:
             "$apksigner" verify --print-certs "$apk"
           done
 
+      # The build names it after Organic Maps.
+      - name: Name it after the app
+        shell: bash
+        run: |
+          find apk -name 'OrganicMaps-*.apk' -print0 | while IFS= read -r -d '' apk; do
+            code=${apk##*/OrganicMaps-}
+            mv "$apk" "apk/geodesic-${code%%-*}.apk"
+          done
+
       - name: Upload signed apk
         uses: actions/upload-artifact@v7
         with:
-          name: organicmaps-hvv-fdroid-release
+          name: geodesic-release
           path: apk
           if-no-files-found: error
           # The longest that GitHub keeps artifacts of a public repository.
@@ -223,7 +232,7 @@ jobs:
       - name: Download apk
         uses: actions/download-artifact@v8
         with:
-          name: organicmaps-hvv-fdroid-release
+          name: geodesic-release
           path: apk
 
       # The first build that is published has nothing to compare with.
@@ -247,7 +256,7 @@ jobs:
           if gh release view hvv-app > /dev/null 2>&1; then
             gh release edit hvv-app --notes-file new/notes.md
           else
-            gh release create hvv-app --prerelease --target "$GITHUB_SHA" --title 'HVV Organic Maps' \
+            gh release create hvv-app --prerelease --target "$GITHUB_SHA" --title 'Geodesic' \
               --notes-file new/notes.md
           fi
           gh release upload hvv-app new/*.apk --clobber

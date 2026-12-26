@@ -42,7 +42,7 @@ def main():
     with open(changes_file, encoding="utf-8") as file:
         changes = [line.strip() for line in file if line.strip() and not line.startswith("Merge ")]
     changes = changes[::-1][:MAX_CHANGES]
-    file_name = f"organicmaps-hvv-{code}.apk"
+    file_name = f"geodesic-{code}.apk"
     with open(apk, "rb") as file:
         content = file.read()
     os.makedirs(directory, exist_ok=True)

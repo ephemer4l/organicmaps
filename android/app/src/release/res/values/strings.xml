@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The texts of Organic Maps in which the app speaks of itself. They use the name that the phone's settings show. -->
+<resources>
+  <string name="disconnect_usb_cable">Please disconnect USB cable or insert memory card to use Geodesic</string>
+  <string name="car_used_on_the_phone_screen">You are now using Geodesic on the phone screen</string>
+  <string name="car_used_on_the_car_screen">You are now using Geodesic on the car screen</string>
+  <string name="aa_location_permissions_request">Geodesic needs location access. When it\'s safe, check the notification on your phone.</string>
+  <string name="aa_request_permission_activity_text">Geodesic in Android Auto needs location permissions to work effectively</string>
+  <string name="background_recording_warning_message">To prevent track recording from stopping when the screen is off, please exclude Geodesic from battery optimization. On Samsung devices, add it to the \"Never sleeping apps\" list.</string>
+</resources>

@@ -89,7 +89,7 @@ final class HvvDownload
     connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
     connection.setReadTimeout(READ_TIMEOUT_MS);
     connection.setUseCaches(false);
-    connection.setRequestProperty("User-Agent", "OrganicMaps-HVV/" + BuildConfig.VERSION_NAME);
+    connection.setRequestProperty("User-Agent", "Geodesic/" + BuildConfig.VERSION_NAME);
     // The files are compressed already, and their hashes are those of the files as they are.
     connection.setRequestProperty("Accept-Encoding", "identity");
     final int status = connection.getResponseCode();

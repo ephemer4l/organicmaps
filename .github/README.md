@@ -1,14 +1,16 @@
 <p align="center"><img src="pictures/icon.svg" width="112" height="112" alt="The app's icon: the front of a train on its track"></p>
 
-<h1 align="center">Organic Maps with HVV</h1>
+<h1 align="center">Geodesic</h1>
 
-This is my fork of [Organic Maps](https://organicmaps.app) for Android. It adds public transport in Hamburg and the rest of Germany, with live times.
+Geodesic is my fork of [Organic Maps](https://organicmaps.app) for Android. It adds public transport in Hamburg and the rest of Germany, with live times.
 
 <p align="center"><img src="pictures/trip.png" alt="Three screens of the app, half in the dark and half in the light version: the places to go to, the connections to one of them, and the card that says what to do now."></p>
 
 ## Motivation
 
 I wanted HVV's live departures and connections on the map that I already use. I also wanted an app that plans the rest of a trip again when a delay breaks a change. Google Maps lets you wait for the next run of the same line, although somebody who knows the city would often go another way.
+
+The name comes from geometry, where a geodesic is a path that is as straight as its space allows. In a city, that often means one line and a walk instead of three lines.
 
 ## What it does
 
@@ -75,7 +77,7 @@ The pictures show the app's own screens over a town that I made up.
 - Stops show what leaves there, with live times.
 - Without internet, HVV's timetable on the phone has the departures and plans the trips in the HVV area. The app uses it on its own when it can't reach the server. The walks follow the streets on the downloaded maps.
 
-The settings for all of this are on one page, which is called Trips. Everything else is Organic Maps. The app is called HVV Organic Maps, it has an icon of its own, and it is installed next to the original.
+The settings for all of this are on one page, which is called Trips. Everything else is Organic Maps. The app has its own name and icon, and it is installed next to the original.
 
 ## Data
 
@@ -116,4 +118,4 @@ GitHub only runs the daily check for a new timetable while `hvv` is the default 
 
 ## License
 
-[Apache License 2.0](../LICENSE), like Organic Maps. This fork isn't affiliated with Organic Maps, HVV, Hochbahn, or Transitous, so please don't report its problems to them. If it causes trouble for a server that you run, you can reach me through [my website](https://ephemer4l.me).
+[Apache License 2.0](../LICENSE), like Organic Maps. Geodesic isn't affiliated with Organic Maps, HVV, Hochbahn, or Transitous, so please don't report its problems to them. If it causes trouble for a server that you run, you can reach me through [my website](https://ephemer4l.me).

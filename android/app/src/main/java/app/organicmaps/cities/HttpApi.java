@@ -32,7 +32,7 @@ public final class HttpApi extends Api
   /** @param keys what the user has entered for {@link City#getKeys}, by its name. */
   public HttpApi(@NonNull String appVersion, @NonNull String language, @NonNull Map<String, String> keys)
   {
-    mUserAgent = "OrganicMaps-HVV/" + appVersion + " (" + CONTACT + ")";
+    mUserAgent = "Geodesic/" + appVersion + " (" + CONTACT + ")";
     mLanguage = language;
     mKeys = new HashMap<>(keys);
   }

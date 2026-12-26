@@ -199,7 +199,7 @@ final class LightSource
     connection.setReadTimeout(READ_TIMEOUT_MS);
     connection.setUseCaches(false);
     connection.setRequestProperty(
-        "User-Agent", "OrganicMaps-HVV/" + BuildConfig.VERSION_NAME + " (https://github.com/ephemer4l/organicmaps)");
+        "User-Agent", "Geodesic/" + BuildConfig.VERSION_NAME + " (https://github.com/ephemer4l/organicmaps)");
     final long sent = System.currentTimeMillis();
     final int status = connection.getResponseCode();
     if (status != HttpURLConnection.HTTP_OK)
