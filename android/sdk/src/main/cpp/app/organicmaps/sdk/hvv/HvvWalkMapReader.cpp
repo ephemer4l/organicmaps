@@ -12,6 +12,9 @@
 
 #include "geometry/mercator.hpp"
 
+#include "base/exception.hpp"
+#include "base/logging.hpp"
+
 #include <algorithm>
 #include <cstdint>
 #include <initializer_list>
@@ -234,6 +237,22 @@ void AddHeights(std::vector<m2::PointD> const & points, geometry::Altitudes cons
     }
   }
 }
+
+// All readers of a map's file share one cache, which only the thread with the handle may use. The heights are read long
+// after that, so they come from a file of their own.
+std::unique_ptr<feature::AltitudeLoaderBase> OpenHeights(MwmSet::MwmId const & id)
+{
+  try
+  {
+    return std::make_unique<feature::AltitudeLoaderBase>(MwmValue(id.GetInfo()->GetLocalFile()));
+  }
+  catch (RootException const & e)
+  {
+    // The map has just been deleted or replaced.
+    LOG(LWARNING, (e.Msg()));
+    return nullptr;
+  }
+}
 }  // namespace
 
 WalkPlane::WalkPlane(m2::PointD const & center) : m_center(center)
@@ -260,7 +279,7 @@ WalkMapReader::Region const & WalkMapReader::GetRegion(MwmSet::MwmId const & id)
   if (handle.IsAlive())
   {
     routing::ReadRoadAccessFromMwm(*handle.GetValue(), routing::VehicleType::Pedestrian, region.m_access);
-    region.m_heights = std::make_unique<feature::AltitudeLoaderBase>(*handle.GetValue());
+    region.m_heights = OpenHeights(id);
   }
   return m_regions.emplace(id, std::move(region)).first->second;
 }
