@@ -30,22 +30,46 @@ public class HvvBlockedPlacesTest
     mPlaces.report(SIDEWALK, 0, "Hammer Straße 1");
     assertEquals(1, mPlaces.getSure().size());
     assertEquals("Hammer Straße 1", mPlaces.getSure().get(0).mName);
-    assertTrue(mPlaces.isNear(lat(-10), LON));
-    assertFalse(mPlaces.isNear(lat(-40), LON));
+    for (HvvMeans means : HvvMeans.values())
+    {
+      assertTrue(mPlaces.isNear(lat(-10), LON, means));
+      assertFalse(mPlaces.isNear(lat(-40), LON, means));
+    }
   }
 
   @Test
   public void turningAwayCountsOnTheSecondWalk()
   {
-    assertFalse(mPlaces.suspect(SIDEWALK, 0, ""));
-    assertFalse(mPlaces.suspect(line(5, 6), 5 * MINUTE, ""));
+    assertFalse(mPlaces.suspect(SIDEWALK, 0, HvvMeans.ON_FOOT, ""));
+    assertFalse(mPlaces.suspect(line(5, 6), 5 * MINUTE, HvvMeans.ON_FOOT, ""));
     assertTrue(mPlaces.getSure().isEmpty());
-    assertTrue(mPlaces.suspect(line(-5, 6), DAY, ""));
+    assertTrue(mPlaces.suspect(line(-5, 6), DAY, HvvMeans.ON_FOOT, ""));
     assertEquals(1, mPlaces.getSure().size());
-    assertFalse(mPlaces.suspect(SIDEWALK, 2 * DAY, ""));
+    assertFalse(mPlaces.suspect(SIDEWALK, 2 * DAY, HvvMeans.ON_FOOT, ""));
     // Somewhere else, it's the first time again.
-    assertFalse(mPlaces.suspect(line(200, 6), 2 * DAY, ""));
+    assertFalse(mPlaces.suspect(line(200, 6), 2 * DAY, HvvMeans.ON_FOOT, ""));
     assertEquals(1, mPlaces.getSure().size());
+  }
+
+  @Test
+  public void turningAwayOnlyCountsForHowTheUserGetsAround()
+  {
+    assertFalse(mPlaces.suspect(SIDEWALK, 0, HvvMeans.ON_FOOT, ""));
+    assertFalse(mPlaces.suspect(SIDEWALK, DAY, HvvMeans.BY_BIKE, ""));
+    assertTrue(mPlaces.getSure().isEmpty());
+    assertTrue(mPlaces.suspect(SIDEWALK, 2 * DAY, HvvMeans.BY_BIKE, ""));
+    assertEquals(1, mPlaces.getSure().size());
+    assertTrue(mPlaces.getSure().get(0).isFor(HvvMeans.BY_BIKE));
+    assertFalse(mPlaces.getSure().get(0).isFor(HvvMeans.ON_FOOT));
+    assertTrue(mPlaces.isNear(lat(-10), LON, HvvMeans.BY_BIKE));
+    assertFalse(mPlaces.isNear(lat(-10), LON, HvvMeans.ON_FOOT));
+    // Walking through there doesn't tell anything about riding.
+    walk(-40, 0, 40, 0, 0);
+    assertEquals(1, mPlaces.getSure().size());
+    // Whoever says so doesn't get through with anything.
+    mPlaces.report(SIDEWALK, 3 * DAY, "");
+    assertEquals(1, mPlaces.getSure().size());
+    assertTrue(mPlaces.isNear(lat(-10), LON, HvvMeans.ON_FOOT));
   }
 
   @Test
@@ -82,7 +106,8 @@ public class HvvBlockedPlacesTest
     mPlaces.report(SIDEWALK, 0, "");
     final Random random = new Random(1);
     for (int i = 0; i < 300; i++)
-      assertFalse(mPlaces.onPosition(lat(-8 + 5 * random.nextGaussian()), lon(5 * random.nextGaussian()), 8));
+      assertFalse(
+          mPlaces.onPosition(lat(-8 + 5 * random.nextGaussian()), lon(5 * random.nextGaussian()), 8, HvvMeans.ON_FOOT));
     // Up to it, over to the parallel street, and on beyond it.
     assertEquals(0, walk(-40, 0, -9, 0, 0) + walk(-9, 0, -9, 80, 0) + walk(-9, 80, 45, 80, 0) + walk(45, 80, 45, 0, 0));
     // Along the other sidewalk.
@@ -110,11 +135,12 @@ public class HvvBlockedPlacesTest
   public void placesAreReadAsTheyWereStored() throws JSONException
   {
     mPlaces.report(SIDEWALK, 5, "Hammer Straße \"1\"");
-    mPlaces.suspect(line(300, 6), 7, "");
+    mPlaces.suspect(line(300, 6), 7, HvvMeans.BY_BIKE, "");
     final String stored = mPlaces.toJson().toString();
     final HvvBlockedPlaces read = HvvBlockedPlaces.fromJson(stored);
     assertEquals(stored, read.toJson().toString());
     assertEquals(1, read.getSure().size());
+    assertTrue(read.suspect(line(300, 6), DAY, HvvMeans.BY_BIKE, ""));
     assertTrue(HvvBlockedPlaces.fromJson("[{}]").getSure().isEmpty());
     assertTrue(HvvBlockedPlaces.fromJson(null).getSure().isEmpty());
   }
@@ -139,7 +165,8 @@ public class HvvBlockedPlacesTest
       east = 0.9 * east + 0.44 * noise * random.nextGaussian();
       final double part = at / meters;
       if (places.onPosition(lat(fromNorth + part * (toNorth - fromNorth) + north),
-                            lon(fromEast + part * (toEast - fromEast) + east), (float) (2 * noise + 3)))
+                            lon(fromEast + part * (toEast - fromEast) + east), (float) (2 * noise + 3),
+                            HvvMeans.ON_FOOT))
         opened++;
     }
     return opened;

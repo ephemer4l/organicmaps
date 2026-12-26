@@ -65,7 +65,7 @@ public class NavigationService extends Service implements LocationListener
   private static NotificationCompat.Extender sCarNotificationExtender;
   @Nullable
   private static PendingIntent sOpenAppPendingIntent;
-  // What the notification offers to users on foot who don't get through.
+  // What the notification offers to users on foot or on a bicycle who don't get through.
   @Nullable
   private static CharSequence sWayBlockedTitle;
   @Nullable
@@ -99,7 +99,7 @@ public class NavigationService extends Service implements LocationListener
     sOpenAppPendingIntent = openAppPendingIntent;
   }
 
-  /** Sets what to do when a user on foot says in the notification that something blocks the way. */
+  /** Sets what to do when a user on foot or on a bicycle says in the notification that something blocks the way. */
   public static void setWayBlockedAction(@NonNull CharSequence title, @NonNull Runnable action)
   {
     sWayBlockedTitle = title;
@@ -212,7 +212,8 @@ public class NavigationService extends Service implements LocationListener
     if (sOpenAppPendingIntent != null)
       mNotificationBuilder.setContentIntent(sOpenAppPendingIntent);
 
-    if (sWayBlockedAction != null && Router.getRender() == Router.Pedestrian
+    final Router router = Router.getRender();
+    if (sWayBlockedAction != null && (router == Router.Pedestrian || router == Router.Bicycle)
         && !RoutingController.get().isFollowingTrack())
     {
       final Intent blockedIntent = new Intent(appContext, NavigationService.class).setAction(WAY_BLOCKED);

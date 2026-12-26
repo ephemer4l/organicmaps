@@ -22,7 +22,7 @@ import androidx.preference.PreferenceManager;
 import app.organicmaps.background.OsmUploadWork;
 import app.organicmaps.downloader.DownloaderNotifier;
 import app.organicmaps.hvv.HvvTripService;
-import app.organicmaps.hvv.WalkNavigation;
+import app.organicmaps.hvv.WayNavigation;
 import app.organicmaps.location.TrackRecordingService;
 import app.organicmaps.routing.NavigationService;
 import app.organicmaps.sdk.Map;
@@ -164,7 +164,7 @@ public class MwmApplication extends Application implements Application.ActivityL
         onNavigationOrRecordingStopped();
       }
     });
-    WalkNavigation.install(this);
+    WayNavigation.install(this);
     TrackRecordingService.createNotificationChannel(this);
     // Reset the widget in case the process was killed while recording.
     TrackRecordingWidget.update(this);

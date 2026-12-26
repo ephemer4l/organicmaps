@@ -14,7 +14,7 @@ import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
 import app.organicmaps.MwmApplication;
 import app.organicmaps.R;
-import app.organicmaps.hvv.WalkNavigation;
+import app.organicmaps.hvv.WayNavigation;
 import app.organicmaps.sdk.routing.RoutingInfo;
 import app.organicmaps.sdk.sound.TtsPlayer;
 import app.organicmaps.sdk.util.StringUtils;
@@ -124,7 +124,7 @@ public class NavMenu implements DefaultLifecycleObserver
     mWayBlocked = bottomFrame.findViewById(R.id.way_blocked);
     mWayBlocked.setOnClickListener(v -> {
       collapseNavBottomSheet();
-      WalkNavigation.goAround(mActivity);
+      WayNavigation.goAround(mActivity);
     });
     Button stop = bottomFrame.findViewById(R.id.stop);
     stop.setOnClickListener(v -> onStopClicked());
@@ -292,7 +292,7 @@ public class NavMenu implements DefaultLifecycleObserver
 
   public void update(@NonNull RoutingInfo info)
   {
-    UiUtils.showIf(WalkNavigation.isWalking(), mWayBlocked);
+    UiUtils.showIf(WayNavigation.canGoAround(), mWayBlocked);
     updateSpeedView(info);
     updateTime(info.totalTimeInSeconds);
     mDistanceValue.setText(info.distToTarget.mDistanceStr);

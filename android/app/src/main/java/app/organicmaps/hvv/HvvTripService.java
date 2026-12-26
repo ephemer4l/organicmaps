@@ -208,7 +208,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   @Nullable
   private Unanswered mWaiting;
   /** Whether the user is still on the way of the walk that they are on, the index of that walk, or -1 on none. */
-  private final HvvDetour mDetour = new HvvDetour();
+  private final HvvDetour mDetour = new HvvDetour(HvvMeans.ON_FOOT);
   private int mWatchedWalk = -1;
   private boolean mSearchingWay;
   /** How often each ride from the timetable was looked up in the live source in vain, by the name of its trip. */
@@ -628,7 +628,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     else
       HvvPace.onWalkEnded(this);
     trip.setPace(HvvPace.get(), HvvPace.getPresent(now));
-    HvvBlocked.onPosition(this, location);
+    HvvBlocked.onPosition(this, location, HvvMeans.ON_FOOT);
     watchWalk(trip, location, accuracy, now);
     process(now);
   }
@@ -659,7 +659,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     if (index < 0 || here == null || mSearchingWay)
       return;
     mWatchedWalk = index;
-    final boolean isKnown = HvvBlocked.isNear(this, here[0], here[1]);
+    final boolean isKnown = HvvBlocked.isNear(this, here[0], here[1], HvvMeans.ON_FOOT);
     searchWay(trip, index,
               mDetour.onBlocked(trip.getLeg(index).getPath(), trip.getWayFrom(index), here[0], here[1], isKnown), true);
   }
@@ -688,7 +688,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
         if (way == null || sTrip != trip || trip != mTrip || trip.getLeg(index) != walk)
           return;
         mDetour.onFound(search);
-        HvvBlocked.remember(this, search.getClosed(), isAsked);
+        HvvBlocked.remember(this, search.getClosed(), HvvMeans.ON_FOOT, isAsked);
         if (isAsked)
           Toast.makeText(this, R.string.hvv_blocked_remembered, Toast.LENGTH_LONG).show();
         trip.setWay(index, way.mPath, search.mReached);

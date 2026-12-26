@@ -8,12 +8,17 @@ import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import app.organicmaps.sdk.Framework;
+import app.organicmaps.sdk.hvv.HvvBikes;
 import app.organicmaps.sdk.hvv.HvvWalks;
 import app.organicmaps.sdk.util.log.Logger;
+import java.util.Arrays;
 import java.util.List;
 import org.json.JSONException;
 
-/** Lets all walks lead around the places where the user doesn't get through, for as long as they are remembered. */
+/**
+ * Lets all walks and rides lead around the places where the user doesn't get through, for as long as they are
+ * remembered.
+ */
 @MainThread
 final class HvvBlocked
 {
@@ -23,27 +28,40 @@ final class HvvBlocked
 
   @Nullable
   private static HvvBlockedPlaces sPlaces;
-  /** The lines across the blocked ways one after another, for the threads that search. */
+  /** The lines across the blocked ways of walks one after another, for the threads that search. */
   @NonNull
   private static volatile double[] sLines = {};
 
   private HvvBlocked() {}
 
-  /** Tells the search what is blocked. It has to run again after {@link HvvWalks#nativePrepare}. */
+  /** Tells the searches what is blocked. It has to run again after they have been prepared. */
   static void apply(@NonNull Context context)
   {
     if (places(context).expire(System.currentTimeMillis()))
       store(context);
-    final List<HvvBlockedPlaces.Place> blocked = get(context);
-    final double[] lines = new double[4 * blocked.size()];
-    for (int i = 0; i < blocked.size(); i++)
-      System.arraycopy(blocked.get(i).mLine, 0, lines, 4 * i, 4);
-    sLines = lines;
-    HvvWalks.nativeSetBlocked(lines);
+    sLines = getLines(context, HvvMeans.ON_FOOT);
+    HvvWalks.nativeSetBlocked(sLines);
+    HvvBikes.nativeSetBlocked(getLines(context, HvvMeans.BY_BIKE));
     OfflineWalks.forgetWays();
   }
 
-  /** Whether a way leads through one of the places. */
+  @NonNull
+  private static double[] getLines(@NonNull Context context, @NonNull HvvMeans means)
+  {
+    final List<HvvBlockedPlaces.Place> blocked = get(context);
+    final double[] lines = new double[4 * blocked.size()];
+    int size = 0;
+    for (HvvBlockedPlaces.Place place : blocked)
+    {
+      if (!place.isFor(means))
+        continue;
+      System.arraycopy(place.mLine, 0, lines, size, 4);
+      size += 4;
+    }
+    return Arrays.copyOf(lines, size);
+  }
+
+  /** Whether a walk leads through one of the places. */
   @AnyThread
   static boolean isOn(@NonNull double[] path)
   {
@@ -67,9 +85,9 @@ final class HvvBlocked
   }
 
   /** Whether the user is where a way is blocked already. */
-  static boolean isNear(@NonNull Context context, double lat, double lon)
+  static boolean isNear(@NonNull Context context, double lat, double lon, @NonNull HvvMeans means)
   {
-    return places(context).isNear(lat, lon);
+    return places(context).isNear(lat, lon, means);
   }
 
   /**
@@ -78,7 +96,7 @@ final class HvvBlocked
    * @param line the line across the way that they don't take, or null if they have only missed a turn.
    * @param isAsked whether they have said that they don't get through, and haven't only turned away.
    */
-  static void remember(@NonNull Context context, @Nullable double[] line, boolean isAsked)
+  static void remember(@NonNull Context context, @Nullable double[] line, @NonNull HvvMeans means, boolean isAsked)
   {
     if (line == null)
       return;
@@ -86,17 +104,17 @@ final class HvvBlocked
     final long now = System.currentTimeMillis();
     if (isAsked)
       places(context).report(line, now, name == null ? "" : name);
-    final boolean isNew = isAsked || places(context).suspect(line, now, name == null ? "" : name);
+    final boolean isNew = isAsked || places(context).suspect(line, now, means, name == null ? "" : name);
     store(context);
     if (isNew)
       apply(context);
   }
 
-  /** Whoever walks through where it was blocked has shown that it's open again. */
-  static void onPosition(@NonNull Context context, @NonNull Location location)
+  /** Whoever gets through where it was blocked has shown that it's open again. */
+  static void onPosition(@NonNull Context context, @NonNull Location location, @NonNull HvvMeans means)
   {
     final float accuracy = location.hasAccuracy() ? location.getAccuracy() : Float.MAX_VALUE;
-    if (!places(context).onPosition(location.getLatitude(), location.getLongitude(), accuracy))
+    if (!places(context).onPosition(location.getLatitude(), location.getLongitude(), accuracy, means))
       return;
     store(context);
     apply(context);

@@ -12,9 +12,10 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Remembers where the user doesn't get through on foot. Somebody who says so once is believed. Somebody who only turns
- * away from their way has to do that at the same place on another walk, too. After two weeks, or once the user has
- * walked through there after all, a way is open again.
+ * Remembers where the user doesn't get through. Somebody who says so once is believed, on foot as well as on a bicycle.
+ * Somebody who only turns away from their way has to do that at the same place on another walk or ride, too, and it
+ * only counts for how they got around. After two weeks, or once the user has got through there after all, a way is open
+ * again.
  */
 final class HvvBlockedPlaces
 {
@@ -23,7 +24,7 @@ final class HvvBlockedPlaces
   private static final String TAG = HvvBlockedPlaces.class.getSimpleName();
   /** Two of them this close to each other are the same. */
   private static final double SAME_M = 30;
-  /** Turning away there after this time counts as another walk. */
+  /** Turning away there after this time counts as another walk or ride. */
   private static final long OTHER_WALK_MS = 30 * 60_000;
   /** Whoever is this far on one side of the line and then on the other one has got through. */
   private static final double PAST_M = 15;
@@ -34,6 +35,8 @@ final class HvvBlockedPlaces
   private static final double AWAY_ASIDE_M = 15;
   private static final float MAX_ACCURACY_M = 15;
   private static final double M_PER_DEGREE = 111_320;
+  /** Stands for anything when it is stored. */
+  private static final String ANY = "ANY";
 
   static final class Place
   {
@@ -43,18 +46,27 @@ final class HvvBlockedPlaces
     final long mSince;
     /** Whether the user has said so, or has turned away there more than once. */
     final boolean mIsSure;
+    /** What the user can't get through with, or null if that is anything. */
+    @Nullable
+    final HvvMeans mMeans;
     /** What the map says about the place, such as an address, or nothing. */
     @NonNull
     final String mName;
     /** On which side of the line the user is right now, or 0. */
     private int mSide;
 
-    Place(@NonNull double[] line, long since, boolean isSure, @NonNull String name)
+    Place(@NonNull double[] line, long since, boolean isSure, @Nullable HvvMeans means, @NonNull String name)
     {
       mLine = line;
       mSince = since;
       mIsSure = isSure;
+      mMeans = means;
       mName = name;
+    }
+
+    boolean isFor(@NonNull HvvMeans means)
+    {
+      return mMeans == null || mMeans == means;
     }
 
     double getLat()
@@ -103,7 +115,7 @@ final class HvvBlockedPlaces
 
   private final List<Place> mPlaces = new ArrayList<>();
 
-  /** The places that all ways lead around. */
+  /** The places that ways lead around. */
   @NonNull
   List<Place> getSure()
   {
@@ -119,16 +131,21 @@ final class HvvBlockedPlaces
   /** The user says that they don't get through at a line. */
   void report(@NonNull double[] line, long now, @NonNull String name)
   {
-    Place place = new Place(line, now, true, name);
+    block(line, now, null, name);
+  }
+
+  private void block(@NonNull double[] line, long now, @Nullable HvvMeans means, @NonNull String name)
+  {
+    Place place = new Place(line, now, true, means, name);
     final Iterator<Place> places = mPlaces.iterator();
     while (places.hasNext())
     {
       final Place old = places.next();
-      if (!old.isAt(place))
+      if (!old.isAt(place) || (means != null && !old.isFor(means)))
         continue;
       // If the other sidewalk was blocked as well, it still is.
       if (old.getWidth() > place.getWidth())
-        place = new Place(old.mLine, now, true, name);
+        place = new Place(old.mLine, now, true, means, name);
       places.remove();
     }
     mPlaces.add(place);
@@ -139,24 +156,24 @@ final class HvvBlockedPlaces
    *
    * @return whether that is blocked from now on, and wasn't before.
    */
-  boolean suspect(@NonNull double[] line, long now, @NonNull String name)
+  boolean suspect(@NonNull double[] line, long now, @NonNull HvvMeans means, @NonNull String name)
   {
-    final Place place = new Place(line, now, false, name);
+    final Place place = new Place(line, now, false, means, name);
     for (Place old : mPlaces)
     {
-      if (!old.isAt(place))
+      if (!old.isAt(place) || !old.isFor(means))
         continue;
       if (old.mIsSure || now - old.mSince < OTHER_WALK_MS)
         return false;
-      report(line, now, name);
+      block(line, now, means, name);
       return true;
     }
     mPlaces.add(place);
     return false;
   }
 
-  /** Takes a position of the user. It says whether a way is open again because they have walked through. */
-  boolean onPosition(double lat, double lon, float accuracy)
+  /** Takes a position of the user. It says whether a way is open again because they have got through. */
+  boolean onPosition(double lat, double lon, float accuracy, @NonNull HvvMeans means)
   {
     if (accuracy > MAX_ACCURACY_M)
       return false;
@@ -164,7 +181,8 @@ final class HvvBlockedPlaces
     final Iterator<Place> places = mPlaces.iterator();
     while (places.hasNext())
     {
-      if (!places.next().isPassed(lat, lon))
+      final Place place = places.next();
+      if (!place.isFor(means) || !place.isPassed(lat, lon))
         continue;
       places.remove();
       isOpen = true;
@@ -178,11 +196,12 @@ final class HvvBlockedPlaces
   }
 
   /** Whether one of the places is right there. */
-  boolean isNear(double lat, double lon)
+  boolean isNear(double lat, double lon, @NonNull HvvMeans means)
   {
     for (Place place : mPlaces)
     {
-      if (place.mIsSure && HvvDepartures.distanceMeters(place.getLat(), place.getLon(), lat, lon) <= SAME_M)
+      if (place.mIsSure && place.isFor(means)
+          && HvvDepartures.distanceMeters(place.getLat(), place.getLon(), lat, lon) <= SAME_M)
         return true;
     }
     return false;
@@ -214,6 +233,7 @@ final class HvvBlockedPlaces
                     .put("line", line)
                     .put("since", place.mSince)
                     .put("sure", place.mIsSure)
+                    .put("means", place.mMeans == null ? ANY : place.mMeans.name())
                     .put("name", place.mName));
     }
     return array;
@@ -235,7 +255,8 @@ final class HvvBlockedPlaces
         final double[] line = new double[4];
         for (int k = 0; k < line.length; k++)
           line[k] = numbers.getDouble(k);
-        places.mPlaces.add(new Place(line, place.getLong("since"), place.getBoolean("sure"), place.optString("name")));
+        places.mPlaces.add(new Place(line, place.getLong("since"), place.getBoolean("sure"),
+                                     getMeans(place.optString("means", ANY)), place.optString("name")));
       }
     }
     catch (JSONException e)
@@ -243,5 +264,16 @@ final class HvvBlockedPlaces
       Logger.e(TAG, "Could not read the blocked ways", e);
     }
     return places;
+  }
+
+  @Nullable
+  private static HvvMeans getMeans(@NonNull String name)
+  {
+    for (HvvMeans means : HvvMeans.values())
+    {
+      if (means.name().equals(name))
+        return means;
+    }
+    return null;
   }
 }

@@ -115,6 +115,7 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
     HvvWalks.nativePrepare();
     HvvWalks.nativeSetPace(HvvPace.get());
     HvvBikes.nativePrepare();
+    HvvBikePace.apply(mActivity);
     HvvBlocked.apply(mActivity);
     HvvRoads.nativePrepare();
     HvvTripService.resume(mActivity);

@@ -15,6 +15,7 @@ import java.util.List;
  * includes turning round, as in front of a construction site. Whoever turns away from the way does so for a reason. So
  * it counts as closed right ahead of there, since the search would only send them back into it otherwise. Whoever just
  * goes straight on has missed a turn, and may well be sent back. If they don't follow that, they have a reason, too.
+ * All of this is the same on a bicycle, only faster.
  */
 final class HvvDetour
 {
@@ -50,9 +51,11 @@ final class HvvDetour
     private final List<double[]> mClosedBefore;
     /** How many of the last ways the user hasn't followed at all. */
     private final int mIgnored;
+    @NonNull
+    private final Limits mLimits;
 
     private Search(double lat, double lon, double reached, double aside, @Nullable double[] heading,
-                   @Nullable double[] closed, @NonNull List<double[]> closedBefore, int ignored)
+                   @Nullable double[] closed, @NonNull List<double[]> closedBefore, int ignored, @NonNull Limits limits)
     {
       mLat = lat;
       mLon = lon;
@@ -62,6 +65,7 @@ final class HvvDetour
       mClosed = closed;
       mClosedBefore = new ArrayList<>(closedBefore);
       mIgnored = ignored;
+      mLimits = limits;
     }
 
     /** Whether the user is really on their way, and doesn't just move about at home before it is time to leave. */
@@ -101,8 +105,50 @@ final class HvvDetour
     }
   }
 
-  /** Whoever is this far from the way has left it, or a bit further if the position is imprecise. */
-  private static final double OFF_M = 18;
+  /** What depends on how the user gets around. */
+  private enum Limits
+  {
+    ON_FOOT(18, 15, 40, 60, 12_000, 6, 8, 200, 1.3, 60),
+    BY_BIKE(25, 25, 100, 150, 5_000, 8, 12, 500, 1.5, 300);
+
+    /** Whoever is this far from the way has left it, or a bit further if the position is imprecise. */
+    final double mOffM;
+    /** Whoever goes back this far along the way has turned round. */
+    final double mBackM;
+    /** Whoever has got this far along a new way follows it. */
+    final double mFollowsM;
+    /**
+     * Where the way comes past a place twice, the user is on the part that is no further than this from the last one.
+     */
+    final double mNearM;
+    /** Where the user gets to is looked at over this long. */
+    final long mProgressMs;
+    /** How far a closed line reaches to both sides: over the way, but not over to the other side of the street. */
+    final double mAsideM;
+    /** How far behind the user it is closed if they shouldn't turn round. */
+    final double mBehindM;
+    /** Going on is worth this much on top of {@link #MAX_LONGER} times the shortest way. */
+    final double mMaxLongerM;
+    /** The same for somebody who has only missed a turn. */
+    final double mMissedLonger;
+    final double mMissedLongerM;
+
+    Limits(double offM, double backM, double followsM, double nearM, long progressMs, double asideM, double behindM,
+           double maxLongerM, double missedLonger, double missedLongerM)
+    {
+      mOffM = offM;
+      mBackM = backM;
+      mFollowsM = followsM;
+      mNearM = nearM;
+      mProgressMs = progressMs;
+      mAsideM = asideM;
+      mBehindM = behindM;
+      mMaxLongerM = maxLongerM;
+      mMissedLonger = missedLonger;
+      mMissedLongerM = missedLongerM;
+    }
+  }
+
   private static final double OFF_ACCURACIES = 2.2;
   /** The same for somebody who walks away from it. */
   private static final double LEAVING_M = 10;
@@ -110,8 +156,6 @@ final class HvvDetour
   /** At least this part of what they walk leads away from it, and at most that part along it. */
   private static final double LEAVING_AWAY = 0.6;
   private static final double LEAVING_ALONG = 0.4;
-  /** Whoever goes back this far along the way has turned round. */
-  private static final double BACK_M = 15;
   private static final double BACK_ACCURACIES = 2;
   /** The other side of the street can look like that, so only a position this accurate counts. */
   static final float MAX_ACCURACY_M = 25;
@@ -123,15 +167,9 @@ final class HvvDetour
   /** A single position can be wrong. */
   private static final int COUNT = 2;
   private static final int MAX_IGNORED = 5;
-  /** Whoever has got this far along a new way follows it. */
-  private static final double FOLLOWS_M = 40;
   /** A way isn't searched for more often than this. */
   private static final long INTERVAL_MS = 3_000;
-  /** Where the way comes past a place twice, the user is on the part that is no further than this from the last one. */
-  private static final double NEAR_M = 60;
 
-  /** Where the user gets to is looked at over this long. */
-  private static final long PROGRESS_MS = 12_000;
   /** The heading comes from the positions of this long at most. They have to be so far apart. */
   private static final long HEADING_MS = 25_000;
   private static final double HEADING_M = 12;
@@ -145,18 +183,11 @@ final class HvvDetour
   private static final double ROUND_M = 15;
   /** What blocks the way is about this far ahead of where the user has turned away from it. */
   private static final double AHEAD_M = 8;
-  /** How far a closed line reaches to both sides: over a sidewalk, but not over to the other one. */
-  private static final double SIDEWALK_M = 6;
-  /** The same over the whole street. */
+  /** How far a closed line reaches to both sides if it is across the whole street. */
   private static final double STREET_M = 25;
-  private static final double BEHIND_M = 8;
   private static final double BEHIND_ASIDE_M = 15;
-  /** Going on is worth it up to this many times the shortest way, and that much on top, or more after ignored ways. */
+  /** Going on is worth it up to this many times the shortest way, and more after ignored ways. */
   private static final double MAX_LONGER = 2.5;
-  private static final double MAX_LONGER_M = 200;
-  /** The same for somebody who has only missed a turn. */
-  private static final double MISSED_LONGER = 1.3;
-  private static final double MISSED_LONGER_M = 60;
   private static final double M_PER_DEGREE = 111_320;
 
   private static final class Fix
@@ -179,6 +210,8 @@ final class HvvDetour
     }
   }
 
+  @NonNull
+  private final Limits mLimits;
   /** The way that is being watched, or null. */
   @Nullable
   private double[] mPath;
@@ -196,6 +229,11 @@ final class HvvDetour
   private final Deque<Fix> mFixes = new ArrayDeque<>();
   /** The closed lines on this walk, each as the latitude and longitude of both ends. */
   private final List<double[]> mClosed = new ArrayList<>();
+
+  HvvDetour(@NonNull HvvMeans means)
+  {
+    mLimits = means == HvvMeans.BY_BIKE ? Limits.BY_BIKE : Limits.ON_FOOT;
+  }
 
   /** Forgets everything. The user is on another walk, or on none. */
   void reset()
@@ -224,7 +262,7 @@ final class HvvDetour
     openWhereThrough(lat, lon);
 
     final HvvGeo.Path way = new HvvGeo.Path(path);
-    final double off = Math.max(OFF_M, OFF_ACCURACIES * accuracy);
+    final double off = Math.max(mLimits.mOffM, OFF_ACCURACIES * accuracy);
     final double leaving = Math.max(LEAVING_M, LEAVING_ACCURACIES * accuracy);
     final HvvGeo.Projection at = project(way, from, lat, lon, off);
     if (at.mDistance <= off)
@@ -239,7 +277,7 @@ final class HvvDetour
     final double walked = HvvDepartures.distanceMeters(before.mLat, before.mLon, lat, lon);
     final double progress = at.mAlong - before.mAlong;
     final boolean isBack =
-        progress <= -leaving && mFurthest - at.mAlong >= Math.max(BACK_M, BACK_ACCURACIES * accuracy);
+        progress <= -leaving && mFurthest - at.mAlong >= Math.max(mLimits.mBackM, BACK_ACCURACIES * accuracy);
     final boolean isLeaving = at.mDistance > leaving && walked >= leaving && progress < LEAVING_ALONG * walked
                            && at.mDistance - before.mAside >= LEAVING_AWAY * walked;
     // Whoever has got to the end may walk up and down there.
@@ -253,14 +291,14 @@ final class HvvDetour
       return null;
     mSearchedAt = time;
     final double[] heading = getHeading(accuracy);
-    final boolean ignores = mIsFound && mFurthest - mFrom < FOLLOWS_M;
+    final boolean ignores = mIsFound && mFurthest - mFrom < mLimits.mFollowsM;
     mIgnored = ignores ? mIgnored + 1 : 0;
     // Then the other side of the street is closed as well.
     if (ignores)
       closeStreets();
     final boolean isOnPurpose = heading != null && (ignores || hasTurnedAway(way, heading));
-    final double[] closed = isOnPurpose ? lineAcross(way, mFurthest + AHEAD_M, SIDEWALK_M) : null;
-    return new Search(lat, lon, mFurthest, at.mDistance, heading, closed, mClosed, mIgnored);
+    final double[] closed = isOnPurpose ? lineAcross(way, mFurthest + AHEAD_M, mLimits.mAsideM) : null;
+    return new Search(lat, lon, mFurthest, at.mDistance, heading, closed, mClosed, mIgnored, mLimits);
   }
 
   /**
@@ -274,15 +312,15 @@ final class HvvDetour
   {
     watch(path, from);
     final HvvGeo.Path way = new HvvGeo.Path(path);
-    final double along = project(way, from, lat, lon, OFF_M).mAlong;
+    final double along = project(way, from, lat, lon, mLimits.mOffM).mAlong;
     // Whoever says so again right there doesn't get through on the other side of the street either.
     boolean isAgain = isKnown;
     for (double[] line : mClosed)
       isAgain |= HvvDepartures.distanceMeters((line[0] + line[2]) / 2, (line[1] + line[3]) / 2, lat, lon) <= STREET_M;
     if (isAgain)
       closeStreets();
-    final double[] closed = lineAcross(way, along + AHEAD_M, isAgain ? STREET_M : SIDEWALK_M);
-    return new Search(lat, lon, along, 0, null, closed, mClosed, 0);
+    final double[] closed = lineAcross(way, along + AHEAD_M, isAgain ? STREET_M : mLimits.mAsideM);
+    return new Search(lat, lon, along, 0, null, closed, mClosed, 0, mLimits);
   }
 
   /** Closes the whole street wherever only a sidewalk was closed. */
@@ -327,7 +365,8 @@ final class HvvDetour
   @NonNull
   private HvvGeo.Projection project(@NonNull HvvGeo.Path way, double from, double lat, double lon, double off)
   {
-    final HvvGeo.Projection near = way.project(lat, lon, Math.max(from, mAlong - NEAR_M), mAlong + NEAR_M);
+    final HvvGeo.Projection near =
+        way.project(lat, lon, Math.max(from, mAlong - mLimits.mNearM), mAlong + mLimits.mNearM);
     return near.mDistance <= off ? near : way.project(lat, lon, from);
   }
 
@@ -353,7 +392,7 @@ final class HvvDetour
     final Fix last = mFixes.getLast();
     for (Fix fix : mFixes)
     {
-      if (!Double.isNaN(fix.mAlong) && last.mTime - fix.mTime <= PROGRESS_MS)
+      if (!Double.isNaN(fix.mAlong) && last.mTime - fix.mTime <= mLimits.mProgressMs)
         return fix;
     }
     return last;
@@ -409,8 +448,9 @@ final class HvvDetour
     {
       closed.add(lineBehind(search));
       final Way onward = find(search, finder, closed);
-      final double factor = search.isOnPurpose() ? MAX_LONGER * (1 + search.mIgnored) : MISSED_LONGER;
-      final double more = search.isOnPurpose() ? MAX_LONGER_M * (1 + search.mIgnored) : MISSED_LONGER_M;
+      final double factor = search.isOnPurpose() ? MAX_LONGER * (1 + search.mIgnored) : search.mLimits.mMissedLonger;
+      final double more =
+          search.isOnPurpose() ? search.mLimits.mMaxLongerM * (1 + search.mIgnored) : search.mLimits.mMissedLongerM;
       if (onward != null && !turnsRound(onward.mPath, search.mHeading)
           && lengthOf(onward.mPath) <= factor * lengthOf(best.mPath) + more)
         best = onward;
@@ -475,9 +515,10 @@ final class HvvDetour
   @NonNull
   private static double[] lineBehind(@NonNull Search search)
   {
-    final double lat = search.mLat - search.mHeading[1] * BEHIND_M / M_PER_DEGREE;
+    final double lat = search.mLat - search.mHeading[1] * search.mLimits.mBehindM / M_PER_DEGREE;
     final double lon =
-        search.mLon - search.mHeading[0] * BEHIND_M / M_PER_DEGREE / Math.cos(Math.toRadians(search.mLat));
+        search.mLon
+        - search.mHeading[0] * search.mLimits.mBehindM / M_PER_DEGREE / Math.cos(Math.toRadians(search.mLat));
     return line(lat, lon, search.mHeading, BEHIND_ASIDE_M);
   }
 
