@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The next traffic light. The speed to ride at is right above the present one. -->
+<!-- The next traffic light. The start and the weights put the speed to ride at right above the present one. -->
 <LinearLayout
   xmlns:android="http://schemas.android.com/apk/res/android"
   xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -10,20 +10,17 @@
   android:baselineAligned="false"
   android:gravity="center_vertical"
   android:orientation="horizontal"
+  android:paddingStart="@dimen/margin_half"
   android:paddingTop="@dimen/margin_quarter"
+  android:paddingEnd="0dp"
   android:visibility="gone"
   tools:visibility="visible">
 
-  <Space
-    android:layout_width="0dp"
-    android:layout_height="match_parent"
-    android:layout_weight="0.5" />
-
   <LinearLayout
-    android:layout_width="wrap_content"
+    android:layout_width="0dp"
     android:layout_height="wrap_content"
+    android:layout_weight="2"
     android:gravity="center"
-    android:minWidth="@dimen/nav_numbers_side_min_width"
     android:orientation="vertical">
 
     <TextView
@@ -46,45 +43,43 @@
       tools:text="km/h" />
   </LinearLayout>
 
-  <Space
-    android:layout_width="0dp"
-    android:layout_height="match_parent"
-    android:layout_weight="0.5" />
-
-  <ImageView
-    android:id="@+id/light_icon"
-    android:layout_width="36dp"
-    android:layout_height="36dp"
-    android:layout_marginEnd="@dimen/margin_half"
-    android:importantForAccessibility="no"
-    app:srcCompat="@drawable/ic_traffic_light" />
-
   <LinearLayout
-    android:layout_width="wrap_content"
-    android:layout_height="wrap_content"
-    android:orientation="vertical">
-
-    <TextView
-      android:id="@+id/light_change"
-      android:layout_width="wrap_content"
-      android:layout_height="wrap_content"
-      android:includeFontPadding="false"
-      android:lines="1"
-      android:textAppearance="@style/MwmTextAppearance.Body1"
-      tools:text="Green in 20–35 s" />
-
-    <TextView
-      android:id="@+id/light_distance"
-      android:layout_width="wrap_content"
-      android:layout_height="wrap_content"
-      android:includeFontPadding="false"
-      android:lines="1"
-      android:textAppearance="@style/MwmTextAppearance.NavMenu.Number.Dimension"
-      tools:text="Traffic light in 180 m" />
-  </LinearLayout>
-
-  <Space
     android:layout_width="0dp"
-    android:layout_height="match_parent"
-    android:layout_weight="1" />
+    android:layout_height="wrap_content"
+    android:layout_weight="5"
+    android:gravity="center"
+    android:orientation="horizontal">
+
+    <ImageView
+      android:id="@+id/light_icon"
+      android:layout_width="36dp"
+      android:layout_height="36dp"
+      android:layout_marginEnd="@dimen/margin_half"
+      android:importantForAccessibility="no"
+      app:srcCompat="@drawable/ic_traffic_light" />
+
+    <LinearLayout
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:orientation="vertical">
+
+      <TextView
+        android:id="@+id/light_change"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:includeFontPadding="false"
+        android:lines="1"
+        android:textAppearance="@style/MwmTextAppearance.Body1"
+        tools:text="Green in 20–35 s" />
+
+      <TextView
+        android:id="@+id/light_distance"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:includeFontPadding="false"
+        android:lines="1"
+        android:textAppearance="@style/MwmTextAppearance.NavMenu.Number.Dimension"
+        tools:text="Traffic light in 180 m" />
+    </LinearLayout>
+  </LinearLayout>
 </LinearLayout>
