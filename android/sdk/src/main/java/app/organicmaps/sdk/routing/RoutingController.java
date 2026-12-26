@@ -104,6 +104,10 @@ public class RoutingController
     default void onRemovedStop() {}
     default void onStopPointLimitReached() {}
     default void onPoiPickCompleted() {}
+    /**
+     * A finish was picked while no route was planned. The host plans the way there from where the user is.
+     */
+    default void onGoalPicked(@NonNull MapObject goal) {}
     default void onResetToPlanningState() {}
     default void onBuiltRoute() {}
     default void onDrivingOptionsWarning() {}
@@ -1473,7 +1477,8 @@ public class RoutingController
    */
   public boolean canPickMyPosition()
   {
-    if (mPendingPoiPick == null)
+    // Without a plan, the way begins at the current location and can't lead there.
+    if (mPendingPoiPick == null || mState == State.NONE)
       return false;
     if (mCanPickMyPosition == null)
       mCanPickMyPosition = computeCanPickMyPosition(mPendingPoiPick);
@@ -1794,6 +1799,13 @@ public class RoutingController
     final PendingPoiPick pick = mPendingPoiPick;
     if (pick == null)
       return;
+
+    if (mState == State.NONE && pick.pointType() == RouteMarkType.Finish && mContainer != null)
+    {
+      finalizePendingPoiPick();
+      mContainer.onGoalPicked(point);
+      return;
+    }
 
     if (isWaitingStopPick())
       commitStopPick(point);

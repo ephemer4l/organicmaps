@@ -3,18 +3,15 @@
      string generator, which rewrites strings.xml, never touches them. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
   <string name="hvv_departures_title">Departures</string>
-  <string name="hvv_departures_loading">Loading live departures…</string>
-  <string name="hvv_departures_loading_offline">Reading the timetable…</string>
-  <!-- %1$s is the station. The departures come from the timetable in the app and have no live times. -->
-  <string name="hvv_departures_offline">%1$s · offline</string>
+  <string name="hvv_departures_loading">Loading departures…</string>
+  <!-- %1$s is the station. The departures come from the timetable on the phone. -->
+  <string name="hvv_departures_without_server">%1$s · no internet, planned times</string>
   <string name="hvv_departures_empty">No departures in the next two hours</string>
   <!-- %1$s is the station name, %2$s the time of the last successful update. -->
   <string name="hvv_departures_stale">%1$s · not updated since %2$s</string>
-  <string name="hvv_departures_stale_offline">%1$s · not updated since %2$s. Tap to see the timetable.</string>
   <string name="hvv_departures_error_auth">Your login wasn\'t accepted. Tap to change it.</string>
   <string name="hvv_departures_error_rate">Too many requests. The board will try again in two minutes.</string>
-  <string name="hvv_departures_error_network">The server can\'t be reached. Tap to try again.</string>
-  <string name="hvv_departures_error_offline">The server can\'t be reached. Tap to see the timetable.</string>
+  <string name="hvv_departures_error_network">No internet. Tap to try again.</string>
   <!-- %1$s is the error text from GTI or Transitous. -->
   <string name="hvv_departures_error_server">The server reported an error: %1$s. Tap to try again.</string>
   <string name="hvv_departures_now">now</string>
@@ -24,8 +21,8 @@
   <string name="hvv_departures_expand">Show more departures</string>
   <!-- %1$s is who the data comes from, such as HVV or Transitous. -->
   <string name="hvv_data_credit">Data: %1$s</string>
-  <string name="hvv_credentials_title">Geofox API access</string>
-  <string name="hvv_credentials_message">Enter the username and password that Hochbahn sent you. They stay on this phone, and the password is stored encrypted. To change them later, long-press the departures header or the data credit under the connections in route planning. Without a login, the app uses data from Transitous. With the username \"mock\" and any password, it shows made-up data.</string>
+  <string name="hvv_credentials_title">HVV login</string>
+  <string name="hvv_credentials_message">Enter the username and password for the Geofox API that Hochbahn sent you. They stay on this phone, and the password is stored encrypted. You can change them later in the settings under Trips. Without a login, the app uses data from Transitous. With the username \"mock\" and any password, it shows made-up data.</string>
   <string name="hvv_credentials_user">Username</string>
   <string name="hvv_credentials_missing">Enter both the username and the password.</string>
   <string name="hvv_credentials_not_saved">The password could not be stored securely.</string>
@@ -40,7 +37,8 @@
   <string name="hvv_connections_none_to">No connection to %1$s was found. Tap to search again.</string>
   <string name="hvv_connections_too_late">With these stops, you can\'t be there in time. Tap to search again.</string>
   <string name="hvv_connections_error_rate">Too many requests. Try again in a minute.</string>
-  <string name="hvv_connections_error_offline">The server can\'t be reached. Tap to plan offline.</string>
+  <string name="hvv_connections_error_offline">No internet. Tap to plan without live times.</string>
+  <string name="hvv_connections_without_server">No internet, so these are the planned times. Tap to try again.</string>
   <!-- %1$s is when the connection leaves, %2$s when it arrives. -->
   <string name="hvv_connections_times">%1$s – %2$s</string>
   <string name="hvv_connections_direct">direct</string>
@@ -106,26 +104,46 @@
   <string name="hvv_time_choose_arrive">Arrive by a time…</string>
   <!-- Offline, the connections come from the timetable in the app inside the HVV area and from the app's own routing
        elsewhere. Neither has live times. -->
-  <string name="hvv_time_plan_offline">Plan offline</string>
+  <string name="hvv_time_plan_offline">Without internet</string>
   <!-- %1$s is the last day of the timetable. -->
-  <string name="hvv_time_plan_offline_until">Plan offline (timetable until %1$s)</string>
-  <string name="hvv_time_plan_live">Plan with live data</string>
+  <string name="hvv_time_plan_offline_until">Without internet (timetable until %1$s)</string>
+  <string name="hvv_time_plan_live">With live times</string>
   <!-- Why the timetable can't plan offline. %1$s is a day. -->
   <string name="hvv_offline_ended">The timetable on the phone ended on %1$s.</string>
   <string name="hvv_offline_not_started">The timetable on the phone starts on %1$s.</string>
   <string name="hvv_offline_no_timetable">There is no timetable on the phone yet.</string>
   <string name="hvv_offline_outside">The timetable on the phone only covers the HVV area.</string>
   <!-- %1$s is one of the reasons above. -->
-  <string name="hvv_offline_own_route">%1$s This route comes from the map and has no times. Tap to plan with live data.</string>
-  <string name="hvv_offline_no_route">%1$s Tap to plan with live data.</string>
+  <string name="hvv_offline_own_route">%1$s This route comes from the map and has no times. Tap to use live times.</string>
+  <string name="hvv_offline_no_route">%1$s Tap to use live times.</string>
   <!-- %1$s is the time the connections are searched for, such as "Leave now". -->
-  <string name="hvv_time_offline">%1$s · offline</string>
+  <string name="hvv_time_offline">%1$s · planned times</string>
   <!-- %1$s is a day such as "Sat, 12 Dec", %2$s a time. -->
   <string name="hvv_day_and_time">%1$s, %2$s</string>
   <!-- Leaves out ICE, IC, EC and the other long-distance trains. The Deutschlandticket doesn't cover them. -->
   <string name="hvv_regional_only">Deutschlandticket only</string>
+  <string name="hvv_regional_only_text">Leaves out ICE, IC and other trains that the ticket doesn\'t cover.</string>
+  <!-- The page of the settings with everything that helps to get around. -->
+  <string name="hvv_settings">Trips</string>
+  <string name="hvv_settings_text">HVV login, Deutschlandticket, timetable, traffic lights and blocked ways</string>
+  <string name="hvv_settings_transit">Public transport</string>
+  <!-- %1$s is a user name. -->
+  <string name="hvv_settings_login">Logged in as %1$s. Live times come straight from HVV.</string>
+  <string name="hvv_settings_no_login">Without a login, live times come from Transitous.</string>
+  <string name="hvv_settings_keys">The keys are set. Live times come straight from there.</string>
+  <string name="hvv_settings_timetable">Timetable on the phone</string>
+  <!-- %1$s is a day such as "Sat, 12 Dec". -->
+  <string name="hvv_settings_timetable_until">Good until %1$s, also without internet. The app gets the next one on its own.</string>
+  <string name="hvv_settings_timetable_none">There is none for today. Tap to look for one.</string>
+  <string name="hvv_settings_timetable_looking">Looking for a newer one…</string>
+  <string name="hvv_settings_timetable_latest">This is the latest one.</string>
+  <string name="hvv_settings_timetable_failed">The app couldn\'t look for a newer one.</string>
+  <!-- How long a trip takes, with little room. %1$d is hours, %2$02d minutes. -->
+  <string name="hvv_mode_hours">%1$d:%2$02d h</string>
   <!-- What the user does with their bicycle on the way. "It" is the bicycle. -->
   <string name="hvv_bike_title">Your bike</string>
+  <!-- A button that is on while the way by public transport is combined with a ride on the user's bike. -->
+  <string name="hvv_bike_with">With my bike</string>
   <string name="hvv_bike_none">Without the bike</string>
   <string name="hvv_bike_lock">Ride to the station and lock it there</string>
   <string name="hvv_bike_take">Ride to the station and take it on the train</string>
@@ -156,8 +174,10 @@
   <!-- %1$s is "your bike" or "your bike at" a station. -->
   <string name="hvv_bike_get_at">Get %1$s</string>
 
-  <string name="hvv_follow_stop">Stop following</string>
-  <string name="hvv_follow_show">Show the connection you follow</string>
+  <string name="hvv_follow_stop">End trip</string>
+  <string name="hvv_step_all">All steps</string>
+  <string name="hvv_step_fold">Show less</string>
+  <string name="hvv_trip_end_ask">End the trip to %1$s?</string>
   <string name="hvv_guide_show_on_map">Show on map</string>
   <!-- A button while walking, for a construction site or the like. It searches for another way. -->
   <string name="hvv_way_blocked">Way blocked</string>
@@ -185,8 +205,8 @@
   <string name="hvv_lights_size">%1$d lights. Tap to get it again.</string>
   <!-- %1$s is the destination. -->
   <string name="hvv_guide_to">To %1$s</string>
-  <string name="hvv_follow_channel">Following a connection</string>
-  <string name="hvv_follow_channel_description">Shows the next step for as long as you follow a connection.</string>
+  <string name="hvv_follow_channel">Your trip</string>
+  <string name="hvv_follow_channel_description">Shows the next step for as long as you are on the way.</string>
   <!-- The alerts while following. Each name says what to do, and each description how its alert sounds and feels. -->
   <string name="hvv_alert_leave">Leave now</string>
   <string name="hvv_alert_leave_description">One long buzz and two rising notes.</string>
@@ -281,7 +301,7 @@
   <!-- %1$d is minutes. -->
   <string name="hvv_vehicle_late">%1$d min late</string>
   <!-- Where the vehicle is comes from the timetable or from old live times. -->
-  <string name="hvv_vehicle_not_live">not live</string>
+  <string name="hvv_vehicle_not_live">by the timetable</string>
   <!-- %1$s is a line, %2$s one of the texts above. -->
   <string name="hvv_vehicle_row">%1$s: %2$s</string>
   <string name="hvv_vehicle_show">Show it on the map</string>
@@ -327,14 +347,14 @@
   <string name="hvv_problem_left_behind">The %1$s at %2$s hasn\'t come, or it left without you</string>
   <!-- A button in the notification right after a ride has left. -->
   <string name="hvv_follow_missed">I missed it</string>
-  <string name="hvv_problem_missed_text">Following has stopped. Plan the route again to find another connection.</string>
+  <string name="hvv_problem_missed_text">The trip has ended. Plan it again to find another connection.</string>
   <string name="hvv_problem_waiting">No signal. The search for another connection starts once it is back.</string>
   <string name="hvv_step_searching">Looking for another connection</string>
   <!-- %1$s is a line and %2$s the time it leaves. -->
   <string name="hvv_problem_too_late">You may not make it to the %1$s at %2$s</string>
   <!-- %1$s is a distance and %2$s a stop. -->
   <string name="hvv_problem_too_late_text">You are %1$s from %2$s.</string>
-  <string name="hvv_rerouted_text">Now following another connection:</string>
+  <string name="hvv_rerouted_text">Your new way:</string>
   <!-- %1$s is a line, %2$s the stop to get off at. -->
   <string name="hvv_step_stay_on">Stay on the %1$s to %2$s</string>
   <!-- %1$d is minutes. -->
@@ -370,7 +390,16 @@
   <string name="hvv_last_will_remind">You will be told %1$d minutes before you have to leave.</string>
   <!-- The places that the user often goes to. -->
   <string name="my_places">My places</string>
-  <string name="my_places_hint">Hold a place to change it.</string>
+  <!-- Above everything that helps to choose where to go. -->
+  <string name="hvv_where_to">Where to?</string>
+  <string name="my_places_edit">Edit</string>
+  <string name="my_places_done">Done</string>
+  <!-- The next departures from the stations around the user. -->
+  <string name="hvv_near_title">Leaving near you</string>
+  <!-- %1$s is a station and %2$d how many minutes it takes to walk there. -->
+  <string name="hvv_near_stop">%1$s, %2$d min walk</string>
+  <!-- When the ones after the next departure leave. %1$s are minutes such as "14, 24". -->
+  <string name="hvv_near_later">then in %1$s min</string>
   <string name="my_places_waiting">Looking for your position…</string>
   <string name="my_place_add">Add</string>
   <string name="my_place_add_title">Add a place</string>
@@ -427,7 +456,7 @@
   <string name="regular_trip_arrives">%1$s at %2$s</string>
   <string name="regular_trip_late">%1$s only at %2$s, there is nothing earlier</string>
   <string name="regular_trip_offline">These are the times of the timetable, without delays.</string>
-  <string name="regular_trip_follow">Follow</string>
+  <string name="regular_trip_follow">Start</string>
   <string name="regular_trip_skip">Not today</string>
   <string name="regular_trip_last_to">Last good connection to %1$s</string>
   <!-- Time, place -->

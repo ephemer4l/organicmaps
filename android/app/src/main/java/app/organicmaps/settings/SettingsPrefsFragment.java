@@ -19,8 +19,6 @@ import app.organicmaps.editor.LanguagesFragment;
 import app.organicmaps.editor.ProfileActivity;
 import app.organicmaps.help.HelpActivity;
 import app.organicmaps.hvv.AppUpdatePrefs;
-import app.organicmaps.hvv.HvvBlockedPrefs;
-import app.organicmaps.hvv.LightPrefs;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.downloader.MapManager;
@@ -78,8 +76,6 @@ public class SettingsPrefsFragment extends BaseXmlSettingsFragment implements La
     initScreenSleepEnabledPrefsCallbacks();
     initShowOnLockScreenPrefsCallbacks();
     initNightNavigationPrefsCallbacks();
-    LightPrefs.addTo(this);
-    HvvBlockedPrefs.addTo(this);
     AppUpdatePrefs.addTo(this);
   }
 
@@ -138,6 +134,10 @@ public class SettingsPrefsFragment extends BaseXmlSettingsFragment implements La
       {
         DrivingOptionsActivity.start(requireActivity());
         return true;
+      }
+      else if (key.equals(getString(R.string.pref_trips)))
+      {
+        getSettingsActivity().stackFragment(TripSettingsFragment.class, getString(R.string.hvv_settings), null);
       }
       else if (key.equals(getString(R.string.pref_osm_profile)))
       {

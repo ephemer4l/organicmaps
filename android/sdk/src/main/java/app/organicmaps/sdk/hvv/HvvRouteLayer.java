@@ -60,6 +60,16 @@ public final class HvvRouteLayer
   public static native boolean nativeRestore();
 
   /**
+   * Tells which part of the map nothing covers. Whatever this class moves the map to fits into that part.
+   *
+   * @param width the map's width in pixels, as everything here.
+   * @param height the map's height.
+   * @param left the left edge of the part, seen from the map's upper left corner like the other three.
+   */
+  @MainThread
+  public static native void nativeSetFreeArea(int width, int height, int left, int top, int right, int bottom);
+
+  /**
    * Moves the map so that it shows the whole of a drawing and stops following the position.
    *
    * @return false if the drawing is empty.

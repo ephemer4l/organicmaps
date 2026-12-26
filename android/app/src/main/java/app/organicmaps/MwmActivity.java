@@ -1290,7 +1290,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
     // The map screen has no docked side panel to pop, so up-navigation is a no-op here.
   }
 
-  void updateCompassOffset(int offsetY)
+  public void updateCompassOffset(int offsetY)
   {
     updateCompassOffset(offsetY, -1);
   }
@@ -1524,6 +1524,12 @@ public class MwmActivity extends BaseMwmFragmentActivity
   public void onStopPointLimitReached()
   {
     Toast.makeText(this, R.string.routing_max_stops_reached, Toast.LENGTH_LONG).show();
+  }
+
+  @Override
+  public void onGoalPicked(@NonNull MapObject goal)
+  {
+    MyPlacesUi.routeTo(goal);
   }
 
   @Override

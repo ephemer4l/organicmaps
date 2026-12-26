@@ -19,6 +19,7 @@ import androidx.lifecycle.MediatorLiveData;
 import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModelProvider;
 import app.organicmaps.R;
+import app.organicmaps.hvv.HvvModeTimes;
 import app.organicmaps.maplayer.MapButtonsController;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Router;
@@ -55,6 +56,7 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
   private View mDownloaderContainer;
   private RadioGroup mRouterTypes;
   private RoutingBottomMenuController mRoutingBottomMenuController;
+  private HvvModeTimes mModeTimes;
   private TextView mDrivingOptionsBadge;
   private View mSearchBtn;
   private View mBookmarkBtn;
@@ -116,6 +118,7 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
     mBottomButtonsMaxHeight = getResources().getDimensionPixelSize(R.dimen.routing_bottom_buttons_max_height);
 
     setupRouterButtons();
+    mModeTimes = new HvvModeTimes(mFrame.findViewById(R.id.hvv_mode_times), mRouterTypes);
 
     mChartHeaderAdapter = new ChartHeaderAdapter(mChartPanel);
     mRoutingContainer = requireActivity().findViewById(R.id.routing_container);
@@ -229,6 +232,7 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
     mRoutingContainer.removeOnLayoutChangeListener(this);
     if (mRoutingBottomMenuController != null)
       mRoutingBottomMenuController.destroy();
+    mModeTimes.destroy();
   }
 
   private void updateMenuInternal()
@@ -511,6 +515,7 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
     else if (!controller.isBuilt())
       // ERROR / NONE / cancelled: clear the progress fill that BUILDING left behind.
       mRoutingBottomMenuController.setStartState(RoutingBottomMenuController.StartState.DISABLED);
+    mModeTimes.update();
   }
 
   // A followed track builds without a road graph almost instantly: hiding or dimming the previously

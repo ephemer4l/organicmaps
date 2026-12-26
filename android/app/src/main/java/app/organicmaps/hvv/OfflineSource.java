@@ -210,13 +210,20 @@ final class OfflineSource implements TransitSource
     return table;
   }
 
-  /**
-   * The station that belongs to a stop on the map. A station's distance is that of its nearest platform, so a big
-   * station whose middle lies far away still counts.
-   */
+  /** The station that belongs to a stop on the map. */
   @VisibleForTesting
   @Nullable
   static GtiStation findStation(@NonNull OfflineTimetable table, double lat, double lon, @NonNull String stopName)
+  {
+    return HvvDepartures.pickStation(stationsWithin(table, lat, lon, HvvDepartures.MAX_STATION_DISTANCE_M), stopName);
+  }
+
+  /**
+   * The stations around a point, the nearest one first. A station's distance is that of its nearest platform, so a big
+   * station whose middle lies far away still counts.
+   */
+  @NonNull
+  static List<GtiStation> stationsWithin(@NonNull OfflineTimetable table, double lat, double lon, double meters)
   {
     final List<GtiStation> near = new ArrayList<>();
     for (int t = 0; t < table.stationCount(); t++)
@@ -227,14 +234,15 @@ final class OfflineSource implements TransitSource
         final int stop = table.mStationStops[i];
         distance = Math.min(distance, HvvDepartures.distanceMeters(lat, lon, table.stopLat(stop), table.stopLon(stop)));
       }
-      if (distance <= HvvDepartures.MAX_STATION_DISTANCE_M)
+      if (distance <= meters)
       {
         final String name = table.string(table.mStationName[t]);
         near.add(new GtiStation(stationPrefix(table) + t, name != null ? name : "", null, null, table.stationLat(t),
                                 table.stationLon(t), (int) Math.round(distance)));
       }
     }
-    return HvvDepartures.pickStation(near, stopName);
+    Collections.sort(near, (a, b) -> Integer.compare(a.getDistanceMeters(), b.getDistanceMeters()));
+    return near;
   }
 
   /**

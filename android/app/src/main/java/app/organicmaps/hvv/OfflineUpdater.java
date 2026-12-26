@@ -4,8 +4,10 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
+import androidx.core.util.Consumer;
 import app.organicmaps.sdk.util.concurrency.UiThread;
 import app.organicmaps.sdk.util.log.Logger;
 import java.io.File;
@@ -53,7 +55,30 @@ final class OfflineUpdater
     final OfflineStore store = OfflineStore.get(context);
     if (HvvNetwork.isMetered(context) && store.header(now) != null && store.header(now + NEEDED_AHEAD_MS) != null)
       return;
+    check(context, null);
+  }
 
+  /**
+   * Looks for a newer timetable right away.
+   *
+   * @param onDone gets whether the timetable on the phone is the latest one now.
+   */
+  @MainThread
+  static void checkNow(@NonNull Context context, @NonNull Consumer<Boolean> onDone)
+  {
+    if (sRunning || !HvvNetwork.isConnected())
+      onDone.accept(false);
+    else
+      check(context, onDone);
+  }
+
+  @MainThread
+  private static void check(@NonNull Context context, @Nullable Consumer<Boolean> onDone)
+  {
+    final SharedPreferences prefs =
+        context.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    final OfflineStore store = OfflineStore.get(context);
+    final long now = System.currentTimeMillis();
     sRunning = true;
     prefs.edit().putLong(PREF_TRIED_AT, now).apply();
     new Thread(() -> {
@@ -74,6 +99,8 @@ final class OfflineUpdater
         sRunning = false;
         if (checked)
           prefs.edit().putLong(PREF_CHECKED_AT, now).apply();
+        if (onDone != null)
+          onDone.accept(checked);
       });
     }, "hvv-timetable").start();
   }

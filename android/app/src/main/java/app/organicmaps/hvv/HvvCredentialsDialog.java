@@ -34,11 +34,11 @@ final class HvvCredentialsDialog
   }
 
   /**
-   * Shows the dialog.
+   * Shows the dialog for the Geofox login.
    *
    * @param onChanged runs after the credentials have been saved or deleted.
    */
-  private static void show(@NonNull Context context, @NonNull Runnable onChanged)
+  static void show(@NonNull Context context, @NonNull Runnable onChanged)
   {
     final View view = LayoutInflater.from(context).inflate(R.layout.hvv_credentials_dialog, null);
     final EditText user = view.findViewById(R.id.hvv_credentials_user);

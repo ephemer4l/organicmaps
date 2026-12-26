@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the user has to do right now while a connection is followed, over the map. The stripe tells by its color
+     whether they are in time. Folded, only the first line is left. -->
+<com.google.android.material.card.MaterialCardView
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:visibility="gone"
+  app:cardBackgroundColor="?cardBackground"
+  app:cardCornerRadius="@dimen/corner_radius_medium"
+  app:cardElevation="2dp"
+  app:strokeWidth="0dp"
+  tools:visibility="visible">
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal">
+
+    <View
+      android:id="@+id/hvv_step_color"
+      android:layout_width="8dp"
+      android:layout_height="match_parent"
+      tools:background="@color/hvv_in_time" />
+
+    <LinearLayout
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:orientation="vertical">
+
+      <LinearLayout
+        android:id="@+id/hvv_step_words"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?clickableBackground"
+        android:orientation="vertical">
+
+        <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:minHeight="40dp"
+          android:orientation="horizontal"
+          android:paddingStart="@dimen/margin_half_plus"
+          android:paddingTop="@dimen/margin_quarter"
+          android:paddingEnd="@dimen/margin_half"
+          android:paddingBottom="@dimen/margin_quarter">
+
+          <TextView
+            android:id="@+id/hvv_step_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="@string/robotoMedium"
+            android:textAlignment="viewStart"
+            android:textAppearance="@style/MwmTextAppearance.Body1"
+            tools:text="Get off at Kellinghusenstraße"
+            tools:textSize="@dimen/text_size_headline" />
+
+          <!-- What it is about, and how many minutes are left. -->
+          <LinearLayout
+            android:id="@+id/hvv_step_left"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/margin_half"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <include
+              android:id="@+id/hvv_step_line"
+              layout="@layout/hvv_line_badge"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_margin="@dimen/margin_eighth" />
+
+            <ImageView
+              android:id="@+id/hvv_step_icon"
+              android:layout_width="20dp"
+              android:layout_height="20dp"
+              android:layout_margin="@dimen/margin_eighth"
+              android:importantForAccessibility="no"
+              app:tint="?iconTint"
+              tools:srcCompat="@drawable/ic_20px_route_planning_walk" />
+
+            <TextView
+              android:id="@+id/hvv_step_minutes"
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:layout_margin="@dimen/margin_eighth"
+              android:fontFamily="@string/robotoMedium"
+              android:singleLine="true"
+              android:textAppearance="@style/MwmTextAppearance.Body1"
+              tools:text="4 min" />
+          </LinearLayout>
+
+          <ImageView
+            android:id="@+id/hvv_step_unfold"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:importantForAccessibility="no"
+            app:srcCompat="@drawable/ic_expand_more"
+            app:tint="?iconTint" />
+        </LinearLayout>
+
+        <LinearLayout
+          android:id="@+id/hvv_step_about"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          android:paddingStart="@dimen/margin_half_plus">
+
+          <TextView
+            android:id="@+id/hvv_step_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="@dimen/margin_half"
+            android:layout_weight="1"
+            android:textAlignment="viewStart"
+            android:textAppearance="@style/MwmTextAppearance.Body2"
+            tools:text="450 m to go · 3 min to spare\nU3 toward Barmbek leaves at 14:39" />
+
+          <ImageView
+            android:id="@+id/hvv_step_show"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?clickableBackground"
+            android:contentDescription="@string/hvv_vehicle_show"
+            android:padding="12dp"
+            app:srcCompat="@drawable/ic_location_crosshair"
+            app:tint="?iconTint" />
+        </LinearLayout>
+      </LinearLayout>
+
+      <!-- For the user who is done at a stop on the way, and for the one whom a ride has left behind. -->
+      <TextView
+        android:id="@+id/hvv_step_go_on"
+        style="@style/MwmWidget.HvvBigButton"
+        android:layout_marginStart="@dimen/margin_half_plus"
+        android:layout_marginTop="@dimen/margin_quarter"
+        android:layout_marginEnd="@dimen/margin_half_plus"
+        android:text="@string/hvv_stop_go_on"
+        android:visibility="gone" />
+
+      <TextView
+        android:id="@+id/hvv_step_missed"
+        style="@style/MwmWidget.HvvBigButton.Outlined"
+        android:layout_marginStart="@dimen/margin_half_plus"
+        android:layout_marginTop="@dimen/margin_quarter"
+        android:layout_marginEnd="@dimen/margin_half_plus"
+        android:text="@string/hvv_follow_missed"
+        android:visibility="gone"
+        tools:visibility="visible" />
+
+      <LinearLayout
+        android:id="@+id/hvv_step_buttons"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <TextView
+          android:id="@+id/hvv_step_all"
+          style="@style/MwmWidget.HvvTextButton"
+          android:text="@string/hvv_step_all"
+          android:textColor="?attr/colorAccent" />
+
+        <TextView
+          android:id="@+id/hvv_step_end"
+          style="@style/MwmWidget.HvvTextButton"
+          android:text="@string/hvv_follow_stop"
+          android:textColor="@color/base_red" />
+
+        <Space
+          android:layout_width="0dp"
+          android:layout_height="0dp"
+          android:layout_weight="1" />
+
+        <ImageView
+          android:id="@+id/hvv_step_fold"
+          android:layout_width="48dp"
+          android:layout_height="48dp"
+          android:background="?clickableBackground"
+          android:contentDescription="@string/hvv_step_fold"
+          android:padding="12dp"
+          app:srcCompat="@drawable/ic_expand_less"
+          app:tint="?iconTint" />
+      </LinearLayout>
+    </LinearLayout>
+  </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

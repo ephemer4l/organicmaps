@@ -9,19 +9,19 @@
   android:paddingStart="@dimen/routing_plan_horizontal_padding"
   android:paddingEnd="@dimen/routing_plan_horizontal_padding">
 
-  <FrameLayout
+  <LinearLayout
     android:layout_width="0dp"
     android:layout_height="wrap_content"
-    android:layout_gravity="center_vertical"
     android:layout_weight="1"
-    android:background="@drawable/routing_toolbar_pill_bg"
-    android:padding="@dimen/routing_toolbar_pill_padding">
+    android:orientation="vertical">
 
     <RadioGroup
       android:id="@+id/route_type"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
-      android:orientation="horizontal">
+      android:background="@drawable/routing_toolbar_pill_bg"
+      android:orientation="horizontal"
+      android:padding="@dimen/routing_toolbar_pill_padding">
 
       <app.organicmaps.widget.RoutingToolbarButton
         android:id="@+id/vehicle"
@@ -50,14 +50,45 @@
         android:button="@drawable/ic_ruler_route" />
     </RadioGroup>
 
-  </FrameLayout>
+    <!-- How long each of them takes. -->
+    <LinearLayout
+      android:id="@+id/hvv_mode_times"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="horizontal"
+      android:paddingStart="@dimen/routing_toolbar_pill_padding"
+      android:paddingEnd="@dimen/routing_toolbar_pill_padding">
+
+      <TextView
+        android:id="@+id/hvv_time_vehicle"
+        style="@style/MwmWidget.HvvModeTime" />
+
+      <TextView
+        android:id="@+id/hvv_time_pedestrian"
+        style="@style/MwmWidget.HvvModeTime" />
+
+      <TextView
+        android:id="@+id/hvv_time_transit"
+        style="@style/MwmWidget.HvvModeTime" />
+
+      <TextView
+        android:id="@+id/hvv_time_bicycle"
+        style="@style/MwmWidget.HvvModeTime" />
+
+      <View
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+    </LinearLayout>
+  </LinearLayout>
 
   <ImageButton
     android:id="@+id/back"
     android:layout_width="24dp"
     android:layout_height="24dp"
-    android:layout_gravity="center_vertical"
+    android:layout_gravity="top"
     android:layout_marginStart="@dimen/margin_half_plus"
+    android:layout_marginTop="12dp"
     android:layout_marginEnd="@dimen/margin_quarter"
     android:background="?attr/selectableItemBackgroundBorderless"
     android:contentDescription="@string/close"

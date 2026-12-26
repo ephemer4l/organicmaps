@@ -66,12 +66,8 @@ final class HvvTripText
       if (trip.isLeftBehind())
         return new Lines(stop == null ? takeTitle(context, next) : context.getString(R.string.hvv_step_wait_at, stop),
                          leftBehindText(context, trip, next));
-      final String vehicle = vehicleText(context, trip, ride, now);
-      final String part = partText(context, trip.getPart(ride));
-      if (stop == null)
-        return new Lines(takeTitle(context, next), lines(leavesText(context, next), part, vehicle));
-      return new Lines(context.getString(R.string.hvv_step_wait_at, stop),
-                       lines(lineLeavesText(context, next), part, vehicle));
+      return new Lines(takeTitle(context, next), lines(leavesText(context, next), partText(context, trip.getPart(ride)),
+                                                       vehicleText(context, trip, ride, now)));
     }
     case RIDE:
     {
@@ -115,6 +111,44 @@ final class HvvTripText
           context.getString(R.string.hvv_problem_missed, lineOf(missed), time(context, missed.getDepartureMillis())));
     }
     }
+  }
+
+  /**
+   * The same for the card over the map. What is wrong with the connection comes first there, and on a ride, where the
+   * vehicle is that the user changes to.
+   */
+  @NonNull
+  static Lines card(@NonNull Context context, @NonNull HvvTrip trip, long now)
+  {
+    final Lines step = describe(context, trip, now);
+    final int awaited = trip.isOnBoard() ? trip.getAwaitedRide(now) : -1;
+    return new Lines(step.mTitle, lines(riskText(context, trip), step.mText,
+                                        awaited < 0 ? "" : vehicleRow(context, trip, awaited, now)));
+  }
+
+  /** What is wrong with the rides that are left, or nothing. */
+  @NonNull
+  private static String riskText(@NonNull Context context, @NonNull HvvTrip trip)
+  {
+    final int ride = trip.getCurrentRide();
+    for (int i = ride; i < trip.getRideCount(); i++)
+    {
+      final GtiLeg leg = trip.rideLeg(i);
+      if (leg.isCancelled())
+        return context.getString(R.string.hvv_problem_cancelled, lineOf(leg), time(context, leg.getDepartureMillis()));
+    }
+    if (!trip.isOnBoard() || trip.getChangeMarginMillis(ride) >= 0)
+      return "";
+    final GtiLeg next = trip.rideLeg(ride + 1);
+    return context.getString(R.string.hvv_problem_change, lineOf(next), time(context, next.getDepartureMillis()));
+  }
+
+  /** For example "24 min" or "1:05 h", for where there is little room. */
+  @NonNull
+  static String minutesText(@NonNull Context context, int minutes)
+  {
+    return minutes < 60 ? context.getString(R.string.hvv_stop_minutes, minutes)
+                        : context.getString(R.string.hvv_mode_hours, minutes / 60, minutes % 60);
   }
 
   /** A ride on the user's own bicycle: how far it is, and whether they get to the train in time. */

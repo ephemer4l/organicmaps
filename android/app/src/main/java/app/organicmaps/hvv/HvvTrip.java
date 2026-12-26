@@ -82,6 +82,18 @@ final class HvvTrip
     ENDED
   }
 
+  /** Whether the user is in time with what they are doing now. */
+  enum Urgency
+  {
+    /** No good position shows how far they still have to go. */
+    UNKNOWN,
+    IN_TIME,
+    /** They have no time to lose. */
+    TIGHT,
+    /** They will be late, or something is wrong with the connection. */
+    LATE
+  }
+
   /** One alert that is due. */
   static final class Event
   {
@@ -162,6 +174,8 @@ final class HvvTrip
   static final long JITTER_MS = 15_000;
   /** How much longer than the straight line the track between two stops can be. */
   static final double TRACK_DETOUR = 1.3;
+  /** Somebody with less time to spare than this has none to lose. */
+  static final long TIGHT_MS = 2 * 60_000;
   /** Within this distance of the destination the user has arrived. */
   static final double ARRIVE_M = 50;
   /** The same for a stop on the way. Shops can be big, and it does no harm to begin the stay at the door. */
@@ -1241,6 +1255,63 @@ final class HvvTrip
         return Math.max(line, path.length() - at.mAlong);
     }
     return line * DETOUR;
+  }
+
+  /** Whether the user is in time with what they are doing now. */
+  @NonNull
+  Urgency getUrgency(long now)
+  {
+    final Phase phase = getPhase(now);
+    if (mLeftBehind || phase == Phase.ENDED)
+      return Urgency.LATE;
+    for (int k = mRide; k < mRides.length; k++)
+    {
+      if (rideLeg(k).isCancelled())
+        return Urgency.LATE;
+    }
+    // Trains that wait for each other leave no time to spare at all, so a change either works or it doesn't.
+    if (mOnBoard && getChangeMarginMillis(mRide) < 0)
+      return Urgency.LATE;
+    final long spare;
+    switch (phase)
+    {
+    case BEFORE: spare = getLeaveMillis() - now; break;
+    case TO_STOP:
+    case CHANGE: spare = getSpareMillis(now); break;
+    case TO_DEST:
+      spare = getSpareForTrain();
+      if (spare == GtiLeg.UNKNOWN_TIME)
+        return Urgency.IN_TIME;
+      break;
+    // Whoever doesn't get up now misses the stop.
+    case GET_OFF: return Urgency.TIGHT;
+    default: return Urgency.IN_TIME;
+    }
+    if (spare == GtiLeg.UNKNOWN_TIME)
+      return Urgency.UNKNOWN;
+    return spare < 0 ? Urgency.LATE : spare < TIGHT_MS ? Urgency.TIGHT : Urgency.IN_TIME;
+  }
+
+  /**
+   * How many minutes are left of what the user is doing now: until they should leave, for the walk to the stop, until
+   * the ride leaves that they wait for or change to, until they get off, or until they are there. It is -1 if nothing
+   * tells.
+   */
+  int getMinutesLeft(long now)
+  {
+    final Phase phase = getPhase(now);
+    if (phase == Phase.TO_STOP)
+    {
+      final double meters = getWalkLeftMeters(now);
+      return Double.isNaN(meters) ? -1 : (int) Math.ceil(meters / mPace / 60);
+    }
+    final long next = getNextEventMillis(now);
+    if (next == GtiLeg.UNKNOWN_TIME)
+      return -1;
+    final long left = Math.max(0, next - now);
+    // Nobody should reckon with time that isn't there before something leaves.
+    final boolean isDeadline = phase != Phase.RIDE && phase != Phase.GET_OFF && phase != Phase.TO_DEST;
+    return (int) (isDeadline ? left / 60_000 : (left + 59_999) / 60_000);
   }
 
   /**

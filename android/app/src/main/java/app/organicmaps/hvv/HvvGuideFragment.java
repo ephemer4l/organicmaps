@@ -69,10 +69,7 @@ public class HvvGuideFragment extends BottomSheetDialogFragment implements HvvTr
       HvvTripService.showOnMap();
       dismiss();
     });
-    view.findViewById(R.id.hvv_guide_stop).setOnClickListener(v -> {
-      HvvTripService.stop(requireContext());
-      dismiss();
-    });
+    view.findViewById(R.id.hvv_guide_stop).setOnClickListener(v -> HvvStepCard.askToEnd(requireContext()));
   }
 
   @Override

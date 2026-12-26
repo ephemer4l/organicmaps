@@ -17,6 +17,8 @@
 #include "indexer/ftypes_matcher.hpp"
 #include "indexer/scales.hpp"
 
+#include "geometry/angles.hpp"
+#include "geometry/any_rect2d.hpp"
 #include "geometry/mercator.hpp"
 
 #include <algorithm>
@@ -50,7 +52,7 @@ float constexpr kVehicleOutlineDp = 1.5f;
 // Above the names of the stops and everything else that the app's own marks compete with for room.
 uint16_t constexpr kVehiclePriority = 1000;
 int constexpr kColorsPerVehicle = 3;
-// The map doesn't zoom in further than to this many meters around some points.
+// The map doesn't zoom in further than to this many meters.
 double constexpr kMinFrameMeters = 300.0;
 
 struct Leg
@@ -142,6 +144,9 @@ private:
 
 // The badges on the map. Only used on the UI thread like the drawings.
 std::vector<kml::MarkId> g_vehicleIds;
+// The map's size and the part of it that nothing covers, in pixels. The part is empty until somebody tells it.
+m2::PointD g_mapSize;
+m2::RectD g_freeArea;
 
 struct StopTitle
 {
@@ -310,25 +315,48 @@ bool IsRemoved(::Framework & framework, Drawing const & drawing)
                      [&bm](kml::MarkId id) { return bm.GetUserMark(id) == nullptr; });
 }
 
-// Moves the map so that it shows an area with some room around it and stops following the position.
-bool Frame(::Framework & framework, m2::RectD rect)
+// Moves the map so that the part that nothing covers shows some points with a bit of room around them, and stops
+// following the position.
+bool Frame(::Framework & framework, std::vector<m2::PointD> const & points)
 {
-  if (!rect.IsValid())
+  if (points.empty())
     return false;
-  ExpandRectForPreview(rect);
+
+  // The bounds of the points along the edges of the screen. The user may have turned the map.
+  ang::AngleD const angle(ang::AngleTo(framework.PtoG({0.0, 0.0}), framework.PtoG({1.0, 0.0})));
+  m2::AnyRectD const axes(points.front(), angle, m2::RectD(0.0, 0.0, 0.0, 0.0));
+  m2::RectD bounds;
+  for (auto const & point : points)
+    bounds.Add(axes.ConvertTo(point));
+  auto const center = bounds.Center();
+  auto const least = mercator::RectByCenterXYAndSizeInMeters(points.front(), kMinFrameMeters);
+  m2::PointD const corner(least.SizeX() / 2, least.SizeY() / 2);
+  bounds.Add(center - corner);
+  bounds.Add(center + corner);
+  ExpandRectForPreview(bounds);
+
+  bool const isAreaKnown = !g_freeArea.IsEmptyInterior();
+  if (isAreaKnown)
+  {
+    // The whole map around it, so that the points are in the middle of that part. On the screen, y grows downward.
+    auto const scale = std::max(bounds.SizeX() / g_freeArea.SizeX(), bounds.SizeY() / g_freeArea.SizeY());
+    auto const middle = g_freeArea.Center();
+    bounds = m2::RectD(center.x - scale * middle.x, center.y - scale * (g_mapSize.y - middle.y),
+                       center.x + scale * (g_mapSize.x - middle.x), center.y + scale * middle.y);
+  }
   framework.StopLocationFollow();
-  framework.ShowRect(rect, true /* animation */, true /* useVisibleViewport */);
+  framework.ShowRect(m2::AnyRectD(points.front(), angle, bounds), true /* animation */,
+                     !isAreaKnown /* useVisibleViewport */);
   return true;
 }
 
 // The same for the whole of a drawing's legs.
 bool Frame(::Framework & framework, Drawing const & drawing)
 {
-  m2::RectD rect;
+  std::vector<m2::PointD> points;
   for (auto const & leg : drawing.m_legs)
-    for (auto const & point : leg.m_points)
-      rect.Add(point);
-  return Frame(framework, rect);
+    points.insert(points.end(), leg.m_points.begin(), leg.m_points.end());
+  return Frame(framework, points);
 }
 
 dp::Color ToColor(jint argb)
@@ -550,13 +578,15 @@ JNIEXPORT void Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeShowVehicles(JNI
 
 JNIEXPORT void Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeFrame(JNIEnv * env, jclass, jdoubleArray latLons)
 {
-  m2::RectD rect;
-  for (auto const & point : ReadPoints(env, latLons))
-    rect.Add(point);
-  if (!rect.IsValid())
-    return;
-  rect.Add(mercator::RectByCenterXYAndSizeInMeters(rect.Center(), kMinFrameMeters));
-  Frame(*frm(), rect);
+  Frame(*frm(), ReadPoints(env, latLons));
+}
+
+JNIEXPORT void Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeSetFreeArea(JNIEnv *, jclass, jint width, jint height,
+                                                                            jint left, jint top, jint right,
+                                                                            jint bottom)
+{
+  g_mapSize = m2::PointD(width, height);
+  g_freeArea = m2::RectD(left, top, right, bottom);
 }
 
 JNIEXPORT void Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeDropAppRoute(JNIEnv *, jclass)

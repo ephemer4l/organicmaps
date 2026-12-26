@@ -5,6 +5,12 @@
   xmlns:tools="http://schemas.android.com/tools">
 
   <Preference
+    android:key="@string/pref_trips"
+    android:title="@string/hvv_settings"
+    app:singleLineTitle="false"
+    android:summary="@string/hvv_settings_text"
+    android:order="0" />
+  <Preference
     android:key="@string/pref_osm_profile"
     android:title="@string/profile"
     tools:summary="LongLongUsernameHere"

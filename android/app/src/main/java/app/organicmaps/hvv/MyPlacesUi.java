@@ -20,6 +20,8 @@ import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationListener;
 import app.organicmaps.sdk.location.LocationState;
+import app.organicmaps.sdk.routing.RouteMarkType;
+import app.organicmaps.sdk.routing.RoutingController;
 
 /**
  * Plans the way to one of the user's places, and lets them choose where a place is. For that, they find it on the map
@@ -51,7 +53,7 @@ public final class MyPlacesUi implements LocationListener
   private final Runnable mStopWaiting = this::startRoute;
   /** The place that the way leads to as soon as the position is known, or null. */
   @Nullable
-  private MyPlace mGoal;
+  private MapObject mGoal;
   /** The place that a shortcut has asked for before the map was ready. */
   @Nullable
   private String mPendingId;
@@ -90,7 +92,7 @@ public final class MyPlacesUi implements LocationListener
     final MyPlace place = MyPlaces.byId(mActivity, mPendingId);
     mPendingId = null;
     if (place != null)
-      start(place);
+      start(place.toMapObject());
   }
 
   void onDestroy()
@@ -103,11 +105,32 @@ public final class MyPlacesUi implements LocationListener
   /** Plans the way from the user's position to a place, by the means of transport that they chose last. */
   static void routeTo(@NonNull MyPlace place)
   {
+    routeTo(place.toMapObject());
+  }
+
+  /** The same for a place that the user has found on the map or in the search. */
+  public static void routeTo(@NonNull MapObject place)
+  {
     if (sCurrent != null)
       sCurrent.start(place);
   }
 
-  private void start(@NonNull MyPlace place)
+  /** Lets the user search for a place. The way there is planned as soon as they have chosen one. */
+  static void searchGoal(@NonNull MwmActivity activity)
+  {
+    // It takes some time to find the position, and to type.
+    askForPosition();
+    RoutingController.get().waitForPoiPick(RouteMarkType.Finish);
+    activity.showSearch("");
+  }
+
+  private static void askForPosition()
+  {
+    if (Map.isEngineCreated() && LocationState.getMode() == LocationState.NOT_FOLLOW_NO_POSITION)
+      LocationState.nativeSwitchToNextMode();
+  }
+
+  private void start(@NonNull MapObject place)
   {
     stopWaiting();
     mGoal = place;
@@ -117,8 +140,7 @@ public final class MyPlacesUi implements LocationListener
       startRoute();
       return;
     }
-    if (LocationState.getMode() == LocationState.NOT_FOLLOW_NO_POSITION)
-      LocationState.nativeSwitchToNextMode();
+    askForPosition();
     Toast.makeText(mActivity, R.string.my_places_waiting, Toast.LENGTH_SHORT).show();
     mHandler.postDelayed(mStopWaiting, WAIT_FOR_POSITION_MS);
     helper.addListener(this);
@@ -134,10 +156,10 @@ public final class MyPlacesUi implements LocationListener
 
   private void startRoute()
   {
-    final MyPlace place = mGoal;
+    final MapObject place = mGoal;
     stopWaiting();
     if (place != null && !mActivity.isFinishing())
-      mActivity.startLocationToPoint(place.toMapObject());
+      mActivity.startLocationToPoint(place);
   }
 
   private void stopWaiting()

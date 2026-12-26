@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The user's places as large buttons. -->
+<!-- Where to? A search, the user's places as large buttons, what leaves near them, and their regular trips. -->
 <LinearLayout
   xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
   xmlns:tools="http://schemas.android.com/tools"
   android:layout_width="match_parent"
   android:layout_height="wrap_content"
@@ -20,6 +21,27 @@
       android:orientation="vertical"
       android:paddingBottom="@dimen/margin_base">
 
+      <TextView
+        android:id="@+id/my_places_search"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/margin_base"
+        android:layout_marginTop="@dimen/margin_half"
+        android:layout_marginEnd="@dimen/margin_base"
+        android:background="@drawable/hvv_search_field"
+        android:drawablePadding="@dimen/margin_half_plus"
+        android:fontFamily="@string/robotoMedium"
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:paddingStart="@dimen/margin_base"
+        android:paddingEnd="@dimen/margin_base"
+        android:text="@string/hvv_where_to"
+        android:textAlignment="viewStart"
+        android:textAppearance="@style/MwmTextAppearance.Body1"
+        android:textSize="18sp"
+        app:drawableStartCompat="@drawable/ic_search"
+        app:drawableTint="?iconTint" />
+
       <GridLayout
         android:id="@+id/my_places_grid"
         android:layout_width="match_parent"
@@ -29,25 +51,38 @@
         android:paddingEnd="@dimen/margin_half"
         tools:columnCount="4" />
 
-      <TextView
-        android:id="@+id/my_places_hint"
+      <LinearLayout
+        android:id="@+id/hvv_near"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/margin_base"
-        android:layout_marginTop="@dimen/margin_quarter"
-        android:layout_marginEnd="@dimen/margin_base"
-        android:text="@string/my_places_hint"
-        android:textAlignment="center"
-        android:textAppearance="@style/MwmTextAppearance.Body4" />
+        android:orientation="vertical"
+        android:visibility="gone"
+        tools:visibility="visible">
+
+        <TextView
+          style="@style/MwmWidget.HvvSectionTitle"
+          android:text="@string/hvv_near_title" />
+
+        <LinearLayout
+          android:id="@+id/hvv_near_rows"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical" />
+
+        <TextView
+          android:id="@+id/hvv_near_credit"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="@dimen/margin_base"
+          android:layout_marginEnd="@dimen/margin_base"
+          android:textAlignment="viewStart"
+          android:textAppearance="@style/MwmTextAppearance.Body4"
+          tools:text="Data: HVV" />
+      </LinearLayout>
 
       <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/margin_base"
-        android:layout_marginTop="@dimen/margin_base"
-        android:layout_marginEnd="@dimen/margin_base"
-        android:text="@string/regular_trips"
-        android:textAppearance="@style/MwmTextAppearance.Title" />
+        style="@style/MwmWidget.HvvSectionTitle"
+        android:text="@string/regular_trips" />
 
       <LinearLayout
         android:id="@+id/regular_trips_list"

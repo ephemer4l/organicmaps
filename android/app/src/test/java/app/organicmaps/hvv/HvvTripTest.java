@@ -429,4 +429,54 @@ public class HvvTripTest
     check(Math.abs(ahead.mAlong - path.length() / 2) < 1, "projection from halfway on: " + ahead.mAlong);
     check(new HvvGeo.Path(new double[0]).project(LAT, 10, 0) == null, "no path, no projection");
   }
+
+  private static void expectUrgency(HvvTrip trip, long now, HvvTrip.Urgency expected, int minutes, String what)
+  {
+    trip.update(now);
+    check(
+        trip.getUrgency(now) == expected && trip.getMinutesLeft(now) == minutes,
+        what + ": " + trip.getUrgency(now) + " " + trip.getMinutesLeft(now) + ", expected " + expected + " " + minutes);
+  }
+
+  @Test
+  public void tellsWhetherTheUserIsInTime()
+  {
+    HvvTrip trip = trip(connection(u3(u3Stops()), u1()), t(0));
+    expectUrgency(trip, t(0), HvvTrip.Urgency.IN_TIME, 4, "leaving in four minutes");
+    expectUrgency(trip, t(1, 30), HvvTrip.Urgency.IN_TIME, 2, "nobody reckons with half a minute that isn't there");
+    expectUrgency(trip, t(3), HvvTrip.Urgency.UNKNOWN, -1, "no position tells how far it is to the stop");
+    // About 190 m to go on the way to the stop, which takes between two and three minutes.
+    trip.setPace(1.3, Double.NaN);
+    trip.onLocation(LAT + 0.0012, 10.002, 10, t(3, 1));
+    expectUrgency(trip, t(3, 1), HvvTrip.Urgency.IN_TIME, 3, "there minutes before the train");
+    trip.onLocation(LAT + 0.0012, 10.002, 10, t(5));
+    expectUrgency(trip, t(5), HvvTrip.Urgency.TIGHT, 3, "there just before the train");
+    trip.onLocation(LAT + 0.0012, 10.002, 10, t(7));
+    expectUrgency(trip, t(7), HvvTrip.Urgency.LATE, 3, "too late for the train");
+    trip.onLocation(LAT, 10.0001, 10, t(7, 30));
+    expectUrgency(trip, t(7, 30), HvvTrip.Urgency.IN_TIME, 1, "at the stop, it is the train that counts");
+
+    trip = trip(connection(u3(u3Stops()), u1()), t(0));
+    trip.update(t(3));
+    expectUrgency(trip, t(10), HvvTrip.Urgency.IN_TIME, 9, "on the train");
+    expectUrgency(trip, t(17, 10), HvvTrip.Urgency.TIGHT, 2, "time to get up");
+    trip.update(t(19));
+    trip.update(t(20));
+    trip.update(t(28));
+    expectUrgency(trip, t(29), HvvTrip.Urgency.IN_TIME, 5, "nothing to catch on the last walk");
+  }
+
+  @Test
+  public void tellsThatSomethingIsWrong()
+  {
+    final GtiLeg slow = leg("TRAIN", "U3", t(9), t(22), line(LAT, 10.00, LAT, 9.95, 11)).withStops(u3Stops());
+    final HvvTrip missed = trip(connection(slow, u1()), t(0));
+    missed.update(t(3));
+    expectUrgency(missed, t(10), HvvTrip.Urgency.LATE, 12, "the next train leaves before this one gets there");
+
+    final GtiLeg cancelled = new GtiLeg("TRAIN", "U1", "Somewhere", "From U1", "To U1", "Gleis 1", t(20), t(28), 0, 0,
+                                        true, line(LAT, 9.95, 53.58, 9.95, 9), 0);
+    expectUrgency(trip(connection(u3(u3Stops()), cancelled), t(0)), t(0), HvvTrip.Urgency.LATE, 4,
+                  "a train later on is canceled");
+  }
 }

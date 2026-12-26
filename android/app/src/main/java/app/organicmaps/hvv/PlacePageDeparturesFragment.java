@@ -1,7 +1,6 @@
 package app.organicmaps.hvv;
 
 import android.content.res.ColorStateList;
-import android.graphics.Paint;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,7 +14,6 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.annotation.WorkerThread;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Observer;
@@ -42,8 +40,8 @@ import java.util.Map;
  * is on screen. Where the source has no station it stays hidden. Tapping the header expands the list, retries after
  * an error or asks for new credentials when GTI rejects them; a long press always opens the credentials dialog.
  *
- * <p>When the server can't be reached at a stop in the HVV area, tapping the header shows the departures from the
- * timetable in the app instead. They stay until the place page shows another stop.
+ * <p>In the HVV area, the timetable on the phone shows the departures at once. They stay until the server answers, and
+ * for as long as it can't be reached.
  */
 public class PlacePageDeparturesFragment extends Fragment implements Observer<MapObject>
 {
@@ -70,9 +68,12 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
   private TextView mTvMessage;
   private TextView mTvCredit;
 
-  /** Where the board comes from, chosen when the stop or the credentials change. */
+  /** Who is asked for live departures, chosen when the stop or the credentials change. */
   @Nullable
   private TransitSource mSource;
+  /** What the timetable on the phone has as long as there are no live departures, or null. */
+  @Nullable
+  private StopBoard mPlanned;
   @Nullable
   private MapObject mStop;
   @Nullable
@@ -94,60 +95,6 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
   private boolean mStarted;
   /** Grows with every request and every change of stop, so that late answers for an old request are dropped. */
   private int mGeneration;
-
-  /** What a source has answered about a stop. */
-  private static final class Board
-  {
-    @NonNull
-    final TransitSource mSource;
-    @Nullable
-    final GtiStation mStation;
-    /** Whether the source has told which station the stop belongs to, or that it has none there. */
-    final boolean mIsSearched;
-    @Nullable
-    final List<GtiDeparture> mDepartures;
-    @Nullable
-    final GtiException mError;
-
-    private Board(@NonNull TransitSource source, @Nullable GtiStation station, boolean isSearched,
-                  @Nullable List<GtiDeparture> departures, @Nullable GtiException error)
-    {
-      mSource = source;
-      mStation = station;
-      mIsSearched = isSearched;
-      mDepartures = departures;
-      mError = error;
-    }
-
-    /** @param known the station if it has been searched for already. */
-    @WorkerThread
-    @NonNull
-    static Board ask(@NonNull TransitSource source, @NonNull String stopKey, double lat, double lon,
-                     @NonNull String stopName, @Nullable GtiStation known, boolean isSearched)
-    {
-      GtiStation station = known;
-      try
-      {
-        if (!isSearched)
-          station = HvvDepartures.findStation(source, stopKey, lat, lon, stopName);
-        final List<GtiDeparture> departures =
-            station == null ? null : source.getDepartures(station, ROWS_EXPANDED, LOOK_AHEAD_MINUTES);
-        return new Board(source, station, true, departures, null);
-      }
-      catch (GtiException e)
-      {
-        return new Board(source, station, isSearched || station != null, null, e);
-      }
-    }
-
-    /** Whether somebody else has to be asked, because the source doesn't know the stop or fails on its side. */
-    boolean isUseless()
-    {
-      if (mError == null)
-        return mStation == null;
-      return mError.getKind() != GtiException.Kind.AUTH && mError.getKind() != GtiException.Kind.NETWORK;
-    }
-  }
 
   /** Whether the place page should carry this section for the given object at all. */
   public static boolean isShownFor(@Nullable MapObject mapObject)
@@ -256,7 +203,14 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     mGeneration++;
     mStop = stop;
     mStopKey = key;
+    forgetBoard();
+    mLineColors = stop == null ? new HashMap<>() : readLineColors();
+  }
+
+  private void forgetBoard()
+  {
     mSource = null;
+    mPlanned = null;
     mStation = null;
     mStationSearched = false;
     mDepartures = null;
@@ -264,7 +218,6 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     mError = null;
     mLoading = false;
     mExpanded = false;
-    mLineColors = stop == null ? new HashMap<>() : readLineColors();
   }
 
   /** Reads the colors of the route relations through the stop that the place page has just opened. */
@@ -313,17 +266,40 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     final GtiStation knownStation = mStation;
     final boolean stationSearched = mStationSearched;
     final TransitSource source = mSource;
+    final TransitSource timetable =
+        OfflineSource.hasDepartures(requireContext(), lat, lon) ? TransitSource.offline(requireContext()) : null;
     HvvDepartures.execute(() -> {
-      Board board = Board.ask(source, stopKey, lat, lon, stopName, knownStation, stationSearched);
-      // A city doesn't have to know every stop, or any departures at all.
-      if (TransitSource.isCity(source) && board.isUseless())
-        board = Board.ask(TransitSource.transitous(), stopKey, lat, lon, stopName, null, false);
-      final Board found = board;
-      UiThread.run(() -> onLoaded(generation, found));
+      // It takes no time to look into the timetable, and the server can take some or be out of reach.
+      final StopBoard planned =
+          timetable == null ? null
+                            : StopBoard.ask(timetable, stopKey, lat, lon, stopName, ROWS_EXPANDED, LOOK_AHEAD_MINUTES);
+      UiThread.run(() -> onPlanned(generation, planned, null));
+      final StopBoard found = StopBoard.askLive(source, stopKey, lat, lon, stopName, knownStation, stationSearched,
+                                                ROWS_EXPANDED, LOOK_AHEAD_MINUTES);
+      UiThread.run(() -> {
+        onPlanned(generation, planned, found);
+        onLoaded(generation, found);
+      });
     });
   }
 
-  private void onLoaded(int generation, @NonNull Board board)
+  /**
+   * Shows the departures of the timetable if there is nothing better.
+   *
+   * @param live the server's answer, or null as long as there is none.
+   */
+  private void onPlanned(int generation, @Nullable StopBoard board, @Nullable StopBoard live)
+  {
+    if (generation != mGeneration || mFrame == null || board == null || board.mDepartures == null
+        || board.mDepartures.isEmpty())
+      return;
+    if (live == null ? mDepartures != null : !live.isUnreachable())
+      return;
+    mPlanned = board;
+    render();
+  }
+
+  private void onLoaded(int generation, @NonNull StopBoard board)
   {
     if (generation != mGeneration || mFrame == null)
       return;
@@ -336,6 +312,7 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     if (board.mDepartures != null)
     {
       mDepartures = board.mDepartures;
+      mPlanned = null;
       mUpdatedAtMillis = System.currentTimeMillis();
     }
     render();
@@ -355,17 +332,23 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
 
   private void onHeaderClicked()
   {
+    final List<GtiDeparture> departures = getShown();
     if (mError != null && mError.getKind() == GtiException.Kind.AUTH)
       changeCredentials();
-    else if (mError == null && mDepartures != null && mDepartures.size() > ROWS_COLLAPSED)
+    else if (departures != null && departures.size() > ROWS_COLLAPSED)
     {
       mExpanded = !mExpanded;
       render();
     }
-    else if (canShowTimetable())
-      showTimetable();
     else if (!mLoading)
       load();
+  }
+
+  /** The live departures, or those of the timetable as long as there are none. */
+  @Nullable
+  private List<GtiDeparture> getShown()
+  {
+    return mPlanned == null ? mDepartures : mPlanned.mDepartures;
   }
 
   private void changeCredentials()
@@ -374,42 +357,12 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
       HvvCredentialsDialog.show(requireContext(), mStop.getLat(), mStop.getLon(), this::onCredentialsChanged);
   }
 
-  /** Whether the board shows the timetable in the app. */
-  private boolean isOffline()
-  {
-    return mSource != null && OfflineSource.ID.equals(mSource.getId());
-  }
-
-  /** Whether the server couldn't be reached at a stop where the timetable in the app has the departures. */
-  private boolean canShowTimetable()
-  {
-    return mStop != null && mError != null && mError.getKind() == GtiException.Kind.NETWORK && !isOffline()
-        && OfflineSource.hasDepartures(requireContext(), mStop.getLat(), mStop.getLon());
-  }
-
-  /** Shows the departures from the timetable in the app. The search for the station starts over in it. */
-  private void showTimetable()
-  {
-    mHandler.removeCallbacks(mRefreshTask);
-    mGeneration++;
-    mSource = TransitSource.offline(requireContext());
-    mStation = null;
-    mStationSearched = false;
-    mDepartures = null;
-    mUpdatedAtMillis = 0;
-    mError = null;
-    mLoading = false;
-    mExpanded = false;
-    load();
-    render();
-  }
-
   private void render()
   {
     if (mFrame == null)
       return;
     // Hidden while there is no stop, and for good once the source has said that it has no station near this one.
-    if (mStop == null || (mStationSearched && mStation == null && mError == null))
+    if (mStop == null || (mStationSearched && mStation == null && mError == null && mPlanned == null))
     {
       UiUtils.hide(mFrame);
       return;
@@ -418,62 +371,60 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     UiUtils.show(mFrame);
     mRows.removeAllViews();
     UiUtils.hide(mTvMessage, mIvExpand);
+    final List<GtiDeparture> departures = getShown();
+    final TransitSource shownSource = mPlanned == null ? mSource : mPlanned.mSource;
     UiUtils.showIf(mLoading && mDepartures == null, mProgress);
     // The sources ask to be credited wherever their data is shown.
-    if (mDepartures != null && mSource != null)
-      UiUtils.setTextAndShow(mTvCredit, getString(R.string.hvv_data_credit, mSource.getCreditName()));
+    if (departures != null && shownSource != null)
+      UiUtils.setTextAndShow(mTvCredit, getString(R.string.hvv_data_credit, shownSource.getCreditName()));
     else
       UiUtils.hide(mTvCredit);
 
     mTvTitle.setText(R.string.hvv_departures_title);
-    if (mDepartures == null)
-    {
-      if (mError != null)
-        setSubtitle(canShowTimetable() ? getString(R.string.hvv_departures_error_offline)
-                                       : HvvUi.errorText(requireContext(), mError), true);
-      else if (mStation == null)
-        setSubtitle(getString(isOffline() ? R.string.hvv_departures_loading_offline : R.string.hvv_departures_loading),
-                    false);
-      else
-        setSubtitle(stationText(), false);
+    renderSubtitle();
+    if (departures == null)
       return;
-    }
-
-    if (mError == null)
-      setSubtitle(stationText(), false);
-    else
-    {
-      // Keep the last board on screen, but say how old it is.
-      final String stationName = mStation == null ? "" : mStation.getName();
-      final String time = DateFormat.getTimeFormat(requireContext()).format(new Date(mUpdatedAtMillis));
-      setSubtitle(getString(canShowTimetable() ? R.string.hvv_departures_stale_offline : R.string.hvv_departures_stale,
-                            stationName, time), true);
-    }
-
-    if (mDepartures.isEmpty())
+    if (departures.isEmpty())
     {
       UiUtils.setTextAndShow(mTvMessage, getString(R.string.hvv_departures_empty));
       return;
     }
 
-    final int count = Math.min(mDepartures.size(), mExpanded ? ROWS_EXPANDED : ROWS_COLLAPSED);
-    final LayoutInflater inflater = LayoutInflater.from(requireContext());
-    for (int i = 0; i < count; i++)
-      mRows.addView(createRow(inflater, mDepartures.get(i)));
+    final int count = Math.min(departures.size(), mExpanded ? ROWS_EXPANDED : ROWS_COLLAPSED);
+    for (GtiDeparture departure : departures.subList(0, count))
+      mRows.addView(HvvRows.departureRow(mRows, departure, lineColor(departure), departure.getPlatform()));
 
-    if (mDepartures.size() > ROWS_COLLAPSED)
+    if (departures.size() > ROWS_COLLAPSED)
     {
       mIvExpand.setImageResource(mExpanded ? R.drawable.ic_expand_less : R.drawable.ic_expand_more);
       UiUtils.show(mIvExpand);
     }
   }
 
-  /** The station's name, marked when the departures come from the timetable in the app. */
-  @NonNull
-  private String stationText()
+  /** The station's name, with what is wrong with its departures or what they come from. */
+  private void renderSubtitle()
   {
-    final String name = mStation == null ? "" : mStation.getName();
-    return isOffline() ? getString(R.string.hvv_departures_offline, name) : name;
+    if (mPlanned != null)
+    {
+      final String name = mPlanned.mStation == null ? "" : mPlanned.mStation.getName();
+      if (mError == null)
+        setSubtitle(name, false);
+      else if (mError.getKind() == GtiException.Kind.NETWORK)
+        setSubtitle(getString(R.string.hvv_departures_without_server, name), false);
+      else
+        setSubtitle(HvvUi.errorText(requireContext(), mError), true);
+    }
+    else if (mDepartures != null && mError != null)
+    {
+      // Keep the last board on screen, but say how old it is.
+      final String stationName = mStation == null ? "" : mStation.getName();
+      final String time = DateFormat.getTimeFormat(requireContext()).format(new Date(mUpdatedAtMillis));
+      setSubtitle(getString(R.string.hvv_departures_stale, stationName, time), true);
+    }
+    else if (mError != null)
+      setSubtitle(HvvUi.errorText(requireContext(), mError), true);
+    else
+      setSubtitle(mStation == null ? getString(R.string.hvv_departures_loading) : mStation.getName(), false);
   }
 
   private void setSubtitle(@NonNull String text, boolean isError)
@@ -483,40 +434,6 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
     else
       mTvSubtitle.setTextColor(mSubtitleColors);
     UiUtils.setTextAndHideIfEmpty(mTvSubtitle, text);
-  }
-
-  @NonNull
-  private View createRow(@NonNull LayoutInflater inflater, @NonNull GtiDeparture departure)
-  {
-    final View row = inflater.inflate(R.layout.hvv_departure_row, mRows, false);
-    final TextView line = row.findViewById(R.id.hvv_line);
-    final TextView direction = row.findViewById(R.id.hvv_direction);
-    final TextView platform = row.findViewById(R.id.hvv_platform);
-    final TextView time = row.findViewById(R.id.hvv_time);
-    final TextView delay = row.findViewById(R.id.hvv_delay);
-
-    HvvUi.styleBadge(line, departure.getLine(), lineColor(departure));
-    direction.setText(departure.getDirection() == null ? "" : departure.getDirection());
-    UiUtils.setTextAndHideIfEmpty(platform, departure.getPlatform());
-
-    if (departure.isCancelled())
-    {
-      direction.setPaintFlags(direction.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
-      time.setText(R.string.hvv_departures_cancelled);
-      time.setTextColor(ContextCompat.getColor(requireContext(), R.color.base_red));
-      UiUtils.hide(delay);
-      return row;
-    }
-
-    final int minutes = departure.getExpectedMinutes();
-    time.setText(minutes <= 0 ? getString(R.string.hvv_departures_now)
-                               : getString(R.string.hvv_departures_minutes, minutes));
-    final int delayMinutes = departure.getDelayMinutes();
-    if (delayMinutes > 0)
-      UiUtils.setTextAndShow(delay, getString(R.string.hvv_departures_delay, delayMinutes));
-    else
-      UiUtils.hide(delay);
-    return row;
   }
 
   /**
@@ -537,14 +454,7 @@ public class PlacePageDeparturesFragment extends Fragment implements Observer<Ma
   {
     mHandler.removeCallbacks(mRefreshTask);
     mGeneration++;
-    mSource = null;
-    mStation = null;
-    mStationSearched = false;
-    mError = null;
-    mDepartures = null;
-    mUpdatedAtMillis = 0;
-    mLoading = false;
-    mExpanded = false;
+    forgetBoard();
     load();
     // load() returns early while the section is off screen; still show the new state.
     render();

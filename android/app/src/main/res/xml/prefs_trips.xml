@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Everything that the app has for getting around. The parts about traffic lights and blocked ways come below. -->
+<androidx.preference.PreferenceScreen
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto">
+
+  <androidx.preference.PreferenceCategory
+    android:key="@string/pref_trips_transit"
+    android:title="@string/hvv_settings_transit"
+    android:order="1">
+    <Preference
+      android:key="@string/pref_trips_login"
+      android:title="@string/hvv_credentials_title"
+      app:singleLineTitle="false"
+      app:persistent="false"
+      android:order="1" />
+    <SwitchPreferenceCompat
+      android:key="@string/pref_trips_regional"
+      android:title="@string/hvv_regional_only"
+      app:singleLineTitle="false"
+      android:summary="@string/hvv_regional_only_text"
+      app:persistent="false"
+      android:order="2" />
+    <Preference
+      android:key="@string/pref_trips_timetable"
+      android:title="@string/hvv_settings_timetable"
+      app:singleLineTitle="false"
+      app:persistent="false"
+      android:order="3" />
+  </androidx.preference.PreferenceCategory>
+</androidx.preference.PreferenceScreen>

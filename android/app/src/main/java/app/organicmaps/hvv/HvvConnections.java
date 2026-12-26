@@ -2,6 +2,7 @@ package app.organicmaps.hvv;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
@@ -42,6 +43,8 @@ public final class HvvConnections
   public static final int MAX_CONNECTIONS = 4;
   /** A connection that left longer ago than this is not picked on its own. */
   private static final long PICK_SLACK_MS = 60_000;
+  /** For this long after a connection was shown on the map, it goes along when the panel grows or shrinks. */
+  private static final long SETTLE_MS = 1_500;
   /** How many minutes the user stays at a stop that they haven't been asked about. */
   static final int USUAL_STAY = 10;
   private static final String PREFS_NAME = "hvv_connections";
@@ -55,6 +58,8 @@ public final class HvvConnections
   /** What the user does with their bicycle on the way. */
   @NonNull
   private static BikeUse sBikeUse = BikeUse.NONE;
+  /** Whether the connections come from the timetable on the phone because the server couldn't be reached. */
+  private static boolean sIsWithoutServer;
   /** What keeps the timetable from planning the route offline. The app's own routing plans it then. */
   @NonNull
   private static OfflineSource.Obstacle sObstacle = OfflineSource.Obstacle.NONE;
@@ -84,6 +89,8 @@ public final class HvvConnections
   private static String sCreditUrl;
   /** The connection drawn on the map, or -1. */
   private static int sSelected = -1;
+  /** When the map last moved to show a connection, by the clock that never jumps. */
+  private static long sFramedMs;
   /** The last good connection of the night, or null if it isn't known or if there is none. */
   @Nullable
   private static HvvNight.Last sLast;
@@ -270,6 +277,12 @@ public final class HvvConnections
     sBikeUse = use;
   }
 
+  /** Whether the connections come from the timetable on the phone because the server couldn't be reached. */
+  static boolean isWithoutServer()
+  {
+    return sIsWithoutServer;
+  }
+
   @NonNull
   static OfflineSource.Obstacle getObstacle()
   {
@@ -315,7 +328,7 @@ public final class HvvConnections
   /**
    * Starts a search for the connections from a position through the stops of a tour to its goal. It replaces any
    * earlier search and removes the connection drawn for that one. GTI only knows the HVV area, so when it finds no
-   * connection, Transitous is asked instead.
+   * connection, Transitous is asked instead. Without a network, the timetable on the phone has to do.
    *
    * @param onDone runs on the main thread once the answer or an error is in. It doesn't run for a search that another
    *     one or {@link #reset} replaced.
@@ -338,6 +351,7 @@ public final class HvvConnections
     sError = null;
     sMissing = null;
     sIsTooLate = false;
+    sIsWithoutServer = false;
     sLoading = true;
     sLast = null;
     sFromLat = fromLat;
@@ -349,34 +363,54 @@ public final class HvvConnections
     notifyListeners();
     if (getUnclearStay() != null)
     {
-      UiThread.runLater(() -> onSearched(generation, null, onDone));
+      UiThread.runLater(() -> onSearched(generation, null, false, onDone));
       return;
     }
 
     HvvDepartures.execute(() -> {
-      final long now = System.currentTimeMillis();
-      final HvvPlanner.Finder transit = (from, to, when) ->
-      {
-        final TransitSource asked = sourceFor(app, offline, from.mLat, from.mLon, to.mLat, to.mLon);
-        final Found found = find(asked, from, to, when);
-        return tour.hasStops() || use == BikeUse.PICK_UP ? orOnFoot(found, from, to, when) : found;
-      };
-      final HvvPlanner.Result result;
-      if (use == BikeUse.LOCK || use == BikeUse.TAKE)
-        result = BikePlanner.plan(app, use, offline, fromLat, fromLon, tour, options, transit, now);
-      else
-      {
-        final HvvTour whole = toBike == null ? tour : tour.withBike(toBike, BikePlanner.GET_MIN, fromLat, fromLon);
-        result = HvvPlanner.plan(transit,
-                                 (from, to, when)
-                                     -> new Found(BikeWays.MAPS.find(from, to, when, now), null, source),
-                                 fromLat, fromLon, whole, options, now);
-      }
-      UiThread.run(() -> onSearched(generation, result, onDone));
+      final HvvPlanner.Result live = plan(app, use, offline, fromLat, fromLon, tour, toBike, options);
+      final boolean isUnreachable =
+          !offline && live.mError != null && live.mError.getKind() == GtiException.Kind.NETWORK;
+      final HvvPlanner.Result planned =
+          isUnreachable ? plan(app, use, true, fromLat, fromLon, tour, toBike, options) : null;
+      final boolean isWithoutServer = planned != null && planned.mPlans != null && !planned.mPlans.isEmpty();
+      final HvvPlanner.Result result = isWithoutServer ? planned : live;
+      UiThread.run(() -> onSearched(generation, result, isWithoutServer, onDone));
       if (use == BikeUse.NONE && result.mPlans != null && !result.mPlans.isEmpty() && !tour.hasStops()
           && !options.mArriveBy)
-        searchLast(app, offline, generation, TransitSource.Start.atPoint(fromLat, fromLon), tour.getGoal(), options);
+        searchLast(app, offline || isWithoutServer, generation, TransitSource.Start.atPoint(fromLat, fromLon),
+                   tour.getGoal(), options);
     });
+  }
+
+  /**
+   * Plans the ways for a search.
+   *
+   * @param offline whether only the timetable on the phone counts.
+   * @param toBike where the user picks up their bicycle on the way, or null.
+   */
+  @WorkerThread
+  @NonNull
+  private static HvvPlanner.Result plan(@NonNull Context context, @NonNull BikeUse use, boolean offline, double fromLat,
+                                        double fromLon, @NonNull HvvTour tour,
+                                        @Nullable TransitSource.Destination toBike,
+                                        @NonNull TransitSource.Options options)
+  {
+    final long now = System.currentTimeMillis();
+    final HvvPlanner.Finder transit = (from, to, when) ->
+    {
+      final TransitSource asked = sourceFor(context, offline, from.mLat, from.mLon, to.mLat, to.mLon);
+      final Found found = find(asked, from, to, when);
+      return tour.hasStops() || use == BikeUse.PICK_UP ? orOnFoot(found, from, to, when) : found;
+    };
+    if (use == BikeUse.LOCK || use == BikeUse.TAKE)
+      return BikePlanner.plan(context, use, offline, fromLat, fromLon, tour, options, transit, now);
+    final TransitSource source =
+        sourceFor(context, offline, fromLat, fromLon, tour.getNext().mLat, tour.getNext().mLon);
+    final HvvPlanner.Finder byBike =
+        (from, to, when) -> new Found(BikeWays.MAPS.find(from, to, when, now), null, source);
+    final HvvTour whole = toBike == null ? tour : tour.withBike(toBike, BikePlanner.GET_MIN, fromLat, fromLon);
+    return HvvPlanner.plan(transit, byBike, fromLat, fromLon, whole, options, now);
   }
 
   /** Searches the last good connection of the night, as long as nobody searches anything else. */
@@ -534,13 +568,18 @@ public final class HvvConnections
     }
   }
 
-  /** @param result what the search has found, or null if there was nothing to search yet. */
+  /**
+   * @param result what the search has found, or null if there was nothing to search yet.
+   * @param isWithoutServer whether it comes from the timetable, since the server couldn't be reached.
+   */
   @MainThread
-  private static void onSearched(int generation, @Nullable HvvPlanner.Result result, @NonNull Runnable onDone)
+  private static void onSearched(int generation, @Nullable HvvPlanner.Result result, boolean isWithoutServer,
+                                 @NonNull Runnable onDone)
   {
     if (generation != sGeneration)
       return;
     sLoading = false;
+    sIsWithoutServer = isWithoutServer;
     // Whoever hasn't been asked by now has seen how long they stay in the list.
     if (sTour != null)
     {
@@ -610,6 +649,7 @@ public final class HvvConnections
     sError = null;
     sMissing = null;
     sIsTooLate = false;
+    sIsWithoutServer = false;
     sLoading = false;
     sLast = null;
     sTour = null;
@@ -680,9 +720,19 @@ public final class HvvConnections
   {
     if (!Map.isEngineCreated())
       return false;
+    if (frame)
+      sFramedMs = SystemClock.elapsedRealtime();
     final Drawing drawing = new Drawing(route);
     return HvvRouteLayer.nativeShow(HvvRouteLayer.PREVIEW, drawing.mLatLons, drawing.mSizes, drawing.mColors,
                                     drawing.mFromNames, drawing.mToNames, frame);
+  }
+
+  /** Another part of the map is covered now. A connection that has only just been shown fits into the rest again. */
+  @MainThread
+  static void onMapAreaChanged()
+  {
+    if (sSelected >= 0 && SystemClock.elapsedRealtime() - sFramedMs < SETTLE_MS && Map.isEngineCreated())
+      HvvRouteLayer.nativeShowOnMap(HvvRouteLayer.PREVIEW);
   }
 
   /** A connection in the form that {@link HvvRouteLayer#nativeShow} takes. */

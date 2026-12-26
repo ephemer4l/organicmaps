@@ -2,12 +2,16 @@ package app.organicmaps.hvv;
 
 import android.content.Context;
 import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.text.SpannableString;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.format.DateUtils;
 import android.text.method.LinkMovementMethod;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
+import android.text.style.TextAppearanceSpan;
 import android.text.util.Linkify;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -15,6 +19,7 @@ import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import androidx.annotation.ColorInt;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -43,6 +48,8 @@ final class HvvRows
   /** Stands for the user's own bicycle. */
   @DrawableRes
   static final int BIKE_ICON = app.organicmaps.sdk.R.drawable.ic_bookmark_bicycle_parking;
+  @DrawableRes
+  static final int WALK_ICON = app.organicmaps.sdk.R.drawable.ic_20px_route_planning_walk;
 
   private HvvRows() {}
 
@@ -105,6 +112,45 @@ final class HvvRows
     UiUtils.showIf(selected, chevron);
     if (selected)
       highlight(row);
+    return row;
+  }
+
+  /**
+   * A row for one departure: the line, its direction and in how many minutes it leaves.
+   *
+   * @param detail what stands below the direction, such as the platform, or null.
+   */
+  @NonNull
+  static View departureRow(@NonNull ViewGroup parent, @NonNull GtiDeparture departure, @ColorInt int color,
+                           @Nullable String detail)
+  {
+    final Context context = parent.getContext();
+    final View row = LayoutInflater.from(context).inflate(R.layout.hvv_departure_row, parent, false);
+    final TextView direction = row.findViewById(R.id.hvv_direction);
+    final TextView time = row.findViewById(R.id.hvv_time);
+    final TextView delay = row.findViewById(R.id.hvv_delay);
+
+    HvvUi.styleBadge(row.findViewById(R.id.hvv_line), departure.getLine(), color);
+    direction.setText(departure.getDirection() == null ? "" : departure.getDirection());
+    UiUtils.setTextAndHideIfEmpty(row.findViewById(R.id.hvv_platform), detail);
+
+    if (departure.isCancelled())
+    {
+      direction.setPaintFlags(direction.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+      time.setText(R.string.hvv_departures_cancelled);
+      time.setTextColor(ContextCompat.getColor(context, R.color.base_red));
+      UiUtils.hide(delay);
+      return row;
+    }
+
+    final int minutes = departure.getExpectedMinutes();
+    time.setText(minutes <= 0 ? context.getString(R.string.hvv_departures_now)
+                              : context.getString(R.string.hvv_departures_minutes, minutes));
+    final int delayMinutes = departure.getDelayMinutes();
+    if (delayMinutes > 0)
+      UiUtils.setTextAndShow(delay, context.getString(R.string.hvv_departures_delay, delayMinutes));
+    else
+      UiUtils.hide(delay);
     return row;
   }
 
@@ -338,18 +384,25 @@ final class HvvRows
     }
   }
 
-  /** For example "14:39 – 15:06 · 27 min · 1 change", and where it ends if the way from a stop on isn't known yet. */
+  /**
+   * For example "14:39 – 15:06 · 27 min · 1 change", and where it ends if the way from a stop on isn't known yet. The
+   * times stand out.
+   */
   @NonNull
-  private static String summaryText(@NonNull Context context, @NonNull HvvPlan plan)
+  private static CharSequence summaryText(@NonNull Context context, @NonNull HvvPlan plan)
   {
     final GtiRoute route = plan.getWhole();
-    final List<String> parts = new ArrayList<>();
+    final List<CharSequence> parts = new ArrayList<>();
     final long start = route.getStartMillis();
     final long end = route.getEndMillis();
     if (start != GtiLeg.UNKNOWN_TIME && end != GtiLeg.UNKNOWN_TIME)
     {
-      parts.add(context.getString(R.string.hvv_connections_times, HvvUi.formatTime(context, start),
-                                  HvvUi.formatTime(context, end)));
+      final SpannableString times = new SpannableString(context.getString(
+          R.string.hvv_connections_times, HvvUi.formatTime(context, start), HvvUi.formatTime(context, end)));
+      times.setSpan(new TextAppearanceSpan(context, R.style.MwmTextAppearance_Body2_Primary), 0, times.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      times.setSpan(new StyleSpan(Typeface.BOLD), 0, times.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      parts.add(times);
     }
     final int duration = route.getDurationMinutes();
     if (duration >= 0)
@@ -364,7 +417,10 @@ final class HvvRows
     final TransitSource.Destination openEnd = plan.getOpenEnd();
     if (openEnd != null)
       parts.add(context.getString(R.string.hvv_leg_to, openEnd.mName));
-    return TextUtils.join(SEPARATOR, parts);
+    final SpannableStringBuilder text = new SpannableStringBuilder();
+    for (CharSequence part : parts)
+      text.append(text.length() == 0 ? "" : SEPARATOR).append(part);
+    return text;
   }
 
   /**

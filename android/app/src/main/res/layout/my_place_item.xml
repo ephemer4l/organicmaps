@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout
   xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
   xmlns:tools="http://schemas.android.com/tools"
   android:layout_width="0dp"
   android:layout_height="wrap_content"
@@ -10,15 +11,35 @@
   android:orientation="vertical"
   android:padding="@dimen/margin_half">
 
-  <ImageView
-    android:id="@+id/my_place_image"
-    android:layout_width="56dp"
-    android:layout_height="56dp"
-    android:importantForAccessibility="no"
-    android:padding="14dp"
-    android:scaleType="fitCenter"
-    tools:background="#1565C0"
-    tools:src="@drawable/ic_place_home" />
+  <FrameLayout
+    android:layout_width="64dp"
+    android:layout_height="56dp">
+
+    <ImageView
+      android:id="@+id/my_place_image"
+      android:layout_width="56dp"
+      android:layout_height="56dp"
+      android:layout_gravity="center"
+      android:importantForAccessibility="no"
+      android:padding="14dp"
+      android:scaleType="fitCenter"
+      tools:background="#1565C0"
+      tools:src="@drawable/ic_place_home" />
+
+    <!-- While the places are changed. -->
+    <ImageView
+      android:id="@+id/my_place_pencil"
+      android:layout_width="24dp"
+      android:layout_height="24dp"
+      android:layout_gravity="top|end"
+      android:background="@drawable/hvv_pencil_background"
+      android:importantForAccessibility="no"
+      android:padding="4dp"
+      android:visibility="gone"
+      app:srcCompat="@drawable/ic_edit"
+      app:tint="?iconTint"
+      tools:visibility="visible" />
+  </FrameLayout>
 
   <TextView
     android:id="@+id/my_place_title"

@@ -44,7 +44,7 @@
       android:layout_height="wrap_content"
       android:layout_marginTop="@dimen/margin_eighth"
       android:ellipsize="end"
-      android:singleLine="true"
+      android:maxLines="2"
       android:textAlignment="viewStart"
       android:textAppearance="@style/MwmTextAppearance.Body3"
       tools:text="14:39 – 15:06 · 27 min · 1 change" />

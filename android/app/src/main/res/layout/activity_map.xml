@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.coordinatorlayout.widget.CoordinatorLayout
   xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
   xmlns:tools="http://schemas.android.com/tools"
   android:id="@+id/coordinator"
   android:layout_width="match_parent"
@@ -29,17 +30,27 @@
         android:layout_gravity="center" />
     </FrameLayout>
 
-    <!-- Below the position chooser and the map buttons. The map buttons leave the top middle free. -->
-    <include
-      android:id="@+id/hvv_follow_chip"
-      layout="@layout/hvv_follow_chip"
-      android:layout_width="wrap_content"
+    <!-- Below the position chooser and the map buttons. It stands beside the button for the layers. -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+      android:id="@+id/hvv_step_frame"
+      android:layout_width="match_parent"
       android:layout_height="wrap_content"
-      android:layout_alignParentTop="true"
-      android:layout_centerHorizontal="true"
-      android:layout_marginStart="64dp"
-      android:layout_marginTop="@dimen/nav_frame_padding"
-      android:layout_marginEnd="64dp" />
+      android:layout_alignParentTop="true">
+
+      <include
+        android:id="@+id/hvv_step_card"
+        layout="@layout/hvv_step_card"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="64dp"
+        android:layout_marginTop="@dimen/nav_frame_padding"
+        android:layout_marginEnd="@dimen/nav_frame_padding"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintHorizontal_bias="0"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintWidth_max="400dp" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
     <include
       android:id="@+id/position_chooser"

@@ -263,6 +263,14 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
       context.startService(new Intent(context, HvvTripService.class).setAction(ACTION_BLOCKED));
   }
 
+  /** The user says that the ride they should be on has left without them. */
+  @MainThread
+  static void sayMissedRide(@NonNull Context context)
+  {
+    if (sTrip != null)
+      context.startService(new Intent(context, HvvTripService.class).setAction(ACTION_MISSED));
+  }
+
   /** Asks for another stop on the way, or for something else about the stops. */
   @MainThread
   static void wish(@NonNull Context context, @NonNull HvvTourGuide.Wish wish)
@@ -1289,7 +1297,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     mShown = shown;
     if (HvvAlerts.canPost(this))
       NotificationManagerCompat.from(this).notify(HvvAlerts.TRIP_NOTIFICATION_ID, buildNotification(lines, when));
-    // The button on the map and the guide show the same step.
+    // The card on the map and the guide show the same step.
     notifyListeners();
   }
 

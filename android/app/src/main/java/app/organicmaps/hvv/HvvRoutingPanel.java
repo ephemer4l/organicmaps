@@ -9,7 +9,6 @@ import android.os.Looper;
 import android.text.format.DateFormat;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.widget.CheckBox;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -30,8 +29,8 @@ import java.util.List;
  * transport route. Tapping a connection draws it on the map, and tapping it again lists its legs. Start follows it.
  * Above them sit the time to travel at, how long the user stays at each stop on the way, and a switch that leaves out
  * the trains the Deutschlandticket doesn't cover. The switch only shows when Transitous answers. The menu of the time
- * also switches between planning with live data and planning offline, and a search that can't reach the server offers
- * to plan offline. A button lets the user go to the station by bicycle.
+ * also switches between planning with live data and planning offline. A search that can't reach the server goes by the
+ * timetable on the phone, and tapping that searches again. A button lets the user go to the station by bicycle.
  *
  * <p>Where the timetable on the phone can't plan a route offline, the app's own routing does. The panel then only says
  * why, and offers to plan with live data again.
@@ -58,9 +57,9 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
   @NonNull
   private final TextView mTime;
   @NonNull
-  private final CheckBox mRegional;
+  private final View mRegional;
   @NonNull
-  private final ImageView mBike;
+  private final View mBike;
   @NonNull
   private final TextView mBikeText;
   /** Runs whenever the panel has changed its contents, so that its host can resize and update Start. */
@@ -111,7 +110,7 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
         BikeOptions.choose(v.getContext(), this::searchAgain);
     });
     mRegional.setOnClickListener(v -> {
-      HvvConnections.setRegionalOnly(v.getContext(), mRegional.isChecked());
+      HvvConnections.setRegionalOnly(v.getContext(), !mRegional.isSelected());
       searchAgain();
     });
     mStatus.setOnClickListener(v -> onStatusClicked());
@@ -200,7 +199,7 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
       HvvConnections.setOffline(true);
       searchAgain();
     }
-    else if (error != null || isEmpty(HvvConnections.getPlans()))
+    else if (error != null || isEmpty(HvvConnections.getPlans()) || HvvConnections.isWithoutServer())
       searchAgain();
   }
 
@@ -297,6 +296,7 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     mRows.removeAllViews();
     UiUtils.hide(mCredit);
     mTime.setText(timeText(context));
+    mTime.setSelected(HvvConnections.getTimeMillis() != 0 || HvvConnections.isOffline());
     if (hasObstacle())
     {
       UiUtils.hide(mRegional, mLast, mBike, mBikeText);
@@ -304,7 +304,7 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
       mOnChanged.run();
       return;
     }
-    mRegional.setChecked(HvvConnections.isRegionalOnly(context));
+    mRegional.setSelected(HvvConnections.isRegionalOnly(context));
     UiUtils.showIf(HvvConnections.canLeaveOutLongDistance(), mRegional);
     renderBike(context);
 
@@ -320,6 +320,8 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
       setStatus(errorText(context, error), true);
     else if (isEmpty(plans))
       setStatus(noneText(context), false);
+    else if (HvvConnections.isWithoutServer())
+      setStatus(context.getString(R.string.hvv_connections_without_server), false);
     else
       UiUtils.hide(mStatus);
 
@@ -350,9 +352,7 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
   /** The button for the bicycle, and what the user does with it. A locked one is offered for picking up. */
   private void renderBike(@NonNull Context context)
   {
-    final boolean isUsed = HvvConnections.getBikeUse() != BikeUse.NONE;
-    mBike.setImageTintList(ColorStateList.valueOf(
-        ThemeUtils.getColor(context, isUsed ? androidx.appcompat.R.attr.colorAccent : R.attr.iconTint)));
+    mBike.setSelected(HvvConnections.getBikeUse() != BikeUse.NONE);
     UiUtils.show(mBike);
     final String text = BikeOptions.describe(context);
     if (text != null)
