@@ -481,6 +481,11 @@ bool IndexRouter::FindClosestProjectionToRoad(m2::PointD const & point, m2::Poin
   return true;
 }
 
+void IndexRouter::SetExtraWeightGetter(ExtraWeightGetter && getter)
+{
+  m_estimator->SetExtraWeightGetter(std::move(getter));
+}
+
 void IndexRouter::SetGuides(GuidesTracks && guides)
 {
   m_guides = GuidesConnections(std::move(guides));
@@ -1300,7 +1305,7 @@ RouterResultCode IndexRouter::CalculateSubrouteLeapsOnlyMode(Checkpoints const &
 
 void IndexRouter::SetServiceEndings(FakeEnding const & start, FakeEnding const * finish, WorldGraph & graph)
 {
-  // Only the car routing has the turn penalty, see EdgeEstimator::GetTurnPenaltyFactor().
+  // Only cars pay for the turns onto and off service roads, see EdgeEstimator::GetTurnPenaltyFactor().
   if (m_vehicleType != VehicleType::Car)
     return;
 

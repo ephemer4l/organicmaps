@@ -13,6 +13,7 @@
 #include "base/assert.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace routing
 {
@@ -83,6 +84,35 @@ double CalcClimbSegment(EdgeEstimator::Purpose purpose, Segment const & segment,
   return distanceM / speedMpS;
 }
 
+// How steep the road around a segment is in its direction, as a tangent. The maps have heights in whole meters, and
+// they are often a meter off. So a short segment can look steep on flat ground. That's why this looks at the road
+// before and after it as well, and why the first meter doesn't count.
+double GetSlope(Segment const & segment, RoadGeometry const & road)
+{
+  double constexpr kLookM = 120.0;
+  double constexpr kMinLookM = 30.0;
+  double constexpr kErrorM = 1.0;
+
+  auto from = segment.GetSegmentIdx();
+  auto to = from + 1;
+  double lengthM = road.GetDistance(from);
+  // The segment stays in the middle as long as the road goes on to both sides.
+  for (bool isBack = true; lengthM < kLookM; isBack = !isBack)
+  {
+    bool const hasBefore = from > 0;
+    bool const hasAfter = to + 1 < road.GetPointsCount();
+    if (!hasBefore && !hasAfter)
+      break;
+    if (hasBefore && (isBack || !hasAfter))
+      lengthM += road.GetDistance(--from);
+    else
+      lengthM += road.GetDistance(to++);
+  }
+  auto const climbM = static_cast<double>(road.GetJunction(to).GetAltitude() - road.GetJunction(from).GetAltitude());
+  auto const slope = std::max(0.0, std::fabs(climbM) - kErrorM) / std::max(lengthM, kMinLookM);
+  return (climbM > 0.0) == segment.IsForward() ? slope : -slope;
+}
+
 // Turns onto and off service roads and living streets, see CarEstimator::GetTurnPenalty.
 double constexpr kServiceTurnPenaltyS = 30.0;
 }  // namespace
@@ -132,38 +162,27 @@ double GetPedestrianClimbPenalty(EdgeEstimator::Purpose purpose, double tangent,
 double GetBicycleClimbPenalty(EdgeEstimator::Purpose purpose, double tangent, geometry::Altitude altitudeM)
 {
   double constexpr kMinPenalty = 1.0;
-  double const impact = tangent >= 0.0 ? 1.0 : 0.35;
-
   if (altitudeM >= kMountainSicknessAltitudeM)
-    return kMinPenalty + 50.0 * fabs(tangent) * impact;
+    return kMinPenalty + 50.0 * fabs(tangent) * (tangent >= 0.0 ? 1.0 : 0.35);
 
-  // By VNG: This approach is strange at least because it always returns penalty > 1 (even for downhill)
-  /*
-  tangent = fabs(tangent);
-  // ETA coefficients are calculated in https://github.com/mapsme/omim-scripts/pull/22
-  auto const penalty = purpose == EdgeEstimator::Purpose::Weight
-                           ? 10.0 * tangent + 26.0 * tangent * tangent
-                           : 8.8 * tangent + 6.51 * tangent * tangent;
-
-  return kMinPenalty + penalty * impact;
-  */
-
-  // https://web.tecnico.ulisboa.pt/~rosamfelix/gis/declives/SpeedSlopeFactor.html
-  double const slope = tangent * 100;
-
-  double factor;
-  if (slope < -30)
-    factor = 1.5;
-  else if (slope < 0)
+  double const slope = tangent * 100.0;
+  if (purpose == EdgeEstimator::Purpose::Weight)
   {
-    // Min factor (max speed) will be at slope = -13.
-    factor = 1 + 2 * 0.7 / 13.0 * slope + 0.7 / 169 * slope * slope;
+    // As much longer as cyclists ride to go around a climb, so about 1.6 times for 3% and 3 times for 5%. See the
+    // values for trips other than commutes in Broach, Dill, Gliebe, "Where do cyclists ride?", 2012. Riding down is no
+    // reward, since a hill would look like a shortcut otherwise.
+    double constexpr kMaxPenalty = 10.0;
+    double constexpr kSteepDescent = -8.0;
+    if (slope > 1.0)
+      return std::min(kMinPenalty + 0.1 * slope * (slope - 1.0), kMaxPenalty);
+    return slope < kSteepDescent ? kMinPenalty + 0.02 * (kSteepDescent - slope) : kMinPenalty;
   }
-  else if (slope <= 20)
-    factor = 1 + slope * slope / 49;
-  else
-    factor = 10.0;
-  return factor;
+
+  // With the same effort, a cyclist gets up a slope of 3% at half of their speed. Nobody rides down as fast as they
+  // roll.
+  if (slope > 0.0)
+    return std::min(kMinPenalty + 0.3 * slope, 6.0);
+  return std::max(kMinPenalty / (kMinPenalty - 0.08 * slope), 0.75);
 }
 
 double GetCarClimbPenalty(EdgeEstimator::Purpose, double, geometry::Altitude)
@@ -322,7 +341,7 @@ public:
     // Bias the transit alternative away from walking (see SetTransitAltFactors). No-op (factor 1.0)
     // for standalone pedestrian routing and for the primary transit route.
     if (purpose == Purpose::Weight)
-      weight *= GetTransitWalkWeightFactor();
+      weight = AddExtraWeight(segment, road, weight * GetTransitWalkWeightFactor());
 
     return ApplyStrategy(purpose, weight, distanceM);
   }
@@ -359,38 +378,26 @@ public:
                            time_t arrivalTime) const override
   {
     double const distanceM = road.GetDistance(segment.GetSegmentIdx());
-    double const weight = CalcClimbSegment(purpose, segment, road, distanceM,
-                                           [purpose, this](double speedMpS, double tangent, geometry::Altitude altitude)
+    double weight = distanceM / GetSpeedMpS(purpose, segment, road);
+    if (!IsTransit(road.GetHighwayType()))
     {
-      auto const factor = GetBicycleClimbPenalty(purpose, tangent, altitude);
-      ASSERT_GREATER(factor, 0.0, ());
+      auto const altitude = road.GetJunction(segment.GetPointId(true /* front */)).GetAltitude();
+      auto const penalty = GetBicycleClimbPenalty(purpose, GetSlope(segment, road), altitude);
+      // Uphill, everybody is about as slow on a good road as on a bad one. So a climb takes the same time on top of
+      // both.
+      static double constexpr kAverageSpeed = KmphToMps(15);
+      weight = penalty > 1.0 ? weight + (penalty - 1.0) * distanceM / kAverageSpeed : weight * penalty;
+    }
+    if (purpose == Purpose::Weight)
+      weight = AddExtraWeight(segment, road, weight);
+    return ApplyStrategy(purpose, std::max(weight, distanceM / GetMaxWeightSpeedMpS()), distanceM);
+  }
 
-      /// @todo Take out "bad" bicycle road (path, track, footway, ...) check into BicycleModel?
-      static double constexpr badBicycleRoadSpeed = KmphToMps(9);
-      if (speedMpS <= badBicycleRoadSpeed)
-      {
-        if (factor > 1)
-          speedMpS /= factor;
-      }
-      else if (factor > 1)
-      {
-        // Calculate uphill speed according to the average bicycle speed, because "good-roads" like
-        // residential, secondary, cycleway are "equal-low-speed" uphill and road type doesn't matter.
-        static double constexpr avgBicycleSpeed = KmphToMps(20);
-        double const upperBound = avgBicycleSpeed / factor;
-        if (speedMpS > upperBound)
-        {
-          // Add small weight to distinguish roads by class (10 is a max factor value).
-          speedMpS = upperBound + (purpose == Purpose::Weight ? speedMpS / (10 * avgBicycleSpeed) : 0);
-        }
-      }
-      else
-        speedMpS /= factor;
-
-      return std::min(speedMpS, GetMaxWeightSpeedMpS());
-    });
-
-    return ApplyStrategy(purpose, weight, distanceM);
+  double GetTurnPenalty(Purpose purpose, std::optional<HighwayType> /* from */,
+                        std::optional<HighwayType> /* to */) const override
+  {
+    // Slowing down and speeding up again takes some seconds, and cyclists ride further than that to save a turn.
+    return purpose == Purpose::Weight ? 10.0 : 4.0;
   }
 
 private:

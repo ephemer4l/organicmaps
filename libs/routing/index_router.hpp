@@ -81,6 +81,7 @@ public:
   void ClearState() override;
 
   void SetGuides(GuidesTracks && guides) override;
+  void SetExtraWeightGetter(ExtraWeightGetter && getter) override;
   RouterResultCode CalculateRoute(Checkpoints const & checkpoints, m2::PointD const & startDirection,
                                   bool adjustToPrevRoute, bool needAlternatives, RouterDelegate const & delegate,
                                   RoutesResult & result) override;

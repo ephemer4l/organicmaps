@@ -56,8 +56,9 @@ HighwayBasedSpeeds const kDefaultSpeeds = {
 
     {HighwayType::HighwayCycleway, InOutCitySpeedKMpH(SpeedKMpH(21.0, 18.0), SpeedKMpH(23.0, 20.0))},
     {HighwayType::HighwayLivingStreet, InOutCitySpeedKMpH(SpeedKMpH(12.0, 10.0), SpeedKMpH(14.0, 12.0))},
-    // Steps have obvious inconvenience of a bike in hands.
-    {HighwayType::HighwaySteps, InOutCitySpeedKMpH(SpeedKMpH(1.0, 1.0))},
+    // Steps have obvious inconvenience of a bike in hands. Carrying it up ten meters of them is worth some hundred
+    // meters of riding.
+    {HighwayType::HighwaySteps, InOutCitySpeedKMpH(SpeedKMpH(0.4, 1.0))},
     {HighwayType::HighwayPedestrian, InOutCitySpeedKMpH(kSpeedDismountKMpH)},
     {HighwayType::HighwayPlatform, InOutCitySpeedKMpH(kSpeedDismountKMpH)},
     {HighwayType::HighwayFootway, InOutCitySpeedKMpH(kSpeedDismountKMpH)},
@@ -160,7 +161,8 @@ HighwayBasedSpeeds PreferFootwaysToRoads()
 VehicleModel::SurfaceInitList const kBicycleSurface = {
     // {{surfaceType}, {weightFactor, etaFactor}}
     {{"psurface", "paved_good"}, {1.0, 1.0}},
-    {{"psurface", "paved_bad"}, {0.8, 0.8}},
+    // Mostly cobblestones.
+    {{"psurface", "paved_bad"}, {0.5, 0.75}},
     {{"psurface", "unpaved_good"}, {0.9, 0.9}},
     {{"psurface", "unpaved_bad"}, {0.3, 0.3}},
     // No dedicated cycleway doesn't mean that bicycle is not allowed, just lower weight.
@@ -201,7 +203,7 @@ BicycleModel::BicycleModel(VehicleModel::LimitsInitList const & limits, HighwayB
   AddAdditionalRoadTypes(cl, {{hwtagYesBicycle, InOutCitySpeedKMpH(yesSpeed)}});
 
   // Update max speed with possible ferry transfer and bicycle speed downhill.
-  // See EdgeEstimator::CalcHeuristic, GetBicycleClimbPenalty.
+  // See EdgeEstimator::CalcHeuristic, BicycleEstimator::CalcSegmentWeight.
   SpeedKMpH constexpr kMaxBicycleSpeedKMpH(100.0);
   CHECK_LESS(m_maxModelSpeed, kMaxBicycleSpeedKMpH, ());
   m_maxModelSpeed = kMaxBicycleSpeedKMpH;

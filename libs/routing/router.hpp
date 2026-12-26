@@ -20,7 +20,9 @@ using CountryParentNameGetterFn = std::function<std::string(std::string const &)
 // Guides with integer ids containing multiple tracks. One track consists of its points.
 using GuidesTracks = std::map<kml::MarkGroupId, std::vector<kml::TrackGeometry>>;
 
+class RoadGeometry;
 class RoutesResult;
+class Segment;
 
 struct EdgeProj
 {
@@ -57,6 +59,12 @@ public:
   virtual void ClearState() = 0;
 
   virtual void SetGuides(GuidesTracks && guides) = 0;
+
+  /// Lets the platform keep the next routes away from roads that it knows more about than the map. It gets every
+  /// segment that a search looks at, together with its weight in seconds, and returns how much to add to that. This
+  /// doesn't change the time that a route takes. It has to stay the same during a search.
+  using ExtraWeightGetter = std::function<double(Segment const & segment, RoadGeometry const & road, double weight)>;
+  virtual void SetExtraWeightGetter(ExtraWeightGetter && /* getter */) {}
 
   /// Override this function with routing implementation.
   /// It will be called in separate thread and only one function will processed in same time.

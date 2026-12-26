@@ -11,8 +11,10 @@
 #include "geometry/point_with_altitude.hpp"
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <utility>
 
 class DataSource;
 
@@ -59,6 +61,10 @@ public:
   /// @return The GetTurnPenalty() factor for a turn at |junction| onto a road of |to| type.
   double GetTurnPenaltyFactor(std::optional<HighwayType> to, ms::LatLon const & junction) const;
 
+  /// See IRouter::SetExtraWeightGetter().
+  using ExtraWeightGetter = std::function<double(Segment const & segment, RoadGeometry const & road, double weight)>;
+  void SetExtraWeightGetter(ExtraWeightGetter && getter) { m_extraWeightGetter = std::move(getter); }
+
   /// \brief Transit alternative route bias, applied to the routing weight only (Purpose::Weight,
   /// ETA stays the real time): scales walking legs and adds a fixed penalty per boarding, to favour
   /// an alternative with less walking and fewer transfers (e.g. a direct bus over subway + walk).
@@ -96,7 +102,6 @@ public:
   virtual double GetUTurnPenalty(Purpose purpose) const = 0;
   virtual double GetFerryLandingPenalty(Purpose purpose) const = 0;
   /// @return Penalty in seconds for a turn from a road of |from| type onto a road of |to| type.
-  /// Only the car routing penalizes such turns now.
   virtual double GetTurnPenalty(Purpose, std::optional<HighwayType>, std::optional<HighwayType>) const { return 0.0; }
 
   static std::shared_ptr<EdgeEstimator> Create(VehicleType vehicleType, double maxWeighSpeedKMpH,
@@ -118,6 +123,12 @@ protected:
     return weight;
   }
 
+  /// @return |weight| with what the platform adds to it.
+  double AddExtraWeight(Segment const & segment, RoadGeometry const & road, double weight) const
+  {
+    return m_extraWeightGetter ? weight + m_extraWeightGetter(segment, road, weight) : weight;
+  }
+
 private:
   double const m_maxWeightSpeedMpS;
   double const m_distanceBiasSecPerM;
@@ -127,6 +138,7 @@ private:
   double m_transitWalkWeightFactor = 1.0;
   double m_transitAltBoardingPenaltyS = 0.0;
   ServiceEndings m_serviceEndings;
+  ExtraWeightGetter m_extraWeightGetter;
 
   // DataSource * m_dataSourcePtr;
   // std::shared_ptr<NumMwmIds> m_numMwmIds;
