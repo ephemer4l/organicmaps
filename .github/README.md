@@ -4,35 +4,76 @@
 
 This is my fork of [Organic Maps](https://organicmaps.app) for Android. It adds public transport in Hamburg and the rest of Germany, with live times.
 
+<p align="center"><img src="pictures/trip.png" alt="Three screens of the app, half in the dark and half in the light version: the places to go to, the connections to one of them, and the card that says what to do now."></p>
+
 ## Motivation
 
 I wanted HVV's live departures and connections on the map that I already use. I also wanted an app that plans the rest of a trip again when a delay breaks a change. Google Maps lets you wait for the next run of the same line, although somebody who knows the city would often go another way.
 
-## What it adds
+## What it does
 
-- A trip in three taps. *Where to?* opens a search, your places, and what leaves near you. A tap on one of them plans the way there and picks the best connection, and *Start* follows it. Whatever most trips don't need, such as another time or a stop on the way, is behind *Change*.
-- Live departures at stops. Without internet, the times of the timetable take their place.
-- How long it takes on foot, by public transport and by bicycle, in the tabs of route planning. The fastest way is marked. These times come from the maps and the timetable on the phone.
-- Connections with live times in the public transport tab. You can choose when to leave or when to arrive, and you can leave out the trains that the Deutschlandticket doesn't cover. The lines of buses follow the streets on the downloaded maps, on the side that the buses drive on.
-- Walking instead of changing. I would rather walk a while than change once more, so a connection only gets a change if that saves 12 minutes. Every stop that is no more than 1.5 km away counts, and a long walk is shown next to the lines.
-- Walks that people would really take. They begin at the pole of a bus stop or at the best exit of a U-Bahn or S-Bahn station, and they lead to the door of a house if the map knows it. They don't cross a street more often than they have to, and they avoid steep climbs and stairs where the way around is short. Walks without public transport are planned the same way.
-- Following a connection. A card over the map says in large letters what to do now and how many minutes are left, and its color tells whether you are in time. A notification shows the same, and the phone sounds and vibrates differently for setting off, getting off, changing, and arriving. On a ride, your position tells how late the vehicle really is. If a ride is canceled, a change won't work, or a ride leaves without you, the rest of the trip is planned again.
-- Another way as soon as you leave yours on foot, on the walks of a connection and in walking navigation. The app doesn't send you back into the street that you turned away from. There is also a button for a way that is blocked, and later routes go around it for two weeks, or until you get through there. The settings list these ways.
-- Bicycle routes that are easy to ride. They go around hills, stairs and cobblestones as far as that is worth it, and they turn less often. On each street they keep to the proper side, and they use its cycle path if it has one. When you leave the route, you get another one after some seconds, and the times go by how fast you ride.
-- The next traffic light on a bicycle route in Hamburg: how long until it turns, and how fast to ride so that you get there on green with the least effort. The city publishes what its lights show. Many of them let buses and long queues change their cycle, so the app looks at what they did in the last hour or two when they were in the same situation.
-- Your bicycle on the way to the train. You ride to the station that gets you there first, and you lock the bike there or take it along. The app knows at which hours the trains in the city take no bikes. If you lock it, the app remembers where, and it can plan a later trip past it so that you ride on from there.
-- Stops on the way, such as a shop, in route planning and while you follow a connection. You say how long you want to stay, or that you don't know yet. The app gets you there, tells you when to leave, and plans the way on.
-- The bus or train that you wait for, moving on the map. HVV doesn't publish where its vehicles are, so the app works it out from the live times at their stops.
-- Walks at your own pace. The app learns it while it guides you on foot, and it uses it for walking times, for when to leave, for changes, and for new connections.
-- Your places, such as home, work, or the gym, as large buttons and as icons on the map. A tap on a button plans the way there from where you are. Holding the app's icon shows the first four as well. They stay on the phone.
-- Regular trips, such as the one to work on weekdays. The app looks at the connection by itself, tells you when you have to leave, and tells you again if you have to leave earlier. You add them under *Edit places*. It does the same once for a connection that only leaves in some hours.
-- Where to get on an underground or S-Bahn train, at the front, in the middle or at the back, so that you get off next to your exit.
-- The last good connection of the night, before only the night buses are left, and a reminder before it leaves.
-- Disruptions on the rides that they affect.
-- Planning without internet in the HVV area, with HVV's timetable on the phone. The app uses it on its own when it can't reach the server. The walks follow the streets on the downloaded maps.
-- Connections at once. In the HVV area, the timetable on the phone answers within a moment, and the live connections take the place of the planned ones as soon as the server has answered.
-- A location arrow that also uses the gyroscope, so it points in the right direction more often.
-- A dark version in the colors of [Catppuccin Mocha](https://catppuccin.com/palette), and the map has them too.
+A trip takes three taps. *Where to?* opens a search, your places, and what leaves near you. A tap on one of them plans the way there and picks the best connection, and *Start* follows it. Whatever most trips don't need, such as another time or a stop on the way, is behind *Change*. The dark version has the colors of [Catppuccin Mocha](https://catppuccin.com/palette), and so has its map.
+
+The pictures show the app's own screens over a town that I made up.
+
+### Planning
+
+<p align="center">
+<img src="pictures/direct.png" width="270" alt="Walk instead of changing: a list of connections, and the first one is a single line with an 18-minute walk.">
+<img src="pictures/later.png" width="270" alt="Leave later: connections in the evening, with a button that says Remind me.">
+<img src="pictures/night.png" width="270" alt="The last way home: below the connections, it says when the last good one of the night leaves.">
+</p>
+
+- The tabs tell how long it takes on foot, by public transport and by bicycle, and the fastest way is marked. These times come from the maps and the timetable on the phone.
+- You can choose when to leave or when to arrive, and you can leave out the trains that the Deutschlandticket doesn't cover.
+- I would rather walk a while than change once more, so a connection only gets a change if that saves 12 minutes. Every stop that is no more than 1.5 km away counts, and a long walk is shown next to the lines.
+- The walks are ones that people would really take. They begin at the pole of a bus stop or at the best exit of a U-Bahn or S-Bahn station, and they lead to the door of a house if the map knows it. They don't cross a street more often than they have to, and they avoid steep climbs and stairs where the way around is short. Walks without public transport are planned the same way.
+- The lines of buses follow the streets on the downloaded maps, on the side that the buses drive on.
+- In the HVV area, the timetable on the phone answers within a moment. The live connections take the place of the planned ones as soon as the server has answered.
+- If a connection only leaves in some hours, the app looks at it again and tells you when you have to go. In the evening, it shows the last good connection before only the night buses are left, and it can remind you before that one leaves.
+
+### On the way
+
+<p align="center">
+<img src="pictures/wait.png" width="270" alt="See your train coming: the U3 moves toward the station on the map, and the card says that it leaves in 2 minutes.">
+<img src="pictures/guide.png" width="270" alt="Get on in the right place: all steps of a trip, with the part of the train where you should get on.">
+<img src="pictures/stay.png" width="270" alt="Stop on the way: the card says when to leave the market, and it has a button to go on now.">
+</p>
+
+- A card over the map says in large letters what to do now and how many minutes are left, and its color tells whether you are in time. A notification shows the same, and the phone sounds and vibrates differently for setting off, getting off, changing, and arriving.
+- If a ride is canceled, a change won't work, or a ride leaves without you, the rest of the trip is planned again. On a ride, your position tells how late the vehicle really is.
+- The bus or train that you wait for moves on the map. HVV doesn't publish where its vehicles are, so the app works it out from the live times at their stops.
+- It says where to get on an underground or S-Bahn train, at the front, in the middle or at the back, so that you get off next to your exit.
+- You can add stops on the way, such as a shop, before you leave or while you are on your way. You say how long you want to stay, or that you don't know yet. The app gets you there, tells you when to leave, and plans the way on.
+- Disruptions are shown on the rides that they affect.
+
+### On foot and by bicycle
+
+<p align="center">
+<img src="pictures/foot.png" width="270" alt="Way blocked: walking navigation with a button for a way that is blocked.">
+<img src="pictures/bike.png" width="270" alt="Ride into the green: the next traffic light turns green in 21 seconds, and the app says to ride at 16 km/h.">
+<img src="pictures/bikeplan.png" width="270" alt="Take the bike to the train: connections that begin with a ride to the station.">
+</p>
+
+- If you leave your way on foot, you get another one at once, and it doesn't send you back into the street that you turned away from. There is also a button for a way that is blocked. Later routes go around it for two weeks, or until you get through there, and the settings list these ways.
+- The app learns how fast you walk while it guides you. It uses that for walking times, for when to leave, for changes, and for new connections.
+- Bicycle routes are easy to ride. They go around hills, stairs and cobblestones as far as that is worth it, and they turn less often. On each street they keep to the proper side, and they use its cycle path if it has one. When you leave the route, you get another one after some seconds, and the times go by how fast you ride.
+- In Hamburg, a bicycle route shows how long it takes until the next traffic light turns, and how fast to ride so that you get there on green with the least effort. The city publishes what its lights show. Many of them let buses and long queues change their cycle, so the app looks at what they did in the last hour or two when they were in the same situation.
+- You can ride to the station that gets you there first, and lock the bike there or take it along. The app knows at which hours the trains in the city take no bikes. If you lock it, the app remembers where, and it can plan a later trip past it so that you ride on from there.
+- The location arrow also uses the gyroscope, so it points in the right direction more often.
+
+### Every day
+
+<p align="center">
+<img src="pictures/places.png" width="270" alt="Your places: large buttons for home, the university, the gym and others, and a regular trip below them.">
+<img src="pictures/stop.png" width="270" alt="What leaves here: the page of a station with its next departures, one of them late and one canceled.">
+<img src="pictures/offline.png" width="270" alt="No internet: connections with the planned times.">
+</p>
+
+- Your places, such as home, work, or the gym, are large buttons and icons on the map. A tap on a button plans the way there from where you are. Holding the app's icon shows the first four as well. They stay on the phone.
+- For a regular trip, such as the one to work on weekdays, the app looks at the connection by itself. It tells you when you have to leave, and it tells you again if you have to leave earlier. You add these trips under *Edit places*.
+- Stops show what leaves there, with live times.
+- Without internet, HVV's timetable on the phone has the departures and plans the trips in the HVV area. The app uses it on its own when it can't reach the server. The walks follow the streets on the downloaded maps.
 
 The settings for all of this are on one page, which is called Trips. Everything else is Organic Maps. The app is called HVV Organic Maps, it has an icon of its own, and it is installed next to the original.
 
