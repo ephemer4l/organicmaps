@@ -131,11 +131,25 @@
   <string name="hvv_way_none">Found no other way</string>
   <!-- Ways that the user doesn't get through, and that routes lead around -->
   <string name="hvv_blocked_ways">Blocked ways</string>
-  <string name="hvv_blocked_remembered">Your routes go around it for two weeks, or until you walk through there.</string>
+  <string name="hvv_blocked_remembered">Your routes go around it for two weeks, or until you get through there.</string>
   <!-- Date -->
   <string name="hvv_blocked_until">Until %1$s. Tap if you get through again.</string>
   <string name="hvv_blocked_open">Is it open again?</string>
   <string name="hvv_blocked_open_yes">Yes</string>
+  <!-- The next traffic light on a bicycle route. %1$s is a number of seconds, or two of them such as "20–35". -->
+  <string name="hvv_light_green_in">Green in %1$s s</string>
+  <string name="hvv_light_red_in">Red in %1$s s</string>
+  <!-- %1$s is a distance. -->
+  <string name="hvv_light_distance">Traffic light in %1$s</string>
+  <!-- The settings about them -->
+  <string name="hvv_lights">Traffic lights in Hamburg</string>
+  <string name="hvv_lights_show">Show when they turn</string>
+  <string name="hvv_lights_show_text">On bicycle routes, together with the best speed. The city\'s server learns which lights you come to.</string>
+  <string name="hvv_lights_list">List of the lights</string>
+  <string name="hvv_lights_missing">It comes on Wi-Fi when you use a bicycle route. Tap to get it now, about 10 MB.</string>
+  <string name="hvv_lights_loading">Downloading…</string>
+  <!-- %1$d is a number of lights. -->
+  <string name="hvv_lights_size">%1$d lights. Tap to get it again.</string>
   <!-- %1$s is the destination. -->
   <string name="hvv_guide_to">To %1$s</string>
   <string name="hvv_follow_channel">Following a connection</string>

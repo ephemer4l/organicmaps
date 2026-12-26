@@ -53,6 +53,8 @@ public final class WayNavigation implements LocationListener
   /** The way that navigation leads along. As long as it stays the same, so does the array. */
   @Nullable
   private double[] mWay;
+  @NonNull
+  private final LightGuide mLights;
   private long mLastPositionAt;
   private boolean mIsSearching;
 
@@ -60,6 +62,7 @@ public final class WayNavigation implements LocationListener
   {
     mContext = app;
     mLocationHelper = app.getLocationHelper();
+    mLights = new LightGuide(app);
   }
 
   /** Looks after navigation from now on. Call once when the app starts. */
@@ -74,6 +77,13 @@ public final class WayNavigation implements LocationListener
   public static boolean canGoAround()
   {
     return getMeans() != null;
+  }
+
+  /** What is known about the next traffic light for somebody on a bicycle, or null. */
+  @Nullable
+  static LightGuide.Ahead getLightAhead()
+  {
+    return sInstance != null && getMeans() == HvvMeans.BY_BIKE ? sInstance.mLights.getAhead() : null;
   }
 
   /** How navigation leads the user along such a way, or null if it doesn't. */
@@ -118,6 +128,7 @@ public final class WayNavigation implements LocationListener
     mLocationHelper.removeListener(this);
     mWay = null;
     mDetour.reset();
+    mLights.reset();
     HvvBikePace.onRideEnded(mContext);
     if (HvvTripService.isFollowing())
       return;
@@ -144,6 +155,7 @@ public final class WayNavigation implements LocationListener
       final RoutingInfo info = Framework.nativeGetRouteFollowingInfo();
       if (info != null)
         HvvBikePace.onRiding(info.totalTimeInSeconds, now);
+      mLights.onPosition(way, location);
     }
     else if (!HvvTripService.isFollowing())
       HvvPace.onWalking(location.getLatitude(), location.getLongitude(), accuracy, now - ageMs);

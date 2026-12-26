@@ -15,6 +15,7 @@ import androidx.fragment.app.FragmentManager;
 import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
 import app.organicmaps.MwmActivity;
+import app.organicmaps.MwmApplication;
 import app.organicmaps.R;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.hvv.HvvBikes;
@@ -118,6 +119,7 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
     HvvBikePace.apply(mActivity);
     HvvBlocked.apply(mActivity);
     HvvRoads.nativePrepare();
+    LightStore.prepare(mActivity, MwmApplication.from(mActivity).getLocationHelper().getSavedLocation());
     HvvTripService.resume(mActivity);
     mIsMapReady = true;
     followPendingTrip();

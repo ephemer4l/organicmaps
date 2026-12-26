@@ -19,6 +19,7 @@
     android:focusable="true">
 
     <include layout="@layout/bottom_sheet_handle" />
+    <include layout="@layout/hvv_light" />
     <include layout="@layout/layout_nav_bottom_numbers" />
 
     <com.google.android.material.progressindicator.LinearProgressIndicator

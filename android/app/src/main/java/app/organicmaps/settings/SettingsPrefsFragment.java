@@ -20,6 +20,7 @@ import app.organicmaps.editor.ProfileActivity;
 import app.organicmaps.help.HelpActivity;
 import app.organicmaps.hvv.AppUpdatePrefs;
 import app.organicmaps.hvv.HvvBlockedPrefs;
+import app.organicmaps.hvv.LightPrefs;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.downloader.MapManager;
@@ -77,6 +78,7 @@ public class SettingsPrefsFragment extends BaseXmlSettingsFragment implements La
     initScreenSleepEnabledPrefsCallbacks();
     initShowOnLockScreenPrefsCallbacks();
     initNightNavigationPrefsCallbacks();
+    LightPrefs.addTo(this);
     HvvBlockedPrefs.addTo(this);
     AppUpdatePrefs.addTo(this);
   }

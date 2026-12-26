@@ -39,6 +39,12 @@ final class HvvBikePace
     HvvBikes.nativeSetPace(sApplied);
   }
 
+  /** How many times as fast as the app reckons with the user rides. */
+  static double get()
+  {
+    return sMeter.getPace();
+  }
+
   /** Tells how many seconds the rest of the way takes that the user follows, as the app shows it. */
   static void onRiding(double left, long time)
   {
