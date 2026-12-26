@@ -46,6 +46,19 @@ final class HvvPlanner
     @NonNull
     final List<TransitSource> mSources;
 
+    @NonNull
+    static Result failed(@Nullable GtiException error)
+    {
+      return new Result(null, error, null, false, new ArrayList<>());
+    }
+
+    @NonNull
+    static Result found(@NonNull List<HvvPlan> plans, @Nullable TransitSource.Destination missing,
+                        @NonNull List<TransitSource> sources)
+    {
+      return new Result(plans, null, missing, false, sources);
+    }
+
     private Result(@Nullable List<HvvPlan> plans, @Nullable GtiException error,
                    @Nullable TransitSource.Destination missing, boolean isTooLate, @NonNull List<TransitSource> sources)
     {
@@ -85,15 +98,18 @@ final class HvvPlanner
     final TransitSource.Start mFrom;
     @NonNull
     final TransitSource.Destination mTo;
+    @NonNull
+    private final Finder mFinder;
     final List<Option> mFound = new ArrayList<>();
     /** The times to leave at, or to arrive by, for which the connections found are all there are. */
     private final List<long[]> mCovered = new ArrayList<>();
     private int mSearches;
 
-    Section(double lat, double lon, @NonNull TransitSource.Destination to)
+    Section(double lat, double lon, @NonNull TransitSource.Destination to, @NonNull Finder finder)
     {
       mFrom = TransitSource.Start.atPoint(lat, lon);
       mTo = to;
+      mFinder = finder;
     }
 
     /** The connection that gets there first if the user leaves at a time or later, or null. */
@@ -179,7 +195,10 @@ final class HvvPlanner
   }
 
   @NonNull
-  private final Finder mFinder;
+  private final Finder mTransit;
+  /** Finds the ways by bicycle, for a tour on which the user gets theirs. */
+  @Nullable
+  private final Finder mByBike;
   private final double mLat;
   private final double mLon;
   @NonNull
@@ -195,10 +214,11 @@ final class HvvPlanner
   private boolean mIsTooLate;
   private final long mNow;
 
-  private HvvPlanner(@NonNull Finder finder, double lat, double lon, @NonNull HvvTour tour,
+  private HvvPlanner(@NonNull Finder transit, @Nullable Finder byBike, double lat, double lon, @NonNull HvvTour tour,
                      @NonNull TransitSource.Options options, long now)
   {
-    mFinder = finder;
+    mTransit = transit;
+    mByBike = byBike;
     mLat = lat;
     mLon = lon;
     mTour = tour;
@@ -209,13 +229,14 @@ final class HvvPlanner
   /**
    * Finds ways from a point through the stops of a tour to its goal.
    *
+   * @param byBike finds the ways by bicycle, or null for a tour without any.
    * @param options when to leave, or when to be at the goal. For the latter, every stay needs a length.
    */
   @NonNull
-  static Result plan(@NonNull Finder finder, double lat, double lon, @NonNull HvvTour tour,
+  static Result plan(@NonNull Finder transit, @Nullable Finder byBike, double lat, double lon, @NonNull HvvTour tour,
                      @NonNull TransitSource.Options options, long now)
   {
-    final HvvPlanner planner = new HvvPlanner(finder, lat, lon, tour, options, now);
+    final HvvPlanner planner = new HvvPlanner(transit, byBike, lat, lon, tour, options, now);
     try
     {
       return planner.plan();
@@ -224,8 +245,7 @@ final class HvvPlanner
     {
       // Connections that nobody expected must not take the app down.
       Logger.e(TAG, "Could not plan the way", e);
-      final GtiException error = new GtiException(GtiException.Kind.SERVER, String.valueOf(e.getMessage()), e);
-      return new Result(null, error, null, false, new ArrayList<>());
+      return Result.failed(new GtiException(GtiException.Kind.SERVER, String.valueOf(e.getMessage()), e));
     }
   }
 
@@ -263,7 +283,9 @@ final class HvvPlanner
       final List<HvvTour.Stop> stops = mTour.getStops();
       final TransitSource.Destination to = place < stops.size() ? stops.get(place).mPlace : mTour.getGoal();
       final TransitSource.Destination from = place == 0 ? null : stops.get(place - 1).mPlace;
-      section = new Section(from == null ? mLat : from.mLat, from == null ? mLon : from.mLon, to);
+      final boolean isByBike = place > 0 && stops.get(place - 1).mKind.mOnward == HvvTour.Way.BY_BIKE;
+      section = new Section(from == null ? mLat : from.mLat, from == null ? mLon : from.mLon, to,
+                            isByBike && mByBike != null ? mByBike : mTransit);
       mSections.put(place, section);
     }
     return section;
@@ -334,7 +356,7 @@ final class HvvPlanner
    * often lead to the same one after it, and then only the last of them is worth taking.
    */
   @NonNull
-  private static List<HvvPlan> worthTaking(@NonNull List<HvvPlan> plans)
+  static List<HvvPlan> worthTaking(@NonNull List<HvvPlan> plans)
   {
     final List<HvvPlan> sorted = new ArrayList<>(plans);
     Collections.sort(sorted, (a, b) -> Long.compare(a.getWhole().getStartMillis(), b.getWhole().getStartMillis()));

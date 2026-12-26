@@ -52,6 +52,8 @@
   <string name="hvv_connections_show_legs">Show this connection on the map</string>
   <string name="hvv_leg_walk">Walk %1$d min</string>
   <string name="hvv_leg_walk_short">Walk</string>
+  <!-- On the user's own bicycle. -->
+  <string name="hvv_leg_ride_bike">Ride %1$d min</string>
   <string name="hvv_leg_change">Change</string>
   <string name="hvv_leg_change_minutes">Change, %1$d min</string>
   <string name="hvv_leg_change_same_platform">Change at the same platform</string>
@@ -122,6 +124,37 @@
   <string name="hvv_day_and_time">%1$s, %2$s</string>
   <!-- Leaves out ICE, IC, EC and the other long-distance trains. The Deutschlandticket doesn't cover them. -->
   <string name="hvv_regional_only">Deutschlandticket only</string>
+  <!-- What the user does with their bicycle on the way. "It" is the bicycle. -->
+  <string name="hvv_bike_title">Your bike</string>
+  <string name="hvv_bike_none">Without the bike</string>
+  <string name="hvv_bike_lock">Ride to the station and lock it there</string>
+  <string name="hvv_bike_take">Ride to the station and take it on the train</string>
+  <!-- %1$s is a station. -->
+  <string name="hvv_bike_pick_up">Pick it up at %1$s</string>
+  <string name="hvv_bike_pick_up_there">Pick it up where it is locked</string>
+  <!-- The choices above, once they are made. -->
+  <string name="hvv_bike_locks">By bike to the station, where it stays</string>
+  <string name="hvv_bike_takes">By bike to the station and on with it</string>
+  <!-- A bicycle is locked somewhere. %1$s is one of the headings with its place. -->
+  <string name="hvv_bike_waits">%1$s. Tap to pick it up on the way.</string>
+  <string name="hvv_bike_closed_hours">U, S and A trains take no bikes from Monday to Friday between 6 and 9 and between 16 and 18.</string>
+  <string name="hvv_bike_here">It is locked here</string>
+  <string name="hvv_bike_back">I have it back</string>
+  <string name="hvv_bike_saved">The app remembers where your bike is.</string>
+  <string name="hvv_bike_no_position">The app doesn\'t know where you are right now.</string>
+  <!-- %1$s is a station. -->
+  <string name="hvv_bike_title_at">Your bike at %1$s</string>
+  <!-- %1$s is a time, with the day in front unless it is today. -->
+  <string name="hvv_bike_since">Locked since %1$s</string>
+  <!-- The place where the bicycle is, as it stands in "Walk to %1$s". -->
+  <string name="hvv_bike_goal">your bike</string>
+  <string name="hvv_bike_goal_at">your bike at %1$s</string>
+  <!-- What the user does at a station. %1$s is the station. -->
+  <string name="hvv_bike_lock_at">Lock your bike at %1$s</string>
+  <string name="hvv_bike_board_at">Take your bike to the platform at %1$s</string>
+  <string name="hvv_bike_alight_at">Leave the station %1$s with your bike</string>
+  <!-- %1$s is "your bike" or "your bike at" a station. -->
+  <string name="hvv_bike_get_at">Get %1$s</string>
 
   <string name="hvv_follow_stop">Stop following</string>
   <string name="hvv_follow_show">Show the connection you follow</string>
@@ -171,6 +204,9 @@
   <string name="hvv_step_walk_to">Walk to %1$s</string>
   <!-- %1$d is minutes, %2$s a stop. -->
   <string name="hvv_step_walk_minutes_to">Walk %1$d min to %2$s</string>
+  <!-- The same two on the user's own bicycle. -->
+  <string name="hvv_step_ride_to">Ride to %1$s</string>
+  <string name="hvv_step_ride_minutes_to">Ride %1$d min to %2$s</string>
   <!-- %1$s is a line, %2$s its direction. -->
   <string name="hvv_step_take">Take the %1$s toward %2$s</string>
   <!-- %1$s is a line. -->
@@ -228,6 +264,7 @@
   <string name="hvv_step_to_spare">%1$d min to spare</string>
   <string name="hvv_step_just_in_time">Just in time</string>
   <string name="hvv_step_too_slow">Walk faster, you are %1$d min short</string>
+  <string name="hvv_step_too_slow_by_bike">Ride faster, you are %1$d min short</string>
   <!-- Where the vehicle is that the user waits for. -->
   <plurals name="hvv_vehicle_stops_away">
     <item quantity="one">%d stop away</item>

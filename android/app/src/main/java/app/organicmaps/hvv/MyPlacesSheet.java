@@ -33,6 +33,8 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
   private static final int MIN_COLUMNS = 4;
   private static final int COLUMN_DP = 90;
   private static final float EMPTY_ALPHA = 0.45f;
+  @ColorInt
+  private static final int BIKE_COLOR = 0xFF00695C;
 
   @Nullable
   private GridLayout mPlaces;
@@ -108,6 +110,7 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
         return true;
       });
     }
+    addBike(activity);
     if (places.isEmpty())
     {
       addSuggestion(activity, MyPlace.Icon.HOME);
@@ -118,6 +121,24 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
     add.setOnClickListener(v -> add(activity, places.isEmpty() ? MyPlace.Icon.HOME : MyPlace.Icon.STAR));
     UiUtils.showIf(!places.isEmpty(), mHint);
     renderTrips();
+  }
+
+  /** The bicycle that is locked somewhere. Its button leads there. */
+  private void addBike(@NonNull MwmActivity activity)
+  {
+    final LockedBike bike = LockedBike.get(activity);
+    if (bike == null)
+      return;
+    final View item = addItem(HvvRows.BIKE_ICON, BIKE_COLOR, getString(R.string.hvv_bike_title));
+    item.setOnClickListener(v -> {
+      dismiss();
+      MyPlacesUi.routeTo(
+          new MyPlace(MyPlaces.newId(), bike.getTitle(activity), MyPlace.Icon.STAR, bike.mLat, bike.mLon, ""));
+    });
+    item.setOnLongClickListener(v -> {
+      BikeOptions.show(activity, bike, this::render);
+      return true;
+    });
   }
 
   private void renderTrips()

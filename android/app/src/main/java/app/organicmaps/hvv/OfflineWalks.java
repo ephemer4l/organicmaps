@@ -17,7 +17,7 @@ import java.util.Map;
  */
 final class OfflineWalks
 {
-  /** Finds the way on foot between two points. */
+  /** Finds the way between two points, on foot unless it says otherwise. */
   interface Finder
   {
     /**
@@ -27,6 +27,18 @@ final class OfflineWalks
     @WorkerThread
     @Nullable
     double[] find(double fromLat, double fromLon, double toLat, double toLon);
+
+    /** How many seconds a way takes that this has found. */
+    default int secondsOf(@NonNull double[] way)
+    {
+      return OfflineWalks.secondsOf(way);
+    }
+
+    /** How fast the user gets along these ways, in meters per second. */
+    default double getPace()
+    {
+      return HvvPace.get();
+    }
   }
 
   /** Tells nothing, so the estimates stay. */
@@ -155,7 +167,7 @@ final class OfflineWalks
       return true;
     }
     final int before = mSeconds[index];
-    mSeconds[index] = secondsOf(way);
+    mSeconds[index] = mFinder.secondsOf(way);
     // From one stop to the next it is only so far, and that bounds the walks of the others. A way through a city is
     // about half as long again as the straight line, which is a bit more than the estimates reckon with.
     for (int i = 0; i < mStops.length; i++)
@@ -165,7 +177,7 @@ final class OfflineWalks
       final double apart = HvvDepartures.distanceMeters(lat, lon, mTable.stopLat(mStops[i]), mTable.stopLon(mStops[i]));
       if (apart > NEIGHBOUR_M)
         continue;
-      final int between = (int) (apart * 1.5 / HvvPace.get());
+      final int between = (int) (apart * 1.5 / mFinder.getPace());
       mSeconds[i] = Math.max(mSeconds[index] - between, Math.min(mSeconds[index] + between, mSeconds[i]));
     }
     return Math.abs(mSeconds[index] - before) > SAME_WALK_S;

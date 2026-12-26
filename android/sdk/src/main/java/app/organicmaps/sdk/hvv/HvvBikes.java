@@ -30,6 +30,16 @@ public final class HvvBikes
   public static native double[] nativeFind(double fromLat, double fromLon, double toLat, double toLon,
                                            @Nullable double[] closed);
 
+  /**
+   * Finds the racks for bicycles around a place on the downloaded maps.
+   *
+   * @param radius how far away they may be, in meters.
+   * @return latitude and longitude pairs. There are none if the map knows none, or if it is missing.
+   */
+  @WorkerThread
+  @NonNull
+  public static native double[] nativeFindRacks(double lat, double lon, double radius);
+
   /** Lets all searches go around ways that nobody gets through, as {@link HvvWalks#nativeSetBlocked} does it. */
   public static native void nativeSetBlocked(@NonNull double[] lines);
 

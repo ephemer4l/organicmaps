@@ -23,24 +23,24 @@ public class HvvTourGuideTest
   private static final double LAT = 53.55, LON = 10, M = 1 / 111_320.0, E = M / Math.cos(Math.toRadians(LAT));
 
   /** A place some meters east on the street and north of it. */
-  private static TransitSource.Destination place(String name, double x, double y)
+  static TransitSource.Destination place(String name, double x, double y)
   {
     final double lat = LAT + y * M, lon = LON + x * E;
     return new TransitSource.Destination(HvvDepartures.stopKey(lat, lon), lat, lon, name, false);
   }
 
-  private static double x(double lon)
+  static double x(double lon)
   {
     return (lon - LON) / E;
   }
-  private static double y(double lat)
+  static double y(double lat)
   {
     return (lat - LAT) / M;
   }
 
   // The bus runs along the street both ways and stops every 1000 m. It takes two minutes from stop to stop, and one
   // leaves each end, at 0 m and at 10000 m, at each full ten minutes.
-  private static GtiRoute connect(double x1, double y1, double x2, double y2, String to, long leave)
+  static GtiRoute connect(double x1, double y1, double x2, double y2, String to, long leave)
   {
     final double direct = Math.hypot(x2 - x1, y2 - y1);
     final double s1 = Math.round(x1 / 1000) * 1000, s2 = Math.round(x2 / 1000) * 1000;
@@ -185,21 +185,13 @@ public class HvvTourGuideTest
     public void setTour(HvvTour tour)
     {
       mTour = tour;
+      mTrip.setNextStop(tour.hasStops() ? tour.getStops().get(0) : null);
     }
     @Override
     public void follow(GtiRoute route, HvvStay stay, TransitSource source, long now)
     {
       final TransitSource.Destination next = mTour.getNext();
-      final HvvTrip trip;
-      if (route == null)
-        trip = HvvTrip.staying(next, stay, now);
-      else
-      {
-        trip = new HvvTrip(route, next.mLat, next.mLon, next.mName, now, true);
-        if (mTour.hasStops())
-          trip.setArriveMeters(HvvTrip.ARRIVE_AT_STOP_M);
-        trip.setStay(stay);
-      }
+      final HvvTrip trip = HvvTrip.along(mTour, route, stay, now, true);
       trip.copyPositionFrom(mTrip);
       final List<HvvTrip.Event> first = trip.update(now);
       mTrip = trip;
@@ -295,19 +287,29 @@ public class HvvTourGuideTest
           final double[] from = stay != null ? new double[] {stay.getPlace().mLat, stay.getPlace().mLon}
                               : before       ? mPendingTrip.getStartPoint()
                                              : whereabouts(mNow);
-          route = mPlanner.find(
-              from[0], from[1], to,
-              stay != null ? Math.max(mNow, stay.getUntil())
-              : before     ? Math.max(mNow, Math.min(mPendingTrip.getStartMillis(), mPendingTrip.getLeaveMillis()))
-                           : mNow);
+          route =
+              findBy(HvvTourGuide.wayTo(tour, mPendingTrip, stay != null ? stay : mPendingTrip.getStay()), from[0],
+                     from[1], to,
+                     stay != null ? Math.max(mNow, stay.getUntil())
+                     : before ? Math.max(mNow, Math.min(mPendingTrip.getStartMillis(), mPendingTrip.getLeaveMillis()))
+                              : mNow);
         }
       }
       final long arrival = request.mKeepsTrip ? mPendingTrip.getEndMillis() : route == null ? U : route.getEndMillis();
-      final HvvTour planned =
-          tour.planOnward((a, b, at) -> mNoNetwork ? null : found(mPlanner.find(a.mLat, a.mLon, b, at)), arrival);
+      final HvvTour planned = tour.planOnward(
+          (a, b, at)
+              -> mNoNetwork ? null : found(findBy(a.mKind.mOnward, a.mPlace.mLat, a.mPlace.mLon, b, at)),
+          arrival);
       mPending = null;
       mGuide.onAnswer(request, mPendingTrip, new HvvTourGuide.Answer(route, null, mNoNetwork, planned), mNow);
       process();
+    }
+
+    /** The bus takes bicycles here, and the street is straight. */
+    private GtiRoute findBy(HvvTour.Way way, double lat, double lon, TransitSource.Destination to, long leave)
+    {
+      return way == HvvTour.Way.BY_BIKE ? BikeTripTest.bike(x(lon), y(lat), to, leave)
+                                        : mPlanner.find(lat, lon, to, leave);
     }
 
     private static HvvTour.Found found(GtiRoute route)
@@ -351,11 +353,17 @@ public class HvvTourGuideTest
 
     void walkTo(double x, double y)
     {
-      while (!mEnded && Math.hypot(x - mX, y - mY) > 1.3)
+      goTo(x, y, 1.3);
+    }
+
+    /** @param speed in meters per second. */
+    void goTo(double x, double y, double speed)
+    {
+      while (!mEnded && Math.hypot(x - mX, y - mY) > speed)
       {
         final double d = Math.hypot(x - mX, y - mY);
-        mX += (x - mX) / d * 1.3;
-        mY += (y - mY) / d * 1.3;
+        mX += (x - mX) / d * speed;
+        mY += (y - mY) / d * speed;
         second();
       }
     }
@@ -382,17 +390,17 @@ public class HvvTourGuideTest
   {
     HvvTour tour = HvvTour.to(GOAL);
     check(!tour.hasStops() && tour.getNext() == GOAL && tour.getGoalMillis(T) == T, "a tour without stops");
-    tour = tour.withStop(place("B", 5000, 0), 10, LAT, LON);
-    tour = tour.withStop(place("A", 2000, 0), 5, LAT, LON);
-    tour = tour.withStop(place("C", 6500, 100), HvvTour.OPEN, LAT, LON);
+    tour = tour.withStop(place("B", 5000, 0), 10, LAT, LON, HvvTour.Way.TRANSIT);
+    tour = tour.withStop(place("A", 2000, 0), 5, LAT, LON, HvvTour.Way.TRANSIT);
+    tour = tour.withStop(place("C", 6500, 100), HvvTour.OPEN, LAT, LON, HvvTour.Way.TRANSIT);
     check(tour.getStops().get(0).mPlace.mName.equals("A") && tour.getStops().get(1).mPlace.mName.equals("B")
               && tour.getStops().get(2).mPlace.mName.equals("C") && tour.getGoal() == GOAL,
           "stops in the order of the way");
     check(tour.indexOf(LAT, LON + 5005 * E) == 1 && tour.indexOf(LAT, LON + 5100 * E) == -1, "found by its place");
-    final HvvTour planned =
-        tour.planOnward((a, b, at)
-                            -> new HvvTour.Found(connect(x(a.mLon), y(a.mLat), x(b.mLon), y(b.mLat), b.mName, at), "s"),
-                        T + 20 * MIN);
+    final HvvTour planned = tour.planOnward(
+        (a, b, at)
+            -> new HvvTour.Found(connect(x(a.mPlace.mLon), y(a.mPlace.mLat), x(b.mLon), y(b.mLat), b.mName, at), "s"),
+        T + 20 * MIN);
     check(planned.getStops().get(0).mOnward.getStartMillis() >= T + 25 * MIN
               && planned.getStops().get(1).mOnward != null && planned.getStops().get(2).mOnward == null
               && planned.getGoalMillis(T) == U,
@@ -889,10 +897,12 @@ public class HvvTourGuideTest
   public void saved() throws Exception
   {
     HvvTour tour = HvvTour.to(GOAL)
-                       .withStop(place("A", 2000, 0), 5, LAT, LON)
-                       .withStop(place("B", 5000, 0), HvvTour.OPEN, LAT, LON);
+                       .withStop(place("A", 2000, 0), 5, LAT, LON, HvvTour.Way.TRANSIT)
+                       .withStop(place("B", 5000, 0), HvvTour.OPEN, LAT, LON, HvvTour.Way.TRANSIT);
     tour = tour.planOnward(
-        (a, b, at) -> new HvvTour.Found(connect(x(a.mLon), y(a.mLat), x(b.mLon), y(b.mLat), b.mName, at), "gti"), T);
+        (a, b, at)
+            -> new HvvTour.Found(connect(x(a.mPlace.mLon), y(a.mPlace.mLat), x(b.mLon), y(b.mLat), b.mName, at), "gti"),
+        T);
     final GtiRoute route = connect(0, 100, 2000, 0, "A", T);
     HvvTripStore.Saved saved = HvvTripStore.fromJson(
         new JSONObject(HvvTripStore.toJson(new HvvTripStore.Saved(route, tour, null, "gti", false)).toString()));

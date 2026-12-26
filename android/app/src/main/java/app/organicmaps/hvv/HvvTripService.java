@@ -98,6 +98,9 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   /** A search that found no network is repeated this often while there seems to be one, and for this long. */
   private static final long REPEAT_INTERVAL_MS = 20_000;
   private static final long REPEAT_FOR_MS = 15 * 60_000;
+  /** A bicycle that a ride begins this close to is the one that was locked, and it is gone once they are this far. */
+  private static final double TAKEN_FROM_M = 100;
+  private static final double TAKEN_M = 150;
   /** A ride from the timetable that the live source didn't know this many times is left as it is. */
   private static final int MAX_LIVE_SEARCHES = 5;
 
@@ -208,8 +211,12 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   @Nullable
   private Unanswered mWaiting;
   /** Whether the user is still on the way of the walk that they are on, the index of that walk, or -1 on none. */
-  private final HvvDetour mDetour = new HvvDetour(HvvMeans.ON_FOOT);
+  @NonNull
+  private HvvDetour mDetour = new HvvDetour(HvvMeans.ON_FOOT);
   private int mWatchedWalk = -1;
+  /** Looks where the user leaves their bicycle while they are at the station, or null. */
+  @Nullable
+  private BikeSpot mBikeSpot;
   private boolean mSearchingWay;
   /** How often each ride from the timetable was looked up in the live source in vain, by the name of its trip. */
   private final HashMap<String, Integer> mLiveSearches = new HashMap<>();
@@ -344,11 +351,13 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
       Logger.w(TAG, "No location permission, can't follow a connection");
       return false;
     }
-    sTrip = newTrip(route, tour, stay, System.currentTimeMillis(), !madeUp);
+    sTrip = HvvTrip.along(tour, route, stay, System.currentTimeMillis(), !madeUp);
     sTour = tour;
     sSource = source;
     sWishes.clear();
     HvvPace.load(context);
+    if (sTrip.isByBike())
+      HvvBikePace.apply(context);
     setPace(sTrip, source);
     drawFollowed();
     save(context);
@@ -447,21 +456,6 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     trip.setPace(HvvPace.get(), HvvPace.getPresent(System.currentTimeMillis()));
   }
 
-  /** The trip to the next place of a tour, or only a stay if there is no connection to go on with yet. */
-  @NonNull
-  private static HvvTrip newTrip(@Nullable GtiRoute route, @NonNull HvvTour tour, @Nullable HvvStay stay, long now,
-                                 boolean usesPosition)
-  {
-    final TransitSource.Destination next = tour.getNext();
-    if (route == null && stay != null)
-      return HvvTrip.staying(next, stay, now);
-    final HvvTrip trip = new HvvTrip(route, next.mLat, next.mLon, next.mName, now, usesPosition);
-    if (tour.hasStops())
-      trip.setArriveMeters(HvvTrip.ARRIVE_AT_STOP_M);
-    trip.setStay(stay);
-    return trip;
-  }
-
   /** Keeps what is followed in the file, so that it goes on after the process has ended. */
   @MainThread
   private static void save(@NonNull Context context)
@@ -555,6 +549,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     mHandler.removeCallbacksAndMessages(null);
     releaseWakeLock();
     HvvPace.onWalkEnded(this);
+    HvvBikePace.onRideEnded(this);
     sInForeground = false;
     // Ended by Android rather than by the user: the file keeps the connection for when the app is opened again.
     if (sTrip != null && sTrip == mTrip)
@@ -603,6 +598,8 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   {
     mTrip = trip;
     mShown = null;
+    HvvBikePace.onRideEnded(this);
+    mWatchedWalk = -1;
     mLastPositionAt = 0;
     mRefreshedAt.clear();
     acquireWakeLock(trip, System.currentTimeMillis());
@@ -623,14 +620,47 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
       ageMs = Math.max(0, (SystemClock.elapsedRealtimeNanos() - location.getElapsedRealtimeNanos()) / 1_000_000);
     final float accuracy = location.hasAccuracy() ? location.getAccuracy() : Float.MAX_VALUE;
     trip.onLocation(location.getLatitude(), location.getLongitude(), accuracy, now - ageMs);
-    if (trip.isWalking(now))
+    if (trip.isWalking(now) && !trip.isByBike())
       HvvPace.onWalking(location.getLatitude(), location.getLongitude(), accuracy, now - ageMs);
     else
       HvvPace.onWalkEnded(this);
     trip.setPace(HvvPace.get(), HvvPace.getPresent(now));
-    HvvBlocked.onPosition(this, location, HvvMeans.ON_FOOT);
+    final double bikeLeft = trip.getBikeSecondsLeft(now);
+    if (!Double.isNaN(bikeLeft))
+      HvvBikePace.onRiding(bikeLeft, now - ageMs);
+    HvvBlocked.onPosition(this, location, meansOf(trip));
+    watchBike(trip, location, accuracy, now - ageMs);
     watchWalk(trip, location, accuracy, now);
     process(now);
+  }
+
+  /** How the user gets along where no vehicle takes them. */
+  @NonNull
+  private static HvvMeans meansOf(@NonNull HvvTrip trip)
+  {
+    return trip.isByBike() ? HvvMeans.BY_BIKE : HvvMeans.ON_FOOT;
+  }
+
+  /** Remembers where the user locks their bicycle, and forgets that once they ride away with it. */
+  private void watchBike(@NonNull HvvTrip trip, @NonNull Location location, float accuracy, long time)
+  {
+    if (mBikeSpot != null && (trip.isOnBoard() || trip.isByBike()))
+      mBikeSpot = null;
+    final LockedBike bike = LockedBike.get(this);
+    if (bike == null)
+      return;
+    final double speed = location.hasSpeed() ? location.getSpeed() : Double.NaN;
+    if (mBikeSpot != null
+        && mBikeSpot.onLocation(location.getLatitude(), location.getLongitude(), accuracy, speed, time))
+    {
+      final double[] spot = mBikeSpot.get();
+      if (spot != null)
+        LockedBike.set(this, bike.at(spot[0], spot[1]));
+    }
+    final double[] start = trip.isByBike() ? trip.getStartPoint() : null;
+    if (start != null && bike.distanceTo(start[0], start[1]) < TAKEN_FROM_M
+        && bike.distanceTo(location.getLatitude(), location.getLongitude()) > TAKEN_M + accuracy)
+      LockedBike.set(this, null);
   }
 
   /** Searches for another way to walk as soon as the user has left the one on the map. */
@@ -640,7 +670,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     if (index != mWatchedWalk)
     {
       mWatchedWalk = index;
-      mDetour.reset();
+      mDetour = new HvvDetour(meansOf(trip));
     }
     if (index < 0 || mSearchingWay)
       return;
@@ -658,8 +688,12 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     final double[] here = trip.getSearchPosition(now);
     if (index < 0 || here == null || mSearchingWay)
       return;
-    mWatchedWalk = index;
-    final boolean isKnown = HvvBlocked.isNear(this, here[0], here[1], HvvMeans.ON_FOOT);
+    if (index != mWatchedWalk)
+    {
+      mWatchedWalk = index;
+      mDetour = new HvvDetour(meansOf(trip));
+    }
+    final boolean isKnown = HvvBlocked.isNear(this, here[0], here[1], meansOf(trip));
     searchWay(trip, index,
               mDetour.onBlocked(trip.getLeg(index).getPath(), trip.getWayFrom(index), here[0], here[1], isKnown), true);
   }
@@ -669,7 +703,9 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   {
     mSearchingWay = true;
     final GtiLeg walk = trip.getLeg(index);
-    final HvvDetour.Finder finder = HvvCurbs.finderTo(walk, trip.getRideAfterWalk(index));
+    final HvvMeans means = meansOf(trip);
+    final HvvDetour.Finder finder =
+        means == HvvMeans.BY_BIKE ? BikeWays.finderTo(walk) : HvvCurbs.finderTo(walk, trip.getRideAfterWalk(index));
     sWayExecutor.execute(() -> {
       HvvDetour.Way found = null;
       try
@@ -688,7 +724,8 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
         if (way == null || sTrip != trip || trip != mTrip || trip.getLeg(index) != walk)
           return;
         mDetour.onFound(search);
-        HvvBlocked.remember(this, search.getClosed(), HvvMeans.ON_FOOT, isAsked);
+        HvvBikePace.onOtherWay();
+        HvvBlocked.remember(this, search.getClosed(), means, isAsked);
         if (isAsked)
           Toast.makeText(this, R.string.hvv_blocked_remembered, Toast.LENGTH_LONG).show();
         trip.setWay(index, way.mPath, search.mReached);
@@ -773,6 +810,8 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   public void setTour(@NonNull HvvTour tour)
   {
     sTour = tour;
+    if (sTrip != null)
+      sTrip.setNextStop(tour.hasStops() ? tour.getStops().get(0) : null);
     drawFollowed();
     save(this);
     mShown = null;
@@ -817,6 +856,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   {
     final HvvTour tour = request.mTour;
     final TransitSource.Destination to = tour.getNext();
+    final HvvTour.Way way = HvvTourGuide.wayTo(tour, trip, request.mStay != null ? request.mStay : trip.getStay());
     final long tripEnd = trip.getEndMillis();
     final Search search = request.mKeepsTrip ? null : searchFor(request, trip, now);
     final boolean regionalOnly = HvvConnections.isRegionalOnly(this);
@@ -832,15 +872,18 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
         boolean offline = false;
         if (search != null)
         {
-          final HvvConnections.Found found = HvvTourPlanner.find(
-              this, search.mSource, search.mStart, to, search.mOptions, search.mRide, search.mBoard, new ArrayList<>());
-          route = pickFirst(found, search, to, now);
+          final HvvConnections.Found found =
+              HvvTourPlanner.findBy(way, this, search.mSource, search.mStart, to, search.mOptions, search.mRide,
+                                    search.mBoard, new ArrayList<>());
+          route = pickFirst(found, search, way == HvvTour.Way.TRANSIT ? to : null, now);
           source = found.mSource;
           offline = HvvTourPlanner.isOffline(found);
         }
         final long arrival = search == null ? tripEnd : route == null ? GtiLeg.UNKNOWN_TIME : route.getEndMillis();
-        final HvvTour planned = tour.planOnward(
-            (a, b, leaveMillis) -> HvvTourPlanner.findOnward(this, a, b, leaveMillis, regionalOnly), arrival);
+        final HvvTour planned =
+            tour.planOnward((stop, next, leaveMillis)
+                                -> HvvTourPlanner.findOnward(this, stop, next, leaveMillis, regionalOnly),
+                            arrival);
         answer = new HvvTourGuide.Answer(route, source, offline, planned);
       }
       catch (RuntimeException e)
@@ -927,11 +970,15 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
                       new TransitSource.Options(0, false, HvvConnections.isRegionalOnly(this)));
   }
 
-  /** The connection that gets to the next place first among those found, or the way there on foot, or null. */
+  /**
+   * The connection that gets to the next place first among those found, or the way there on foot, or null.
+   *
+   * @param to the next place if the user can walk there, or null if they have their bicycle with them.
+   */
   @WorkerThread
   @Nullable
   private static GtiRoute pickFirst(@NonNull HvvConnections.Found found, @NonNull Search search,
-                                    @NonNull TransitSource.Destination to, long now)
+                                    @Nullable TransitSource.Destination to, long now)
   {
     if (search.mBoard != null && search.mRide != null)
     {
@@ -942,12 +989,21 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     final long leaveAt = Math.max(now, search.mOptions.mTimeMillis);
     final GtiRoute route =
         found.mRoutes == null ? null : HvvReplan.pickFromHere(found.mRoutes, new ArrayList<>(), leaveAt);
-    return route != null ? route : HvvTourPlanner.walk(search.mStart.mLat, search.mStart.mLon, null, to, leaveAt);
+    return route != null || to == null ? route
+                                       : HvvTourPlanner.walk(search.mStart.mLat, search.mStart.mLon, null, to, leaveAt);
   }
 
   @Override
   public void onStopReached(long now)
   {
+    final HvvStay stay = sTrip.getStay();
+    if (stay != null && stay.getKind() == HvvTour.Kind.LOCK_BIKE)
+    {
+      // Until the positions tell better, it is where the way led.
+      final TransitSource.Destination place = stay.getPlace();
+      LockedBike.set(this, new LockedBike(place.mLat, place.mLon, place.mName, now));
+      mBikeSpot = new BikeSpot(place.mLat, place.mLon);
+    }
     final HvvTripText.Lines lines = HvvTripText.atStop(this, sTrip, now);
     HvvAlerts.post(this, HvvTrip.Alert.ARRIVED, lines.mTitle, lines.mText, getContentIntent());
   }
@@ -1006,7 +1062,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   private List<HvvTrip.Event> switchTo(@Nullable GtiRoute route, @Nullable HvvStay stay, @Nullable TransitSource source,
                                        long now)
   {
-    final HvvTrip next = newTrip(route, sTour, stay, now, sTrip.usesPosition());
+    final HvvTrip next = HvvTrip.along(sTour, route, stay, now, sTrip.usesPosition());
     next.copyPositionFrom(sTrip);
     setPace(next, source);
     // This gets the user on board the ride they are on already, so that the next text tells the right step.
@@ -1114,11 +1170,13 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
       if (k == event.mRide || trip.rideLeg(k).isCancelled())
         gone.add(trip.rideLeg(k));
     }
+    final boolean isWithBike = HvvTourGuide.wayTo(sTour, trip, trip.getStay()) == HvvTour.Way.TRANSIT_WITH_BIKE;
     mRerouting = true;
     mLastSearchAt = now;
     HvvDepartures.execute(() -> {
+      final HvvConnections.Found any = HvvConnections.find(search.mSource, search.mStart, destination, search.mOptions);
       final HvvConnections.Found live =
-          HvvConnections.find(search.mSource, search.mStart, destination, search.mOptions);
+          isWithBike ? BikePlanner.findTrains(this, any, search.mStart, destination, search.mOptions) : any;
       if (live.mError != null)
         Logger.w(TAG, "Found no other connection: " + live.mError.getMessage());
       final boolean offline = HvvTourPlanner.isOffline(live);

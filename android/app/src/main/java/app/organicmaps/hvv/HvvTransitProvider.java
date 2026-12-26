@@ -125,6 +125,7 @@ public final class HvvTransitProvider implements RoutingController.TransitProvid
   {
     HvvConnections.setTime(0, false);
     HvvConnections.setOffline(false);
+    HvvConnections.setBikeUse(BikeUse.NONE);
     HvvConnections.forgetStays();
   }
 }

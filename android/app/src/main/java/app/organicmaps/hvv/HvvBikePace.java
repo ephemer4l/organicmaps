@@ -37,6 +37,7 @@ final class HvvBikePace
     }
     sApplied = sMeter.getPace();
     HvvBikes.nativeSetPace(sApplied);
+    BikeWays.MAPS.forget();
   }
 
   /** How many times as fast as the app reckons with the user rides. */

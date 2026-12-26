@@ -4,7 +4,9 @@ import android.content.Context;
 import android.content.res.Resources;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.StringRes;
 import app.organicmaps.R;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -42,7 +44,7 @@ final class HvvTripText
     case BEFORE:
     {
       final HvvStay stay = trip.getStay();
-      final String where = stay == null ? "" : context.getString(R.string.hvv_stop_at, stay.getPlace().mName);
+      final String where = stay == null ? "" : stayTitle(context, stay);
       return new Lines(context.getString(R.string.hvv_step_leave_at, time(context, trip.getLeaveMillis())),
                        lines(where, leaveText(context, trip), vehicleText(context, trip, 0, now)));
     }
@@ -92,6 +94,8 @@ final class HvvTripText
     }
     case TO_DEST:
     {
+      if (trip.isByBike())
+        return bikeLines(context, trip, distance);
       final int last = trip.getRideCount() - 1;
       String text = join(distance, last < 0 ? "" : wayOut(context, trip, last, false));
       final long end = trip.getEndMillis();
@@ -113,6 +117,56 @@ final class HvvTripText
     }
   }
 
+  /** A ride on the user's own bicycle: how far it is, and whether they get to the train in time. */
+  @NonNull
+  private static Lines bikeLines(@NonNull Context context, @NonNull HvvTrip trip, @NonNull String distance)
+  {
+    final String title = context.getString(R.string.hvv_step_ride_to, trip.getDestName());
+    final long spare = trip.getSpareForTrain();
+    if (spare != GtiLeg.UNKNOWN_TIME)
+      return new Lines(title, lines(join(distance, spareText(context, spare, true)), trainText(context, trip)));
+    final long end = trip.getEndMillis();
+    final String arrive =
+        end == GtiLeg.UNKNOWN_TIME ? "" : context.getString(R.string.hvv_step_arrive_about, time(context, end));
+    return new Lines(title, join(distance, arrive));
+  }
+
+  /** The train that the user rides to on their bicycle, such as "U3 toward Barmbek leaves at 14:39", or nothing. */
+  @NonNull
+  private static String trainText(@NonNull Context context, @NonNull HvvTrip trip)
+  {
+    final HvvTour.Stop stop = trip.getNextStop();
+    final List<GtiLeg> rides = stop == null || stop.mOnward == null ? new ArrayList<>() : stop.mOnward.getRides();
+    return rides.isEmpty() ? "" : lineLeavesText(context, rides.get(0));
+  }
+
+  /** Where the user stays, or what they do there with their bicycle. */
+  @NonNull
+  static String stayTitle(@NonNull Context context, @NonNull HvvStay stay)
+  {
+    return context.getString(stayTitle(stay.getKind()), stay.getPlace().mName);
+  }
+
+  /** The name of a stop on the way, or what the user does there with their bicycle. */
+  @NonNull
+  static String stopTitle(@NonNull Context context, @NonNull HvvTour.Stop stop)
+  {
+    return stop.mKind.isWanted() ? stop.mPlace.mName : context.getString(stayTitle(stop.mKind), stop.mPlace.mName);
+  }
+
+  @StringRes
+  private static int stayTitle(@NonNull HvvTour.Kind kind)
+  {
+    return switch (kind)
+    {
+      case LOCK_BIKE -> R.string.hvv_bike_lock_at;
+      case GET_BIKE -> R.string.hvv_bike_get_at;
+      case BOARD_WITH_BIKE -> R.string.hvv_bike_board_at;
+      case ALIGHT_WITH_BIKE -> R.string.hvv_bike_alight_at;
+      default -> R.string.hvv_stop_at;
+    };
+  }
+
   /** A stay at a stop on the way, as long as there is no connection to go on with. */
   @NonNull
   private static Lines stayLines(@NonNull Context context, @NonNull HvvTrip trip)
@@ -122,7 +176,7 @@ final class HvvTripText
       return new Lines(context.getString(R.string.hvv_follow_channel), "");
     if (stay.hasSetOff())
       return new Lines(context.getString(R.string.hvv_stop_searching_on), trip.getDestName());
-    final String title = context.getString(R.string.hvv_stop_at, stay.getPlace().mName);
+    final String title = stayTitle(context, stay);
     if (stay.isOpen())
       return new Lines(title, context.getString(R.string.hvv_stop_open_text));
     return new Lines(title, lines(context.getString(R.string.hvv_step_leave_at, time(context, stay.getUntil())),
@@ -135,7 +189,7 @@ final class HvvTripText
   {
     if (trip.isOnlyStay() || trip.getStay() == null)
       return describe(context, trip, now);
-    return new Lines(context.getString(R.string.hvv_stop_at, trip.getStay().getPlace().mName),
+    return new Lines(stayTitle(context, trip.getStay()),
                      lines(context.getString(R.string.hvv_step_leave_at, time(context, trip.getLeaveMillis())),
                            leaveText(context, trip)));
   }
@@ -292,10 +346,15 @@ final class HvvTripText
   static String spareText(@NonNull Context context, @NonNull HvvTrip trip, long now)
   {
     final long spare = trip.getSpareMillis(now);
-    if (spare == GtiLeg.UNKNOWN_TIME)
-      return "";
+    return spare == GtiLeg.UNKNOWN_TIME ? "" : spareText(context, spare, false);
+  }
+
+  @NonNull
+  private static String spareText(@NonNull Context context, long spare, boolean isByBike)
+  {
     if (spare < 0)
-      return context.getString(R.string.hvv_step_too_slow, (int) ((59_999 - spare) / 60_000));
+      return context.getString(isByBike ? R.string.hvv_step_too_slow_by_bike : R.string.hvv_step_too_slow,
+                               (int) ((59_999 - spare) / 60_000));
     final int minutes = (int) (spare / 60_000);
     return minutes == 0 ? context.getString(R.string.hvv_step_just_in_time)
                         : context.getString(R.string.hvv_step_to_spare, minutes);
@@ -473,6 +532,10 @@ final class HvvTripText
   @NonNull
   private static String leaveText(@NonNull Context context, @NonNull HvvTrip trip)
   {
+    if (trip.isByBike())
+      return lines(context.getString(R.string.hvv_step_ride_minutes_to, trip.getLegs().get(0).getDurationMinutes(),
+                                     trip.getDestName()),
+                   trainText(context, trip));
     if (trip.getRideCount() == 0)
       return context.getString(R.string.hvv_step_walk_to, trip.getDestName());
     final GtiLeg first = trip.rideLeg(0);

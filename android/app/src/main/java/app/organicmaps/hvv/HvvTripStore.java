@@ -74,7 +74,8 @@ final class HvvTripStore
         stay = mStay.until(0);
       else if (tour.hasStops())
       {
-        stay = new HvvStay(tour.getStops().get(0).mPlace, 0, end);
+        final HvvTour.Stop stop = tour.getStops().get(0);
+        stay = new HvvStay(stop.mPlace, stop.mKind, 0, end);
         tour = tour.withoutStop(0);
       }
       return stay == null || now > end + MAX_UNSEEN_MS ? null : new Saved(null, tour, stay, mSourceId, mMadeUp);

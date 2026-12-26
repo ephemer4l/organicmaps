@@ -176,6 +176,22 @@ final class HvvTourGuide
     void end();
   }
 
+  /**
+   * How the user gets to the next place of a tour: on from a stay as its stop says, or as the followed trip leads them.
+   *
+   * @param stay the stay that the way begins with, or null if they are on their way.
+   */
+  @NonNull
+  static HvvTour.Way wayTo(@NonNull HvvTour tour, @NonNull HvvTrip trip, @Nullable HvvStay stay)
+  {
+    if (stay != null)
+      return stay.getKind().mOnward;
+    if (trip.isByBike())
+      return HvvTour.Way.BY_BIKE;
+    final boolean isWithBike = tour.hasStops() && tour.getStops().get(0).mKind == HvvTour.Kind.ALIGHT_WITH_BIKE;
+    return isWithBike ? HvvTour.Way.TRANSIT_WITH_BIKE : HvvTour.Way.TRANSIT;
+  }
+
   @NonNull
   private final Host mHost;
   private final ArrayDeque<Wish> mWishes = new ArrayDeque<>();
@@ -292,8 +308,11 @@ final class HvvTourGuide
   private boolean hasReachedStop(@NonNull HvvTrip trip, long now)
   {
     if (trip.getPhase(now) == HvvTrip.Phase.ARRIVED)
+    {
       // Somebody who is going to leave later can live next door to the stop.
-      reachStop(trip.getRideCount() == 0 ? Math.max(now, trip.getStartMillis()) : now, now);
+      final boolean isLater = trip.getRideCount() == 0 && !trip.isByBike();
+      reachStop(isLater ? Math.max(now, trip.getStartMillis()) : now, now);
+    }
     // Inside a building, no position may show them there. They came when they were expected to then.
     else if (trip.isProbablyThere(now))
       reachStop(trip.getEndMillis(), now);
@@ -319,7 +338,7 @@ final class HvvTourGuide
     mFailures = 0;
     mToldNoWay = false;
     mHost.setTour(tour.withoutStop(0));
-    mHost.follow(fits ? stop.mOnward : null, new HvvStay(stop.mPlace, until, now),
+    mHost.follow(fits ? stop.mOnward : null, new HvvStay(stop.mPlace, stop.mKind, until, now),
                  stop.mSourceId == null ? null : mHost.sourceById(stop.mSourceId), now);
     mHost.onStopReached(now);
   }
@@ -337,7 +356,8 @@ final class HvvTourGuide
     {
       final double[] here = mHost.whereabouts(now);
       final HvvTour rest = index >= 0 ? tour.withoutStop(index) : tour;
-      final HvvTour longer = rest.withStop(wish.mPlace, wish.mMinutes, here[0], here[1]);
+      final HvvTour longer =
+          rest.withStop(wish.mPlace, wish.mMinutes, here[0], here[1], wayTo(tour, trip, trip.getStay()));
       final double away = HvvDepartures.distanceMeters(here[0], here[1], wish.mPlace.mLat, wish.mPlace.mLon);
       if (away <= HvvTrip.ARRIVE_AT_STOP_M && wish.mPlace.isSamePlace(longer.getNext()) && stay == null
           && !trip.isOnBoard() && trip.getSetOffMillis(now) <= now)
@@ -352,7 +372,7 @@ final class HvvTourGuide
     }
     case REMOVE:
       if (index >= 0)
-        change(tour.withoutStop(index), wish, trip, now);
+        change(tour.withoutUnwanted(index), wish, trip, now);
       break;
     case GO_ON:
       if (isHere)

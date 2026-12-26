@@ -38,7 +38,33 @@
       android:textAppearance="@style/MwmTextAppearance.Body4"
       android:visibility="gone"
       tools:visibility="visible" />
+
+    <ImageView
+      android:id="@+id/hvv_routing_bike"
+      android:layout_width="40dp"
+      android:layout_height="40dp"
+      android:layout_marginStart="@dimen/margin_quarter"
+      android:background="?clickableBackground"
+      android:contentDescription="@string/hvv_bike_title"
+      android:padding="@dimen/margin_half"
+      android:scaleType="fitCenter"
+      app:srcCompat="@drawable/ic_bookmark_bicycle_parking" />
   </LinearLayout>
+
+  <TextView
+    android:id="@+id/hvv_routing_bike_text"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?clickableBackground"
+    android:paddingStart="@dimen/margin_base"
+    android:paddingTop="@dimen/margin_quarter"
+    android:paddingEnd="@dimen/margin_base"
+    android:paddingBottom="@dimen/margin_half"
+    android:textAlignment="viewStart"
+    android:textAppearance="@style/MwmTextAppearance.Body3"
+    android:visibility="gone"
+    tools:text="@string/hvv_bike_locks"
+    tools:visibility="visible" />
 
   <LinearLayout
     android:id="@+id/hvv_routing_stays"

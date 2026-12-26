@@ -170,7 +170,29 @@ def river():
     return lines.feed(stops, routes)
 
 
-FEEDS = {"small": small, "ends": ends, "ride": ride, "river": river}
+def bike():
+    """For riding to the train: an underground line, a slower regional one next to it, a ferry and a bus."""
+    stops = [["stop_id", "stop_name", "stop_lat", "stop_lon", "platform_code"],
+             ["N", "Nord", 53.6000, 10.0000, "1"],
+             ["M", "Mitte", 53.5700, 10.0000, "1"],
+             ["H", "Hafen", 53.5450, 10.0000, "1"],
+             ["P", "Hafen", 53.5447, 10.0008, ""],
+             ["W", "Werft", 53.5350, 9.9300, ""],
+             ["B", "Nordweg", 53.6050, 10.0205, ""]]
+    routes = [["route_id", "route_short_name", "route_type"],
+              ["U2", "U2", 402], ["RB81", "RB81", 2], ["F62", "62", 1200], ["B25", "25", 3]]
+    lines = Lines()
+    for start in range(5 * 3600, 24 * 3600, 600):
+        lines.add("U2", start, [("N", 0), ("M", 360), ("H", 660)], "Hafen")
+        lines.add("B25", start + 120, [("B", 0), ("M", 480)], "Mitte")
+    for start in range(5 * 3600 + 900, 24 * 3600, 1800):
+        lines.add("RB81", start, [("N", 0), ("M", 420), ("H", 780)], "Hafen")
+    for start in range(5 * 3600 + 300, 24 * 3600, 900):
+        lines.add("F62", start, [("P", 0), ("W", 900)], "Werft")
+    return lines.feed(stops, routes)
+
+
+FEEDS = {"small": small, "ends": ends, "ride": ride, "river": river, "bike": bike}
 
 
 def pack(name):

@@ -52,6 +52,9 @@ public final class HvvConnections
   private static boolean sArriveBy;
   /** Whether to plan without internet, on the timetable in the app or with the app's own routing. */
   private static boolean sOffline;
+  /** What the user does with their bicycle on the way. */
+  @NonNull
+  private static BikeUse sBikeUse = BikeUse.NONE;
   /** What keeps the timetable from planning the route offline. The app's own routing plans it then. */
   @NonNull
   private static OfflineSource.Obstacle sObstacle = OfflineSource.Obstacle.NONE;
@@ -254,6 +257,19 @@ public final class HvvConnections
     sOffline = offline;
   }
 
+  /** What the user does with their bicycle on the way. Route planning begins without it each time it opens. */
+  @NonNull
+  static BikeUse getBikeUse()
+  {
+    return sBikeUse;
+  }
+
+  @MainThread
+  static void setBikeUse(@NonNull BikeUse use)
+  {
+    sBikeUse = use;
+  }
+
   @NonNull
   static OfflineSource.Obstacle getObstacle()
   {
@@ -310,6 +326,12 @@ public final class HvvConnections
   {
     final Context app = context.getApplicationContext();
     final boolean offline = sOffline;
+    final LockedBike bike = LockedBike.get(app);
+    // Nobody takes their bicycle on trains with stops on the way, and nobody gets one back that isn't locked anywhere.
+    if ((sBikeUse == BikeUse.TAKE && tour.hasStops()) || (sBikeUse == BikeUse.PICK_UP && bike == null))
+      sBikeUse = BikeUse.NONE;
+    final BikeUse use = sBikeUse;
+    final TransitSource.Destination toBike = use == BikeUse.PICK_UP ? bike.asPlace(app) : null;
     final TransitSource source = sourceFor(app, offline, fromLat, fromLon, tour.getNext().mLat, tour.getNext().mLon);
     clearRoute();
     sPlans = null;
@@ -332,13 +354,27 @@ public final class HvvConnections
     }
 
     HvvDepartures.execute(() -> {
-      final HvvPlanner.Result result = HvvPlanner.plan((from, to, when) -> {
+      final long now = System.currentTimeMillis();
+      final HvvPlanner.Finder transit = (from, to, when) ->
+      {
         final TransitSource asked = sourceFor(app, offline, from.mLat, from.mLon, to.mLat, to.mLon);
         final Found found = find(asked, from, to, when);
-        return tour.hasStops() ? orOnFoot(found, from, to, when) : found;
-      }, fromLat, fromLon, tour, options, System.currentTimeMillis());
+        return tour.hasStops() || use == BikeUse.PICK_UP ? orOnFoot(found, from, to, when) : found;
+      };
+      final HvvPlanner.Result result;
+      if (use == BikeUse.LOCK || use == BikeUse.TAKE)
+        result = BikePlanner.plan(app, use, offline, fromLat, fromLon, tour, options, transit, now);
+      else
+      {
+        final HvvTour whole = toBike == null ? tour : tour.withBike(toBike, BikePlanner.GET_MIN, fromLat, fromLon);
+        result = HvvPlanner.plan(transit,
+                                 (from, to, when)
+                                     -> new Found(BikeWays.MAPS.find(from, to, when, now), null, source),
+                                 fromLat, fromLon, whole, options, now);
+      }
       UiThread.run(() -> onSearched(generation, result, onDone));
-      if (result.mPlans != null && !result.mPlans.isEmpty() && !tour.hasStops() && !options.mArriveBy)
+      if (use == BikeUse.NONE && result.mPlans != null && !result.mPlans.isEmpty() && !tour.hasStops()
+          && !options.mArriveBy)
         searchLast(app, offline, generation, TransitSource.Start.atPoint(fromLat, fromLon), tour.getGoal(), options);
     });
   }
@@ -702,7 +738,7 @@ public final class HvvConnections
         System.arraycopy(path, 0, mLatLons, offset, points * 2);
         offset += points * 2;
         mSizes[i] = points;
-        // Walks have no color here, which draws them dashed. Only one to a stop on the way gets a name at its end.
+        // Without a line's color, a leg is drawn dashed. Only one to a stop on the way gets a name at its end.
         final String line = leg.getLine();
         if (leg.isRide() && line != null)
         {
@@ -711,7 +747,10 @@ public final class HvvConnections
           mToNames[i] = leg.getToName();
         }
         else
+        {
+          mColors[i] = BikeWays.isRide(leg) ? HvvRouteLayer.BICYCLE : null;
           mToNames[i] = stops.get(i);
+        }
       }
     }
   }

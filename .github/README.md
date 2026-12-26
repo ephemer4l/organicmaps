@@ -15,6 +15,7 @@ I wanted HVV's live departures and connections on the map that I already use. I 
 - Another way as soon as you leave yours on foot, on the walks of a connection and in walking navigation. The app doesn't send you back into the street that you turned away from. There is also a button for a way that is blocked, and later routes go around it for two weeks, or until you get through there. The settings list these ways.
 - Bicycle routes that are easy to ride. They go around hills, stairs and cobblestones as far as that is worth it, and they turn less often. On each street they keep to the proper side, and they use its cycle path if it has one. When you leave the route, you get another one after some seconds, and the times go by how fast you ride.
 - The next traffic light on a bicycle route in Hamburg: how long until it turns, and how fast to ride so that you get there on green with the least effort. The city publishes what its lights show. Many of them let buses and long queues change their cycle, so the app looks at what they did in the last hour or two when they were in the same situation.
+- Your bicycle on the way to the train. You ride to the station that gets you there first, and you lock the bike there or take it along. The app knows at which hours the trains in the city take no bikes. If you lock it, the app remembers where, and it can plan a later trip past it so that you ride on from there.
 - Stops on the way, such as a shop, in route planning and while you follow a connection. You say how long you want to stay, or that you don't know yet. The app gets you there, tells you when to leave, and plans the way on.
 - The bus or train that you wait for, moving on the map. HVV doesn't publish where its vehicles are, so the app works it out from the live times at their stops.
 - Walks at your own pace. The app learns it while it guides you on foot, and it uses it for walking times, for when to leave, for changes, and for new connections.
@@ -32,7 +33,7 @@ Everything else is Organic Maps. The app is called HVV Organic Maps, and it is i
 
 In the HVV area, departures and connections come from Hochbahn's Geofox GTI. That needs a login, which Hochbahn gives out on request and which you enter in the app. Without a login, and everywhere else, they come from [Transitous](https://transitous.org), or from the API of a city that somebody has added.
 
-The server that answers learns which stops you open. When you search for a trip, it learns the start, the destination, the time, and about how fast you walk. A trip that you plan offline stays on the phone. If you follow it while there is a network, the app looks up its live times.
+The server that answers learns which stops you open. When you search for a trip, it learns the start, the destination, the time, and about how fast you walk or ride. A trip that you plan offline stays on the phone. If you follow it while there is a network, the app looks up its live times.
 
 The traffic lights come from Hamburg's [Traffic Lights Data](https://metaver.de/trefferanzeige?docuuid=AB32CF78-389A-4579-9C5E-867EF31CA225) (Freie und Hansestadt Hamburg, dl-de/by-2-0). While you ride a bicycle route with the map open, that server learns which lights you come to. You can turn that off in the settings.
 

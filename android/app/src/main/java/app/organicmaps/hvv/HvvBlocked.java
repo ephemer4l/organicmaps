@@ -43,6 +43,7 @@ final class HvvBlocked
     HvvWalks.nativeSetBlocked(sLines);
     HvvBikes.nativeSetBlocked(getLines(context, HvvMeans.BY_BIKE));
     OfflineWalks.forgetWays();
+    BikeWays.MAPS.forget();
   }
 
   @NonNull

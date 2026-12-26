@@ -71,20 +71,41 @@ final class HvvTourPlanner
     }
   }
 
-  /** The connection that gets from one place to another first if the user leaves at a time or later, or null. */
+  /**
+   * Searches as {@link #find} does, or for a way by bicycle or on trains that take it along.
+   *
+   * @param way how the user gets there.
+   */
+  @NonNull
+  static HvvConnections.Found findBy(@NonNull HvvTour.Way way, @NonNull Context context, @NonNull TransitSource source,
+                                     @NonNull TransitSource.Start start, @NonNull TransitSource.Destination to,
+                                     @NonNull TransitSource.Options options, @Nullable GtiLeg ride,
+                                     @Nullable HvvReplan.Board board, @NonNull List<GtiLeg> gone)
+  {
+    if (way == HvvTour.Way.BY_BIKE)
+      return new HvvConnections.Found(BikeWays.MAPS.find(start, to, options, System.currentTimeMillis()), null, source);
+    if (way == HvvTour.Way.TRANSIT_WITH_BIKE)
+      return BikePlanner.findTrains(context, HvvConnections.find(source, start, to, options), start, to, options);
+    return find(context, source, start, to, options, ride, board, gone);
+  }
+
+  /** The way that gets from a stop to the next place first if the user leaves at a time or later, or null. */
   @Nullable
-  static HvvTour.Found findOnward(@NonNull Context context, @NonNull TransitSource.Destination from,
+  static HvvTour.Found findOnward(@NonNull Context context, @NonNull HvvTour.Stop stop,
                                   @NonNull TransitSource.Destination to, long leaveMillis, boolean regionalOnly)
   {
+    final TransitSource.Destination from = stop.mPlace;
     final long leaveAt = Math.max(leaveMillis, System.currentTimeMillis());
     final TransitSource source = TransitSource.forTrip(context, from.mLat, from.mLon, to.mLat, to.mLon);
     final HvvConnections.Found found =
-        find(context, source, TransitSource.Start.atPoint(from.mLat, from.mLon), to,
-             new TransitSource.Options(leaveAt, false, regionalOnly), null, null, Collections.emptyList());
+        findBy(stop.mKind.mOnward, context, source, TransitSource.Start.atPoint(from.mLat, from.mLon), to,
+               new TransitSource.Options(leaveAt, false, regionalOnly), null, null, Collections.emptyList());
     final GtiRoute route =
         found.mRoutes == null ? null : HvvReplan.pickFromHere(found.mRoutes, Collections.emptyList(), leaveAt);
     if (route != null)
       return new HvvTour.Found(route, found.mSource.getId());
+    if (stop.mKind.mOnward != HvvTour.Way.TRANSIT)
+      return null;
     final GtiRoute walk = walk(from.mLat, from.mLon, from.mName, to, leaveAt);
     return walk == null ? null : new HvvTour.Found(walk, source.getId());
   }

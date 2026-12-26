@@ -28,10 +28,65 @@ final class HvvTour
   /** A place this close to a stop is the stop. */
   private static final double SAME_PLACE_M = 15;
 
+  /** How the user gets from one place to the next. */
+  enum Way
+  {
+    TRANSIT,
+    /** With their bicycle on the train. */
+    TRANSIT_WITH_BIKE,
+    BY_BIKE
+  }
+
+  /** What a stop is for, and how the user goes on from it. */
+  enum Kind
+  {
+    USUAL("usual", Way.TRANSIT),
+    /** A station where they leave their bicycle. */
+    LOCK_BIKE("lock", Way.TRANSIT),
+    /** Where they get it back. */
+    GET_BIKE("get", Way.BY_BIKE),
+    /** A station where they take it onto a train. */
+    BOARD_WITH_BIKE("board", Way.TRANSIT_WITH_BIKE),
+    /** A station where they leave the train with it. */
+    ALIGHT_WITH_BIKE("alight", Way.BY_BIKE),
+    /** A place that they visit with it. */
+    VISIT_BY_BIKE("visit", Way.BY_BIKE);
+
+    @NonNull
+    final String mKey;
+    @NonNull
+    final Way mOnward;
+
+    Kind(@NonNull String key, @NonNull Way onward)
+    {
+      mKey = key;
+      mOnward = onward;
+    }
+
+    /** Whether the user wants something at such a stop. The others are only there for the bicycle. */
+    boolean isWanted()
+    {
+      return this == USUAL || this == VISIT_BY_BIKE;
+    }
+
+    @NonNull
+    static Kind of(@Nullable String key)
+    {
+      for (Kind kind : values())
+      {
+        if (kind.mKey.equals(key))
+          return kind;
+      }
+      return USUAL;
+    }
+  }
+
   static final class Stop
   {
     @NonNull
     final TransitSource.Destination mPlace;
+    @NonNull
+    final Kind mKind;
     /** How many minutes the user stays, or {@link #OPEN}. */
     final int mMinutes;
     /** The connection from here to the next place, or null if none is known. */
@@ -45,17 +100,37 @@ final class HvvTour
 
     Stop(@NonNull TransitSource.Destination place, int minutes)
     {
-      this(place, minutes, null, null, GtiLeg.UNKNOWN_TIME);
+      this(place, Kind.USUAL, minutes);
     }
 
-    private Stop(@NonNull TransitSource.Destination place, int minutes, @Nullable GtiRoute onward,
+    Stop(@NonNull TransitSource.Destination place, @NonNull Kind kind, int minutes)
+    {
+      this(place, kind, minutes, null, null, GtiLeg.UNKNOWN_TIME);
+    }
+
+    private Stop(@NonNull TransitSource.Destination place, @NonNull Kind kind, int minutes, @Nullable GtiRoute onward,
                  @Nullable String sourceId, long readyMillis)
     {
       mPlace = place;
+      mKind = kind;
       mMinutes = minutes;
       mOnward = onward;
       mSourceId = sourceId;
       mReadyMillis = readyMillis;
+    }
+
+    /** The same stop with the connection on from it that has been found for a time, or with none. */
+    @NonNull
+    Stop goingOn(@Nullable Found found, long readyMillis)
+    {
+      return new Stop(mPlace, mKind, mMinutes, found == null ? null : found.mRoute,
+                      found == null ? null : found.mSourceId, readyMillis);
+    }
+
+    @NonNull
+    private Stop as(@NonNull Kind kind)
+    {
+      return new Stop(mPlace, kind, mMinutes);
     }
 
     boolean isOpen()
@@ -85,12 +160,12 @@ final class HvvTour
     }
   }
 
-  /** Searches a connection between two places that leaves at a time or later. */
+  /** Searches the way from a stop to the next place that leaves at a time or later. */
   interface Finder
   {
     @WorkerThread
     @Nullable
-    Found find(@NonNull TransitSource.Destination from, @NonNull TransitSource.Destination to, long leaveMillis);
+    Found find(@NonNull Stop from, @NonNull TransitSource.Destination to, long leaveMillis);
   }
 
   /** Finds the connection from the stop with an index to the next place that the user takes at a time or later. */
@@ -161,14 +236,54 @@ final class HvvTour
    * The tour with another stop, put where it makes the way the least longer. Its connections still have to be searched.
    *
    * @param lat where the user is now, with {@code lon}.
+   * @param way how they get to the first place of the tour.
    */
   @NonNull
-  HvvTour withStop(@NonNull TransitSource.Destination place, int minutes, double lat, double lon)
+  HvvTour withStop(@NonNull TransitSource.Destination place, int minutes, double lat, double lon, @NonNull Way way)
   {
-    int best = 0;
+    final int best = findPlaceFor(place, lat, lon, way);
+    final List<Stop> stops = new ArrayList<>(mStops);
+    stops.add(best, new Stop(place, getWayTo(best, way) == Way.BY_BIKE ? Kind.VISIT_BY_BIKE : Kind.USUAL, minutes));
+    return new HvvTour(stops, mGoal);
+  }
+
+  /** The tour on which the user gets back the bicycle that they have locked somewhere, and rides on with it. */
+  @NonNull
+  HvvTour withBike(@NonNull TransitSource.Destination bike, int minutes, double lat, double lon)
+  {
+    final int best = findPlaceFor(bike, lat, lon, Way.TRANSIT);
+    final List<Stop> stops = new ArrayList<>(mStops.subList(0, best));
+    stops.add(new Stop(bike, Kind.GET_BIKE, minutes));
+    for (Stop stop : mStops.subList(best, mStops.size()))
+      stops.add(stop.as(Kind.VISIT_BY_BIKE));
+    return new HvvTour(stops, mGoal);
+  }
+
+  /** The tour with a stop in front that has a connection to its first place. */
+  @NonNull
+  HvvTour after(@NonNull Stop first)
+  {
+    final List<Stop> stops = new ArrayList<>(mStops);
+    stops.add(0, first);
+    return new HvvTour(stops, mGoal);
+  }
+
+  /** How the user gets to the place with an index, where the goal comes after the last stop. */
+  @NonNull
+  private Way getWayTo(int place, @NonNull Way first)
+  {
+    return place == 0 ? first : mStops.get(place - 1).mKind.mOnward;
+  }
+
+  /** The index at which another stop makes the way the least longer. A train that takes the bicycle makes none. */
+  private int findPlaceFor(@NonNull TransitSource.Destination place, double lat, double lon, @NonNull Way first)
+  {
+    int best = mStops.size();
     double least = Double.MAX_VALUE;
     for (int i = 0; i <= mStops.size(); i++)
     {
+      if (getWayTo(i, first) == Way.TRANSIT_WITH_BIKE)
+        continue;
       final double fromLat = i == 0 ? lat : mStops.get(i - 1).mPlace.mLat;
       final double fromLon = i == 0 ? lon : mStops.get(i - 1).mPlace.mLon;
       final TransitSource.Destination next = getPlaceAfter(i - 1);
@@ -181,9 +296,7 @@ final class HvvTour
         best = i;
       }
     }
-    final List<Stop> stops = new ArrayList<>(mStops);
-    stops.add(best, new Stop(place, minutes));
-    return new HvvTour(stops, mGoal);
+    return best;
   }
 
   /** The tour without one of its stops. */
@@ -192,6 +305,19 @@ final class HvvTour
   {
     final List<Stop> stops = new ArrayList<>(mStops);
     stops.remove(index);
+    return new HvvTour(stops, mGoal);
+  }
+
+  /** The tour without a stop that the user doesn't want any more. Without their bicycle, they can't ride on. */
+  @NonNull
+  HvvTour withoutUnwanted(int index)
+  {
+    final List<Stop> stops = new ArrayList<>(withoutStop(index).mStops);
+    if (mStops.get(index).mKind == Kind.GET_BIKE)
+    {
+      for (int i = index; i < stops.size(); i++)
+        stops.set(i, stops.get(i).as(Kind.USUAL));
+    }
     return new HvvTour(stops, mGoal);
   }
 
@@ -218,7 +344,7 @@ final class HvvTour
   HvvTour planOnward(@NonNull Finder finder, long arrivalMillis)
   {
     return planOnward(
-        (stop, leaveMillis) -> finder.find(mStops.get(stop).mPlace, getPlaceAfter(stop), leaveMillis), arrivalMillis);
+        (stop, leaveMillis) -> finder.find(mStops.get(stop), getPlaceAfter(stop), leaveMillis), arrivalMillis);
   }
 
   @WorkerThread
@@ -233,14 +359,13 @@ final class HvvTour
       if (arrival == GtiLeg.UNKNOWN_TIME || stop.isOpen())
       {
         arrival = GtiLeg.UNKNOWN_TIME;
-        stops.add(new Stop(stop.mPlace, stop.mMinutes));
+        stops.add(stop.goingOn(null, GtiLeg.UNKNOWN_TIME));
         continue;
       }
       final long ready = stop.getReadyMillis(arrival);
       final Found found = finder.find(i, ready);
       arrival = found == null ? GtiLeg.UNKNOWN_TIME : found.mRoute.getEndMillis();
-      stops.add(new Stop(stop.mPlace, stop.mMinutes, found == null ? null : found.mRoute,
-                         found == null ? null : found.mSourceId, ready));
+      stops.add(stop.goingOn(found, ready));
     }
     return new HvvTour(stops, mGoal);
   }
@@ -318,6 +443,7 @@ final class HvvTour
     {
       final JSONObject json = new JSONObject();
       json.put("place", stop.mPlace.toJson());
+      json.put("kind", stop.mKind.mKey);
       json.put("minutes", stop.mMinutes);
       if (stop.mOnward != null)
         json.put("onward", stop.mOnward.toJson());
@@ -338,7 +464,8 @@ final class HvvTour
     {
       final JSONObject stop = saved.getJSONObject(i);
       final JSONObject onward = stop.optJSONObject("onward");
-      stops.add(new Stop(TransitSource.Destination.fromJson(stop.getJSONObject("place")), stop.getInt("minutes"),
+      stops.add(new Stop(TransitSource.Destination.fromJson(stop.getJSONObject("place")),
+                         Kind.of(GtiClient.optString(stop, "kind")), stop.getInt("minutes"),
                          onward == null ? null : GtiRoute.fromSaved(onward), GtiClient.optString(stop, "source"),
                          stop.getLong("ready")));
     }

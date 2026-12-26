@@ -33,7 +33,11 @@ public:
   // waits for the other.
   std::optional<Way> Find(ms::LatLon const & from, ms::LatLon const & to, Guidance::Closed const & closed);
 
+  // The racks for bicycles around a place. Any thread may ask.
+  std::vector<ms::LatLon> FindRacks(ms::LatLon const & center, double radiusMeters) const;
+
 private:
+  DataSource const & m_dataSource;
   std::shared_ptr<Guidance const> const m_guidance;
   std::shared_ptr<Guidance> const m_ownGuidance;
   std::mutex m_mutex;

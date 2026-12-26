@@ -46,6 +46,8 @@ final class TransitousSource implements TransitSource
   private static final int HTTP_TOO_MANY_REQUESTS = 429;
   private static final int MAX_STOP_RESULTS = 10;
   private static final long REFRESH_INTERVAL_MS = 60_000;
+  /** Nobody rides longer than this to the first stop or from the last one. */
+  private static final int MAX_BIKE_S = 25 * 60;
   /** A departure that left longer ago than this is no longer on the board. */
   private static final long DEPARTED_SLACK_MS = 60_000;
   /** What the Deutschlandticket covers: everything but long-distance trains, coaches, planes and taxis on demand. */
@@ -120,6 +122,41 @@ final class TransitousSource implements TransitSource
     {
       throw unreadable(e);
     }
+  }
+
+  /**
+   * The connections for somebody who rides their bicycle to the first stop.
+   *
+   * @param takesBike whether they take it along and ride on from the last stop, or else leave it at the first one.
+   */
+  @WorkerThread
+  @NonNull
+  List<GtiRoute> getRoutesWithBike(@NonNull Start from, @NonNull Destination to, int count, @NonNull Options options,
+                                   boolean takesBike) throws GtiException
+  {
+    final String query = planQuery(from, to, count, options) + bikeQuery(takesBike, HvvBikePace.get())
+                       + paceQuery(getPlanningPace()) + "&language=" + mLanguage;
+    try
+    {
+      return HvvTracks.onStreets(parseRoutes(new JSONObject(get(query)), count, to.mName, mLanguage));
+    }
+    catch (JSONException e)
+    {
+      throw unreadable(e);
+    }
+  }
+
+  /** The part of a plan request that puts the user on their bicycle, and on trains that take it along. */
+  @VisibleForTesting
+  @NonNull
+  static String bikeQuery(boolean takesBike, double pace)
+  {
+    final String max = String.valueOf(MAX_BIKE_S);
+    // The usual speed of MOTIS, rounded to a tenth as the one for walking is.
+    final double speed = Math.round(42 * pace) / 10.0;
+    final String toStop = "&preTransitModes=BIKE&maxPreTransitTime=" + max + "&cyclingSpeed=" + speed;
+    return takesBike ? toStop + "&postTransitModes=BIKE&maxPostTransitTime=" + max + "&requireBikeTransport=true"
+                     : toStop;
   }
 
   /** The plan request for a search. Routed transfers make the walks between two stops follow the paths as well. */
@@ -344,7 +381,9 @@ final class TransitousSource implements TransitSource
       return null;
 
     final boolean walk = mode.equals("WALK");
-    final String type = walk ? (betweenRides ? "CHANGE" : "FOOTPATH") : simpleType(mode);
+    final String type = walk && betweenRides ? "CHANGE" : simpleType(mode);
+    // Whether the user gets there by themselves.
+    final boolean own = walk || type.equals(BikeWays.LEG_TYPE);
     final long scheduledStart = parseTime(GtiClient.optString(leg, "scheduledStartTime"));
     final long scheduledEnd = parseTime(GtiClient.optString(leg, "scheduledEndTime"));
     final long start = parseTime(GtiClient.optString(leg, "startTime"));
@@ -354,17 +393,17 @@ final class TransitousSource implements TransitSource
       track = GtiClient.optString(from, "scheduledTrack");
     final boolean cancelled =
         leg.optBoolean("cancelled", false) || from.optBoolean("cancelled", false) || to.optBoolean("cancelled", false);
-    final String toName = walk && destName != null ? destName : GtiClient.optString(to, "name");
+    final String toName = own && destName != null ? destName : GtiClient.optString(to, "name");
 
     final GtiLeg parsed =
-        new GtiLeg(type, walk ? null : lineName(leg), GtiClient.optString(leg, "headsign"),
-                   GtiClient.optString(from, "name"), toName, walk ? null : platform(track, type, language),
+        new GtiLeg(type, own ? null : lineName(leg), GtiClient.optString(leg, "headsign"),
+                   GtiClient.optString(from, "name"), toName, own ? null : platform(track, type, language),
                    scheduledStart != GtiLeg.UNKNOWN_TIME ? scheduledStart : start,
                    scheduledEnd != GtiLeg.UNKNOWN_TIME ? scheduledEnd : end, delaySeconds(scheduledStart, start),
                    delaySeconds(scheduledEnd, end), cancelled, path(leg, from, to),
-                   walk ? 0 : parseColor(GtiClient.optString(leg, "routeColor")));
-    if (walk)
-      return withWalkDetails(parsed, leg.optJSONArray("steps"));
+                   own ? 0 : parseColor(GtiClient.optString(leg, "routeColor")));
+    if (own)
+      return walk ? withWalkDetails(parsed, leg.optJSONArray("steps")) : parsed;
     return parsed.withStops(readStops(leg.optJSONArray("intermediateStops"), 0, Integer.MAX_VALUE))
         .withTrip(GtiClient.optString(leg, "tripId"), GtiClient.optString(from, "stopId"),
                   GtiClient.optString(to, "stopId"))
@@ -648,6 +687,7 @@ final class TransitousSource implements TransitSource
     case "FERRY": return "SHIP";
     case "AIRPLANE": return "AIRPLANE";
     case "WALK": return "FOOTPATH";
+    case "BIKE": return BikeWays.LEG_TYPE;
     // The rail modes from the U-Bahn to long-distance trains, and the few lifts and cable cars.
     default: return "TRAIN";
     }

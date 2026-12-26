@@ -166,6 +166,13 @@ final class HvvTrip
   static final double ARRIVE_M = 50;
   /** The same for a stop on the way. Shops can be big, and it does no harm to begin the stay at the door. */
   static final double ARRIVE_AT_STOP_M = 100;
+  /** A station is reached by bicycle this close to its racks. The way there is still needed until then. */
+  static final double ARRIVE_BY_BIKE_M = 35;
+  /** Whoever is this far away from where they wanted to begin rides already. */
+  static final double SET_OFF_BY_BIKE_M = 60;
+  /** The end of a ride is worked out again after this many meters, or after that many in the wrong direction. */
+  static final double BIKE_STEP_M = 15;
+  static final double BIKE_BACK_M = 40;
   /** This long after the walk to a stop should have ended, somebody this close to it has got there. */
   static final long PROBABLY_MS = 2 * 60_000;
   static final double PROBABLY_M = 300;
@@ -288,6 +295,12 @@ final class HvvTrip
   /** How fast they are walking right now, or NaN. */
   private double mPresentPace = Double.NaN;
 
+  /** What is left of the ride on the bicycle when the user last got on, and when it ends from there, or 0. */
+  private double mBikeLeft;
+  private long mBikeEnd;
+  /** The stop where the trip leads, or null if it is the goal. */
+  @Nullable
+  private HvvTour.Stop mNextStop;
   /** The walk that goes on along another way than planned, and how far along its path that begins. */
   private int mWay = -1;
   private double mWayFrom;
@@ -328,6 +341,14 @@ final class HvvTrip
       mReached[k] = -1;
       updatePenultimate(k);
     }
+    if (isByBike())
+    {
+      // The app knows how fast this user rides, and it has reckoned with that.
+      final double seconds = durationMillis(mLegs.get(0)) / 1000.0;
+      final double meters = new HvvGeo.Path(mLegs.get(0).getPath()).length();
+      mPace = seconds > 0 && meters > 0 ? meters / seconds : HvvPace.USUAL;
+      mPlannedPace = mPace;
+    }
     mExits = new String[mLegs.size()];
     mParts = new HvvPlatforms.Part[mRides.length];
     mGetOffGiven = new boolean[mRides.length];
@@ -351,6 +372,30 @@ final class HvvTrip
     mLeaveGiven = mRide > 0;
   }
 
+  /**
+   * The trip to the next place of a tour.
+   *
+   * @param route the connection there, or null as long as there is none to go on with from a stay.
+   * @param stay the stay that it begins with, or null.
+   */
+  @NonNull
+  static HvvTrip along(@NonNull HvvTour tour, @Nullable GtiRoute route, @Nullable HvvStay stay, long now,
+                       boolean usesPosition)
+  {
+    final TransitSource.Destination next = tour.getNext();
+    if (route == null && stay != null)
+      return staying(next, stay, now);
+    final HvvTrip trip = new HvvTrip(route, next.mLat, next.mLon, next.mName, now, usesPosition);
+    if (tour.hasStops())
+    {
+      final HvvTour.Stop stop = tour.getStops().get(0);
+      trip.mNextStop = stop;
+      trip.mArriveMeters = trip.isByBike() && !stop.mKind.isWanted() ? ARRIVE_BY_BIKE_M : ARRIVE_AT_STOP_M;
+    }
+    trip.mStay = stay;
+    return trip;
+  }
+
   /** The user stays at a stop on the way, and there is no connection from there to the next place yet. */
   @NonNull
   static HvvTrip staying(@NonNull TransitSource.Destination next, @NonNull HvvStay stay, long now)
@@ -358,6 +403,40 @@ final class HvvTrip
     final HvvTrip trip = new HvvTrip(new GtiRoute(new ArrayList<>(), -1), next.mLat, next.mLon, next.mName, now, true);
     trip.mStay = stay;
     return trip;
+  }
+
+  /** Whether the user rides their own bicycle to where the trip leads. */
+  boolean isByBike()
+  {
+    return mLegs.size() == 1 && BikeWays.isRide(mLegs.get(0));
+  }
+
+  /** Tells what comes at the place where the trip leads, or null if it is the goal. */
+  void setNextStop(@Nullable HvvTour.Stop stop)
+  {
+    mNextStop = stop;
+  }
+
+  /** The stop where the trip leads, or null if it is the goal. */
+  @Nullable
+  HvvTour.Stop getNextStop()
+  {
+    return mNextStop;
+  }
+
+  /**
+   * How long before the next train the user gets to its station by bicycle, with the time that they need there, or how
+   * much too late if it is negative. It is {@link GtiLeg#UNKNOWN_TIME} if there is no such train.
+   */
+  long getSpareForTrain()
+  {
+    final GtiRoute train = mNextStop == null ? null : mNextStop.mOnward;
+    if (!isByBike() || train == null || train.getRides().isEmpty())
+      return GtiLeg.UNKNOWN_TIME;
+    final long leave = train.getStartMillis();
+    final long end = getEndMillis();
+    return leave == GtiLeg.UNKNOWN_TIME || end == GtiLeg.UNKNOWN_TIME ? GtiLeg.UNKNOWN_TIME
+                                                                      : leave - mNextStop.getReadyMillis(end);
   }
 
   /** Whether this is only a stay, without a connection to go on with. */
@@ -408,10 +487,13 @@ final class HvvTrip
     return hasLeft && mStay.isStillHere(now) ? StayTurn.OVERSTAYED : StayTurn.NONE;
   }
 
-  /** Whether the time to leave the stop hasn't come yet. Where the next ride leaves may be right there. */
+  /**
+   * Whether the time to leave the stop hasn't come yet, or the time to get on the bicycle. Where the next ride leaves
+   * may be right there.
+   */
   private boolean isStayingOn(long now)
   {
-    if (mStay == null || mLeaveGiven || mOnBoard || mRide > 0)
+    if ((mStay == null && !isByBike()) || mLeaveGiven || mOnBoard || mRide > 0)
       return false;
     final long leaveAt = getLeaveMillis();
     return leaveAt != GtiLeg.UNKNOWN_TIME && now < leaveAt - LEAVE_EARLY_MS;
@@ -472,6 +554,7 @@ final class HvvTrip
                                                  fromBegin));
     mWay = index;
     mWayFrom = length - new HvvGeo.Path(way).length();
+    mBikeEnd = 0;
   }
 
   /** How far along the path of a walk the part begins that still lies ahead since the last change of its way. */
@@ -557,12 +640,15 @@ final class HvvTrip
   /** Sets the pace that the times of the connection's walks were planned with. */
   void setPlannedPace(double pace)
   {
-    mPlannedPace = pace;
+    if (!isByBike())
+      mPlannedPace = pace;
   }
 
   /** @param present how fast the user is walking right now, or NaN if that can't be told. */
   void setPace(double pace, double present)
   {
+    if (isByBike())
+      return;
     mPace = pace;
     mPresentPace = present;
   }
@@ -639,6 +725,14 @@ final class HvvTrip
     return rides;
   }
 
+  /** How long the rest of the ride on the bicycle should take in seconds, or NaN if that can't be told. */
+  double getBikeSecondsLeft(long now)
+  {
+    if (!isByBike() || getPhase(now) != Phase.TO_DEST || !hasFix(now, GOOD_ACCURACY_M))
+      return Double.NaN;
+    return getWalkLeftMeters(now) / mPace;
+  }
+
   /** Moves the trip on to the given time and returns the alerts that have become due, in order. */
   @NonNull
   List<Event> update(long now)
@@ -649,11 +743,11 @@ final class HvvTrip
 
     checkProblems(events);
 
-    if (!mLeaveGiven && (mRides.length > 0 || mStay != null) && !mOnBoard)
+    if (!mLeaveGiven && (mRides.length > 0 || mStay != null || isByBike()) && !mOnBoard)
     {
       final long leaveAt = getLeaveMillis();
-      if (mStay == null && isAtStop(0, now))
-        // Whoever is at the stop already needs no telling to leave.
+      // Whoever is at the stop already needs no telling to leave, and neither does whoever rides already.
+      if (mStay == null && (isByBike() ? hasSetOffByBike(now) : isAtStop(0, now)))
         mLeaveGiven = true;
       else if (leaveAt != GtiLeg.UNKNOWN_TIME && now >= leaveAt - LEAVE_EARLY_MS)
       {
@@ -663,6 +757,7 @@ final class HvvTrip
           events.add(new Event(Alert.LEAVE, 0, Problem.NONE));
       }
     }
+    measureBikeRide(now);
 
     if (isTooLate(now))
     {
@@ -743,6 +838,27 @@ final class HvvTrip
         mEnded = true;
     }
     return events;
+  }
+
+  /** Whether the user has set off on their bicycle. */
+  private boolean hasSetOffByBike(long now)
+  {
+    final double[] start = getStartPoint();
+    if (start == null || !hasFix(now, GOOD_ACCURACY_M))
+      return false;
+    return HvvDepartures.distanceMeters(mFixLat, mFixLon, start[0], start[1]) > SET_OFF_BY_BIKE_M + mFixAccuracy;
+  }
+
+  /** Works out when a ride on the bicycle ends from where the user is. At a red light, it stays as it was. */
+  private void measureBikeRide(long now)
+  {
+    if (!isByBike() || getPhase(now) != Phase.TO_DEST || !hasFix(now, GOOD_ACCURACY_M))
+      return;
+    final double left = getWalkLeftMeters(now);
+    if (Double.isNaN(left) || (mBikeEnd != 0 && left > mBikeLeft - BIKE_STEP_M && left < mBikeLeft + BIKE_BACK_M))
+      return;
+    mBikeLeft = left;
+    mBikeEnd = mFixTime + Math.round(left / mPace * 1000);
   }
 
   @NonNull
@@ -1008,6 +1124,8 @@ final class HvvTrip
   /** When the connection arrives, by the latest times, or {@link GtiLeg#UNKNOWN_TIME}. */
   long getEndMillis()
   {
+    if (mBikeEnd != 0)
+      return mBikeEnd;
     if (mRides.length == 0)
       return mLegs.isEmpty() ? GtiLeg.UNKNOWN_TIME : mLegs.get(mLegs.size() - 1).getArrivalMillis();
     final long arrival = getExpectedRide(mRides.length - 1).getArrivalMillis();

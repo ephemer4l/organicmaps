@@ -425,8 +425,8 @@ final class OfflineSource implements TransitSource
    * one of them takes another time than thought.
    */
   @NonNull
-  private static List<OfflineRouter.Journey> search(@NonNull OfflineRouter router, @NonNull OfflineWalks access,
-                                                    @NonNull OfflineWalks egress, int time, int count, boolean arriveBy)
+  static List<OfflineRouter.Journey> search(@NonNull OfflineRouter router, @NonNull OfflineWalks access,
+                                            @NonNull OfflineWalks egress, int time, int count, boolean arriveBy)
   {
     for (int round = 0;; round++)
     {
@@ -618,10 +618,10 @@ final class OfflineSource implements TransitSource
 
   /** A connection that the router found, as the sections show connections. */
   @NonNull
-  private static GtiRoute toRoute(@NonNull OfflineTimetable table, @NonNull OfflineTimetable.DayView view,
-                                  @NonNull OfflineRouter.Journey journey, @NonNull OfflineWalks access,
-                                  @NonNull OfflineWalks egress, @NonNull Start from, @NonNull Destination to,
-                                  @NonNull String language)
+  static GtiRoute toRoute(@NonNull OfflineTimetable table, @NonNull OfflineTimetable.DayView view,
+                          @NonNull OfflineRouter.Journey journey, @NonNull OfflineWalks access,
+                          @NonNull OfflineWalks egress, @NonNull Start from, @NonNull Destination to,
+                          @NonNull String language)
   {
     final List<GtiLeg> legs = new ArrayList<>();
     final OfflineRouter.Part first = journey.mParts.get(0);

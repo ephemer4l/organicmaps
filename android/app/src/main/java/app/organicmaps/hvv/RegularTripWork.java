@@ -144,7 +144,7 @@ public final class RegularTripWork extends Worker
                             : TransitSource.forTrip(context, start.mLat, start.mLon, goal.mLat, goal.mLon);
               return HvvConnections.find(source, start, goal, when);
             },
-            from.mLat, from.mLon, tour, options, System.currentTimeMillis())
+            null, from.mLat, from.mLon, tour, options, System.currentTimeMillis())
         .mPlans;
   }
 

@@ -152,7 +152,7 @@ public class HvvGuideFragment extends BottomSheetDialogFragment implements HvvTr
       final TransitSource.Destination here = stay.getPlace();
       final View.OnClickListener onGoOn = v -> HvvTripService.wish(context, HvvTourGuide.Wish.goOn(here));
       final View.OnClickListener onLonger = v -> HvvTripService.wish(context, HvvTourGuide.Wish.stayLonger(here));
-      final View row = HvvRows.stayRow(mSteps, getString(R.string.hvv_stop_at, here.mName), detail, onGoOn,
+      final View row = HvvRows.stayRow(mSteps, HvvTripText.stayTitle(context, stay), detail, onGoOn,
                                        stay.isOpen() ? null : onLonger);
       if (isStaying)
         HvvRows.highlight(row);
@@ -161,8 +161,10 @@ public class HvvGuideFragment extends BottomSheetDialogFragment implements HvvTr
     addLegs(trip, !isStaying, now);
     for (HvvTour.Stop stop : tour.getStops())
     {
-      mSteps.addView(
-          HvvRows.stopRow(mSteps, stop, v -> HvvTripService.wish(context, HvvTourGuide.Wish.remove(stop.mPlace))));
+      // The bicycle can stay where it is, but the stations of a train belong to the way.
+      final boolean canRemove = stop.mKind.isWanted() || stop.mKind == HvvTour.Kind.GET_BIKE;
+      final View.OnClickListener onRemove = v -> HvvTripService.wish(context, HvvTourGuide.Wish.remove(stop.mPlace));
+      mSteps.addView(HvvRows.stopRow(mSteps, stop, canRemove ? onRemove : null));
       if (stop.mOnward == null)
         continue;
       for (GtiLeg leg : stop.mOnward.getLegs())

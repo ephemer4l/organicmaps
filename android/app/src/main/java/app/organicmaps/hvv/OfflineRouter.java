@@ -30,6 +30,11 @@ final class OfflineRouter
   /** A search looks this far past its time. */
   static final int HORIZON_S = 8 * 60 * 60;
 
+  /** What the vehicles of a pattern do with bicycles. Some trains take them, but not at the closed hours. */
+  private static final byte NO_BIKES = 0;
+  private static final byte BIKES = 1;
+  private static final byte BIKES_SOMETIMES = 2;
+
   private static final int INF = Integer.MAX_VALUE;
   private static final int NEG = Integer.MIN_VALUE;
 
@@ -126,6 +131,11 @@ final class OfflineRouter
   /** The trips of the day view that can't be taken, or null if all can. */
   @Nullable
   private BitSet mSkipped;
+  /** For each pattern whether it takes bicycles, or null if the user has none with them. */
+  @Nullable
+  private byte[] mBikes;
+  /** The hours at which the trains in the city take no bicycles, each with its start and its end. */
+  private int[][] mClosed = new int[0][];
 
   OfflineRouter(@NonNull OfflineTimetable table, @NonNull OfflineTimetable.DayView view)
   {
@@ -155,6 +165,74 @@ final class OfflineRouter
     if (mSkipped == null)
       mSkipped = new BitSet();
     mSkipped.set(instance);
+  }
+
+  /** The user has their bicycle with them, so that only what takes it along counts. See {@link BikeRules}. */
+  void takeBike()
+  {
+    mBikes = new byte[mTable.patternCount()];
+    for (int p = 0; p < mBikes.length; p++)
+    {
+      final int route = mTable.mPatternRoute[p];
+      final String type = OfflineSource.simpleType(mTable.mRouteType[route]);
+      final String line = OfflineSource.lineName(mTable, route);
+      if (BikeRules.takesBikes(type, line))
+        mBikes[p] = BikeRules.hasClosedHours(type, line) ? BIKES_SOMETIMES : BIKES;
+    }
+    final List<int[]> closed = new ArrayList<>();
+    for (int day = mView.mDay - 1; day <= mView.mDay + 2; day++)
+    {
+      for (long[] times : BikeRules.getClosedTimes(day))
+        closed.add(new int[] {(int) (times[0] - mView.mBase), (int) (times[1] - mView.mBase)});
+    }
+    mClosed = closed.toArray(new int[0][]);
+  }
+
+  /** The closed hours of a pattern that a time falls into, or null. */
+  @Nullable
+  private int[] getClosed(int pattern, int time)
+  {
+    if (mBikes == null || mBikes[pattern] != BIKES_SOMETIMES)
+      return null;
+    for (int[] hours : mClosed)
+    {
+      if (time >= hours[0] && time < hours[1])
+        return hours;
+    }
+    return null;
+  }
+
+  /** Whether a bicycle has to be off a train by a time. */
+  private boolean isTooLateForBike(int pattern, int time)
+  {
+    final int[] closed = getClosed(pattern, time);
+    return closed != null && time > closed[0] + BikeRules.GRACE_S;
+  }
+
+  /** The first trip that leaves a position at a time or later and that the user can get on, or -1. */
+  private int firstToTake(int pattern, int position, int time, int first, int end)
+  {
+    int instance = firstLeaving(position, time, first, end);
+    while (instance >= 0)
+    {
+      final int[] closed = getClosed(pattern, mTable.departure(mView, instance, position));
+      if (closed == null)
+        break;
+      instance = firstLeaving(position, closed[1], first, end);
+    }
+    return instance;
+  }
+
+  /** The last trip that gets to a position at a time or earlier and that the user can be on until then, or -1. */
+  private int lastToTake(int pattern, int position, int time, int first, int end)
+  {
+    int instance = lastArriving(position, time, first, end);
+    while (instance >= 0 && isTooLateForBike(pattern, mTable.arrival(mView, instance, position)))
+    {
+      final int[] closed = getClosed(pattern, mTable.arrival(mView, instance, position));
+      instance = closed == null ? -1 : lastArriving(position, closed[0] + BikeRules.GRACE_S, first, end);
+    }
+    return instance;
   }
 
   /**
@@ -250,6 +328,8 @@ final class OfflineRouter
       for (int q = 0; q < queued; q++)
       {
         final int p = mPatternQueue[q];
+        if (mBikes != null && mBikes[p] == NO_BIKES)
+          continue;
         final int length = mTable.patternLength(p);
         final int first = mView.mPatternStart[p];
         final int end = mView.mPatternStart[p + 1];
@@ -260,6 +340,8 @@ final class OfflineRouter
         {
           final int s = mTable.patternStop(p, i);
           final int flags = mTable.patternFlags(p, i);
+          if (instance >= 0 && isTooLateForBike(p, mTable.arrival(mView, instance, i)))
+            instance = -1;
           if (instance >= 0 && (flags & OfflineTimetable.NO_DROP_OFF) == 0)
           {
             final int arrival = mTable.arrival(mView, instance, i);
@@ -293,7 +375,7 @@ final class OfflineRouter
           // A trip caught here leaves no earlier than the one held, unless the one held has left already.
           if (instance >= 0 && mTable.departure(mView, instance, i) < ready)
             continue;
-          final int earliest = firstLeaving(i, ready, first, end);
+          final int earliest = firstToTake(p, i, ready, first, end);
           if (earliest < 0)
             continue;
           final int departure = mTable.departure(mView, earliest, i);
@@ -390,6 +472,8 @@ final class OfflineRouter
       for (int q = 0; q < queued; q++)
       {
         final int p = mPatternQueue[q];
+        if (mBikes != null && mBikes[p] == NO_BIKES)
+          continue;
         final int first = mView.mPatternStart[p];
         final int end = mView.mPatternStart[p + 1];
         int instance = -1;
@@ -399,6 +483,8 @@ final class OfflineRouter
         {
           final int s = mTable.patternStop(p, i);
           final int flags = mTable.patternFlags(p, i);
+          if (instance >= 0 && getClosed(p, mTable.departure(mView, instance, i)) != null)
+            instance = -1;
           if (instance >= 0 && (flags & OfflineTimetable.NO_PICKUP) == 0)
           {
             final int departure = mTable.departure(mView, instance, i);
@@ -432,7 +518,7 @@ final class OfflineRouter
           // A trip left here arrives no later than the one held, unless the one held arrives too late.
           if (instance >= 0 && mTable.arrival(mView, instance, i) > ready)
             continue;
-          final int latest = lastArriving(i, ready, first, end);
+          final int latest = lastToTake(p, i, ready, first, end);
           if (latest < 0)
             continue;
           final int arrival = mTable.arrival(mView, latest, i);

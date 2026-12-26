@@ -67,4 +67,19 @@ JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_hvv_HvvBikes_nativeFind(JNIEnv *
   }
   return hvv::ToArray(env, numbers);
 }
+
+JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_hvv_HvvBikes_nativeFindRacks(JNIEnv * env, jclass, jdouble lat,
+                                                                             jdouble lon, jdouble radius)
+{
+  std::vector<jdouble> numbers;
+  if (auto const * finder = g_bikeFinder.load())
+  {
+    for (auto const & rack : finder->FindRacks({lat, lon}, radius))
+    {
+      numbers.push_back(rack.m_lat);
+      numbers.push_back(rack.m_lon);
+    }
+  }
+  return hvv::ToArray(env, numbers);
+}
 }  // extern "C"

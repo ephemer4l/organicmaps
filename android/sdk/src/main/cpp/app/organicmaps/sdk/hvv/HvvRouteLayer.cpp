@@ -34,6 +34,8 @@ float constexpr kTransferMarkerScale = 4.0f;
 int constexpr kMinStopTitleZoom = 13;
 // The places where the user stops on the way.
 char constexpr kStopOnTheWayColor[] = "#1E88E5";
+// Stands in place of a color where the user rides their own bicycle.
+char constexpr kBicycle[] = "bicycle";
 // The app's own public transport routes stop growing at about this width, so that they don't cover the streets.
 float constexpr kMaxRouteWidthDp = 9.0f;
 // Stops of the same name closer together than this get one title.
@@ -53,7 +55,7 @@ double constexpr kMinFrameMeters = 300.0;
 struct Leg
 {
   std::vector<m2::PointD> m_points;
-  // The line color as "#RRGGBB", empty for a walk.
+  // The line color as "#RRGGBB", kBicycle, or empty for a walk.
   std::string m_color;
   std::string m_fromName;
   // Where a ride ends, or the place that a walk leads to if that is a stop on the way.
@@ -356,6 +358,14 @@ std::vector<m2::PointD> ReadPoints(JNIEnv * env, jdoubleArray latLons)
   return points;
 }
 
+// A way on which no vehicle takes the user looks as it does in the app's own routes.
+df::SubrouteStyle GetOwnWayStyle(Leg const & leg)
+{
+  if (leg.m_color == kBicycle)
+    return df::SubrouteStyle(df::kRouteBicycle, df::RoutePattern(8.0, 2.0));
+  return df::SubrouteStyle(df::kRoutePedestrian, df::RoutePattern(4.0, 2.0));
+}
+
 bool Draw(::Framework & framework, Drawing & drawing, bool frame)
 {
   auto const & legs = drawing.m_legs;
@@ -388,9 +398,8 @@ bool Draw(::Framework & framework, Drawing & drawing, bool frame)
     if (end == start)
       continue;
 
-    bool const isRide = !leg.m_color.empty();
-    auto style = isRide ? df::SubrouteStyle(df::GetTransitColorName(leg.m_color))
-                        : df::SubrouteStyle(df::kRoutePedestrian, df::RoutePattern(4.0, 2.0));
+    bool const isRide = !leg.m_color.empty() && leg.m_color != kBicycle;
+    auto style = isRide ? df::SubrouteStyle(df::GetTransitColorName(leg.m_color)) : GetOwnWayStyle(leg);
     style.m_startIndex = start;
     style.m_endIndex = end;
     subroute->AddStyle(style);
@@ -505,10 +514,8 @@ JNIEXPORT jboolean Java_app_organicmaps_sdk_hvv_HvvRouteLayer_nativeRestore(JNIE
   auto & framework = *frm();
   bool restored = false;
   for (auto & drawing : g_drawings)
-  {
     if (!drawing.m_legs.empty() && IsRemoved(framework, drawing))
       restored |= Draw(framework, drawing, false /* frame */);
-  }
   return restored ? JNI_TRUE : JNI_FALSE;
 }
 

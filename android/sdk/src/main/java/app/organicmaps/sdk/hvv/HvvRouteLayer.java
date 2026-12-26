@@ -7,7 +7,8 @@ import androidx.annotation.WorkerThread;
 
 /**
  * Draws public transport connections on the map in the style of the app's own public transport routes: a line in
- * the line's color for every ride, a dashed one for every walk, and the stops where each ride begins and ends.
+ * the line's color for every ride, a dashed one for every walk and for every way on the user's own bicycle, and the
+ * stops where each ride begins and ends.
  *
  * <p>There are two drawings. One is the connection that is followed and the other is one that is only looked at, so
  * both can be on the map at once. The app's own routing removes every route from the map when it closes or replaces
@@ -22,6 +23,8 @@ public final class HvvRouteLayer
   public static final int FOLLOWED = 0;
   /** The drawing of a connection that is only looked at in route planning. */
   public static final int PREVIEW = 1;
+  /** Stands in place of the color of a leg that the user rides on their own bicycle. */
+  public static final String BICYCLE = "bicycle";
 
   private HvvRouteLayer() {}
 
@@ -31,9 +34,10 @@ public final class HvvRouteLayer
    * @param drawing {@link #FOLLOWED} or {@link #PREVIEW}.
    * @param latLons the latitude and longitude pairs of all legs, one leg after another.
    * @param legSizes how many of the pairs belong to each leg.
-   * @param legColors each leg's line color as "#RRGGBB", or null for a walk.
+   * @param legColors each leg's line color as "#RRGGBB", {@link #BICYCLE}, or null for a walk.
    * @param legFromNames the stop where each ride begins, or null.
-   * @param legToNames the stop where each ride ends, the place that a walk leads to if it gets a mark there, or null.
+   * @param legToNames the stop where each ride ends, the place that another leg leads to if it gets a mark there, or
+   *     null.
    * @param frame whether to move the map so that it shows the whole connection.
    * @return false if the map is not ready or the legs have no length.
    */

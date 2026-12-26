@@ -33,6 +33,8 @@ final class HvvStay
 
   @NonNull
   private final TransitSource.Destination mPlace;
+  @NonNull
+  private final HvvTour.Kind mKind;
   /** When the user means to go on, or 0 if they don't know yet. */
   private final long mUntil;
   private final long mSince;
@@ -50,7 +52,13 @@ final class HvvStay
 
   HvvStay(@NonNull TransitSource.Destination place, long until, long since)
   {
+    this(place, HvvTour.Kind.USUAL, until, since);
+  }
+
+  HvvStay(@NonNull TransitSource.Destination place, @NonNull HvvTour.Kind kind, long until, long since)
+  {
     mPlace = place;
+    mKind = kind;
     mUntil = until;
     mSince = since;
   }
@@ -59,7 +67,7 @@ final class HvvStay
   @NonNull
   HvvStay until(long until)
   {
-    final HvvStay stay = new HvvStay(mPlace, until, mSince);
+    final HvvStay stay = new HvvStay(mPlace, mKind, until, mSince);
     stay.mSpotLat = mSpotLat;
     stay.mSpotLon = mSpotLon;
     stay.mWasClose = mWasClose;
@@ -71,6 +79,13 @@ final class HvvStay
   TransitSource.Destination getPlace()
   {
     return mPlace;
+  }
+
+  /** What the user is there for. */
+  @NonNull
+  HvvTour.Kind getKind()
+  {
+    return mKind;
   }
 
   /** When the user means to go on, or 0 if they don't know yet. */
@@ -135,13 +150,18 @@ final class HvvStay
   @NonNull
   JSONObject toJson() throws JSONException
   {
-    return new JSONObject().put("place", mPlace.toJson()).put("until", mUntil).put("since", mSince);
+    return new JSONObject()
+        .put("place", mPlace.toJson())
+        .put("kind", mKind.mKey)
+        .put("until", mUntil)
+        .put("since", mSince);
   }
 
   @NonNull
   static HvvStay fromJson(@NonNull JSONObject json) throws JSONException
   {
-    return new HvvStay(TransitSource.Destination.fromJson(json.getJSONObject("place")), json.getLong("until"),
+    return new HvvStay(TransitSource.Destination.fromJson(json.getJSONObject("place")),
+                       HvvTour.Kind.of(GtiClient.optString(json, "kind")), json.getLong("until"),
                        json.getLong("since"));
   }
 }

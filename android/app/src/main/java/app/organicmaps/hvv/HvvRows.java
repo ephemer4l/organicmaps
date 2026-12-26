@@ -15,6 +15,7 @@ import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
@@ -39,6 +40,9 @@ final class HvvRows
   private static final int HIGHLIGHT_ALPHA = 0x2E;
   /** A ride's row names this many of its notices. Tapping them shows all. */
   private static final int MAX_NOTICES = 3;
+  /** Stands for the user's own bicycle. */
+  @DrawableRes
+  static final int BIKE_ICON = app.organicmaps.sdk.R.drawable.ic_bookmark_bicycle_parking;
 
   private HvvRows() {}
 
@@ -73,7 +77,11 @@ final class HvvRows
       badges.addView(badge);
     }
     // The sources suggest a connection on foot only when the place is close by.
-    UiUtils.showIf(rides.isEmpty(), row.findViewById(R.id.hvv_connection_walk));
+    final ImageView walk = row.findViewById(R.id.hvv_connection_walk);
+    final boolean isByBike = isByBike(route);
+    if (isByBike)
+      walk.setImageResource(BIKE_ICON);
+    UiUtils.showIf(rides.isEmpty() || isByBike, walk);
 
     summary.setText(summaryText(context, plan));
     if (route.isCancelled())
@@ -98,6 +106,17 @@ final class HvvRows
     if (selected)
       highlight(row);
     return row;
+  }
+
+  /** Whether the user rides their own bicycle on a part of a connection. */
+  private static boolean isByBike(@NonNull GtiRoute route)
+  {
+    for (GtiLeg leg : route.getLegs())
+    {
+      if (BikeWays.isRide(leg))
+        return true;
+    }
+    return false;
   }
 
   /**
@@ -141,6 +160,8 @@ final class HvvRows
     }
     else
     {
+      if (BikeWays.isRide(leg))
+        walk.setImageResource(BIKE_ICON);
       UiUtils.show(walk);
       title.setText(walkTitle(context, leg, minutes));
       final List<String> parts = new ArrayList<>();
@@ -200,7 +221,7 @@ final class HvvRows
   {
     final Context context = parent.getContext();
     final View row = LayoutInflater.from(context).inflate(R.layout.hvv_stop_row, parent, false);
-    ((TextView) row.findViewById(R.id.hvv_stop_name)).setText(stop.mPlace.mName);
+    ((TextView) row.findViewById(R.id.hvv_stop_name)).setText(HvvTripText.stopTitle(context, stop));
     String detail = context.getString(R.string.hvv_stop_open_text);
     if (!stop.isOpen())
     {
@@ -304,6 +325,9 @@ final class HvvRows
   {
     switch (leg.getType())
     {
+    case BikeWays.LEG_TYPE:
+      return HvvTripText.join(context.getString(R.string.hvv_leg_ride_bike, Math.max(1, minutes)),
+                              HvvTripText.formatDistance(context, new HvvGeo.Path(leg.getPath()).length()));
     case "CHANGE_SAME_PLATFORM": return context.getString(R.string.hvv_leg_change_same_platform);
     case "CHANGE":
       return minutes > 0 ? context.getString(R.string.hvv_leg_change_minutes, minutes)

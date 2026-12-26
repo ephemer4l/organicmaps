@@ -31,7 +31,7 @@ import java.util.List;
  * Above them sit the time to travel at, how long the user stays at each stop on the way, and a switch that leaves out
  * the trains the Deutschlandticket doesn't cover. The switch only shows when Transitous answers. The menu of the time
  * also switches between planning with live data and planning offline, and a search that can't reach the server offers
- * to plan offline.
+ * to plan offline. A button lets the user go to the station by bicycle.
  *
  * <p>Where the timetable on the phone can't plan a route offline, the app's own routing does. The panel then only says
  * why, and offers to plan with live data again.
@@ -59,6 +59,10 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
   private final TextView mTime;
   @NonNull
   private final CheckBox mRegional;
+  @NonNull
+  private final ImageView mBike;
+  @NonNull
+  private final TextView mBikeText;
   /** Runs whenever the panel has changed its contents, so that its host can resize and update Start. */
   @NonNull
   private final Runnable mOnChanged;
@@ -90,10 +94,22 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     mCredit = frame.findViewById(R.id.hvv_routing_credit);
     mTime = frame.findViewById(R.id.hvv_routing_time);
     mRegional = frame.findViewById(R.id.hvv_routing_regional);
+    mBike = frame.findViewById(R.id.hvv_routing_bike);
+    mBikeText = frame.findViewById(R.id.hvv_routing_bike_text);
     mLast = frame.findViewById(R.id.hvv_routing_last);
     mLastText = frame.findViewById(R.id.hvv_routing_last_text);
     mRemind = frame.findViewById(R.id.hvv_routing_last_remind);
     mTime.setOnClickListener(v -> chooseTime());
+    mBike.setOnClickListener(v -> BikeOptions.choose(v.getContext(), this::searchAgain));
+    mBikeText.setOnClickListener(v -> {
+      if (HvvConnections.getBikeUse() == BikeUse.NONE)
+      {
+        HvvConnections.setBikeUse(BikeUse.PICK_UP);
+        searchAgain();
+      }
+      else
+        BikeOptions.choose(v.getContext(), this::searchAgain);
+    });
     mRegional.setOnClickListener(v -> {
       HvvConnections.setRegionalOnly(v.getContext(), mRegional.isChecked());
       searchAgain();
@@ -283,13 +299,14 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     mTime.setText(timeText(context));
     if (hasObstacle())
     {
-      UiUtils.hide(mRegional, mLast);
+      UiUtils.hide(mRegional, mLast, mBike, mBikeText);
       setStatus(obstacleText(context), false);
       mOnChanged.run();
       return;
     }
     mRegional.setChecked(HvvConnections.isRegionalOnly(context));
     UiUtils.showIf(HvvConnections.canLeaveOutLongDistance(), mRegional);
+    renderBike(context);
 
     addStays(context);
     final List<HvvPlan> plans = HvvConnections.getPlans();
@@ -328,6 +345,19 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     if (creditName != null && !HvvConnections.isLoading())
       UiUtils.setTextAndShow(mCredit, context.getString(R.string.hvv_data_credit, creditName));
     mOnChanged.run();
+  }
+
+  /** The button for the bicycle, and what the user does with it. A locked one is offered for picking up. */
+  private void renderBike(@NonNull Context context)
+  {
+    final boolean isUsed = HvvConnections.getBikeUse() != BikeUse.NONE;
+    mBike.setImageTintList(ColorStateList.valueOf(
+        ThemeUtils.getColor(context, isUsed ? androidx.appcompat.R.attr.colorAccent : R.attr.iconTint)));
+    UiUtils.show(mBike);
+    final String text = BikeOptions.describe(context);
+    if (text != null)
+      mBikeText.setText(text);
+    UiUtils.showIf(text != null, mBikeText);
   }
 
   /** Tells about the last good connection of the night. Tapping it searches at its time, and the bell reminds of it. */
