@@ -86,6 +86,7 @@ public:
     return isPath && types.Has(m_yesBicycle);
   }
 
+  bool IsLight(feature::TypesHolder const & types) const { return types.Has(m_light); }
   bool IsOneWay(feature::TypesHolder const & types) const { return types.Has(m_oneWay); }
   bool IsForBoth(feature::TypesHolder const & types) const { return types.Has(m_bidirBicycle); }
 
@@ -112,6 +113,7 @@ private:
     m_yesBicycle = c.GetTypeByPath({"hwtag", "yesbicycle"});
     m_bidirBicycle = c.GetTypeByPath({"hwtag", "bidir_bicycle"});
     m_oneWay = c.GetTypeByPath({"hwtag", "oneway"});
+    m_light = c.GetTypeByPath({"highway", "traffic_signals"});
   }
 
   std::map<uint32_t, StreetType> m_streets;
@@ -121,6 +123,7 @@ private:
   uint32_t m_yesBicycle;
   uint32_t m_bidirBicycle;
   uint32_t m_oneWay;
+  uint32_t m_light;
 };
 
 int64_t GetIndex(double meters, double size)
@@ -146,6 +149,7 @@ void StreetSides::Clear(m2::PointD const & center)
   m_ways.clear();
   m_ids.clear();
   m_cells.clear();
+  m_lights.clear();
 }
 
 void StreetSides::Read(std::vector<m2::PointD> const & line)
@@ -196,6 +200,8 @@ void StreetSides::ReadTile(int64_t x, int64_t y)
     }
     if (number && ft.GetGeomType() == feature::GeomType::Line)
       Add(ft, GetKey(*number, id.m_index));
+    else if (ft.GetGeomType() == feature::GeomType::Point)
+      AddLight(ft);
   }, rect, scales::GetUpperScale());
 }
 
@@ -253,6 +259,17 @@ void StreetSides::Add(FeatureType & ft, uint64_t id)
   m_ways.push_back(std::move(way));
 }
 
+void StreetSides::AddLight(FeatureType & ft)
+{
+  if (!StreetTypes::Instance().IsLight(feature::TypesHolder(ft)))
+    return;
+  // It is on a point of its street, but that may be rounded in another way.
+  auto const at = m_plane->ToMeters(ft.GetCenter());
+  for (int64_t x = -1; x <= 1; ++x)
+    for (int64_t y = -1; y <= 1; ++y)
+      m_lights.insert(GetKey(GetIndex(at.x, 1.0) + x, GetIndex(at.y, 1.0) + y));
+}
+
 template <class Fn>
 void StreetSides::ForEachNear(m2::PointD const & at, double radius, Fn && fn) const
 {
@@ -290,6 +307,15 @@ double StreetSides::GetFactor(routing::Segment const & segment)
   if (way->m_isForBoth)
     return kForBothFactor;
   return (facts & Certain) != 0 ? kWrongSideFactor : kOnlySideFactor;
+}
+
+bool StreetSides::HasLight(routing::Segment const & segment) const
+{
+  auto const * way = Find(segment);
+  if (way == nullptr || m_lights.empty())
+    return false;
+  auto const & at = way->m_points[segment.GetPointId(true /* front */)];
+  return m_lights.contains(GetKey(GetIndex(at.x, 1.0), GetIndex(at.y, 1.0)));
 }
 
 double StreetSides::GetOffset(routing::Segment const & segment) const

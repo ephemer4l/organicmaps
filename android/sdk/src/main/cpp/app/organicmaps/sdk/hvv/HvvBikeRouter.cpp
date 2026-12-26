@@ -24,6 +24,9 @@ double constexpr kMaxRideMeters = 30'000.0;
 int constexpr kMaxSearches = 4;
 // A route isn't searched for again for less than this.
 double constexpr kMinDifferenceMeters = 5.0;
+// A traffic light is red about half of the time, and many crossings have two of them.
+double constexpr kLightSeconds = 8.0;
+double constexpr kLightMeters = 40.0;
 // The app's router leads through what is closed only if any way around takes this much longer. It is about a kilometer.
 double constexpr kClosedRideSeconds = 5 * 60;
 
@@ -101,7 +104,10 @@ BikeRouter::BikeRouter(std::unique_ptr<IRouter> router, std::shared_ptr<NumMwmId
   , m_sides(dataSource, std::move(numMwmIds))
 {
   m_router->SetExtraWeightGetter([this](Segment const & segment, RoadGeometry const & road, double weight)
-  { return (m_sides.GetFactor(segment) - 1.0) * weight + kClosedRideSeconds * m_closed.Count(segment, road); });
+  {
+    return (m_sides.GetFactor(segment) - 1.0) * weight + (m_sides.HasLight(segment) ? kLightSeconds : 0.0) +
+           kClosedRideSeconds * m_closed.Count(segment, road);
+  });
 }
 
 void BikeRouter::ClearState()
@@ -171,7 +177,7 @@ double BikeRouter::GetPrice(RouteBase const & route)
   {
     auto const & segment = route.GetRouteSegments()[i].GetSegment();
     if (segment.IsRealSegment())
-      price += route.GetSegLenMeters(i) * m_sides.GetFactor(segment);
+      price += route.GetSegLenMeters(i) * m_sides.GetFactor(segment) + (m_sides.HasLight(segment) ? kLightMeters : 0.0);
   }
   return price;
 }

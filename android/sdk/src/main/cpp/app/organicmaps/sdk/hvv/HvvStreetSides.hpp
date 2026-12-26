@@ -38,6 +38,9 @@ public:
   // street, and wherever nothing is known.
   double GetFactor(routing::Segment const & segment);
 
+  // Whether there is a traffic light at the end of a segment.
+  bool HasLight(routing::Segment const & segment) const;
+
   // How many meters to the right of a segment people ride, or to the left if it is less than 0.
   double GetOffset(routing::Segment const & segment) const;
 
@@ -88,6 +91,7 @@ private:
   void Clear(m2::PointD const & center);
   void ReadTile(int64_t x, int64_t y);
   void Add(FeatureType & ft, uint64_t id);
+  void AddLight(FeatureType & ft);
   Way const * Find(routing::Segment const & segment) const;
   uint8_t GetFacts(uint32_t way, uint32_t segment);
   uint8_t FindPathFacts(Way const & way, uint32_t segment) const;
@@ -108,5 +112,7 @@ private:
   // By the number of their map and their index in it.
   std::unordered_map<uint64_t, uint32_t> m_ids;
   std::unordered_map<uint64_t, std::vector<SegmentId>> m_cells;
+  // The squares of a meter that have a traffic light.
+  std::unordered_set<uint64_t> m_lights;
 };
 }  // namespace hvv
