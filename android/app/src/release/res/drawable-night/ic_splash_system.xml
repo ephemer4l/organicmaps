@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The train in the colors of the launcher icon, for the dark splash screen. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="85.2dp"
+    android:height="85.2dp"
+    android:viewportWidth="81.63"
+    android:viewportHeight="81.63">
+  <group
+      android:translateX="-13.18"
+      android:translateY="-17.18">
+    <path
+        android:strokeColor="#3F4157"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:pathData="M38.4,78.4 L69.6,78.4"/>
+    <path
+        android:strokeColor="#3F4157"
+        android:strokeWidth="3.3"
+        android:strokeLineCap="round"
+        android:pathData="M35.2,85.2 L72.8,85.2"/>
+    <path
+        android:strokeColor="#7F849C"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:pathData="M45.4,70 L37.91,90.4"/>
+    <path
+        android:strokeColor="#7F849C"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:pathData="M62.6,70 L70.09,90.4"/>
+    <path
+        android:fillColor="#F3F4FE"
+        android:pathData="M59.4,24 C68.55,24 73.86,29.85 74.4,39 L75.48,57.2 L32.52,57.2 L33.6,39 C34.14,29.85 39.45,24 48.6,24 Z"/>
+    <path
+        android:fillColor="#89B4FA"
+        android:pathData="M75.44,56.6 L76,66 C76.08,67.42 75.78,68.75 75.17,69.9 L32.83,69.9 C32.22,68.75 31.92,67.42 32,66 L32.56,56.6 Z"/>
+    <path
+        android:fillColor="#7496D1"
+        android:pathData="M75.41,69.4 C74.21,72.14 71.37,74 68,74 L40,74 C36.63,74 33.79,72.14 32.59,69.4 Z"/>
+    <path
+        android:fillColor="#1B1C2B"
+        android:pathData="M59.05,29 C65.45,29 68.59,33.09 69.55,39.5 L70.75,47.5 C71.17,50.3 68.65,52.5 65.75,52.5 L42.25,52.5 C39.35,52.5 36.83,50.3 37.25,47.5 L38.45,39.5 C39.41,33.09 42.55,29 48.95,29 Z"/>
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.07"
+        android:pathData="M52.6,29 L58.9,29 L48.7,52.5 L42.4,52.5 Z"/>
+    <path
+        android:fillColor="#FAB387"
+        android:pathData="M49.2,32.2 L58.8,32.2 A1.6,1.6 0 0 1 58.8,35.4 L49.2,35.4 A1.6,1.6 0 0 1 49.2,32.2 Z"/>
+    <path
+        android:fillColor="#F9E2AF"
+        android:pathData="M40.1,58.6 L43.1,58.6 A2.1,2.1 0 0 1 43.1,62.8 L40.1,62.8 A2.1,2.1 0 0 1 40.1,58.6 Z"/>
+    <path
+        android:fillColor="#F9E2AF"
+        android:pathData="M64.9,58.6 L67.9,58.6 A2.1,2.1 0 0 1 67.9,62.8 L64.9,62.8 A2.1,2.1 0 0 1 64.9,58.6 Z"/>
+  </group>
+</vector>

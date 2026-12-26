@@ -1,4 +1,6 @@
-# Organic Maps with HVV
+<p align="center"><img src="pictures/icon.svg" width="112" height="112" alt="The app's icon: the front of a train on its track"></p>
+
+<h1 align="center">Organic Maps with HVV</h1>
 
 This is my fork of [Organic Maps](https://organicmaps.app) for Android. It adds public transport in Hamburg and the rest of Germany, with live times.
 
@@ -32,7 +34,7 @@ I wanted HVV's live departures and connections on the map that I already use. I 
 - A location arrow that also uses the gyroscope, so it points in the right direction more often.
 - A dark version in the colors of [Catppuccin Mocha](https://catppuccin.com/palette), and the map has them too.
 
-The settings for all of this are on one page, which is called Trips. Everything else is Organic Maps. The app is called HVV Organic Maps, and it is installed next to the original.
+The settings for all of this are on one page, which is called Trips. Everything else is Organic Maps. The app is called HVV Organic Maps, it has an icon of its own, and it is installed next to the original.
 
 ## Data
 

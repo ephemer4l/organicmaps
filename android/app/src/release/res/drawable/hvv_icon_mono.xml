@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher icon in one color, for themed icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+  <path
+      android:strokeColor="#FFFFFF"
+      android:strokeWidth="2.6"
+      android:strokeAlpha="0.45"
+      android:strokeLineCap="round"
+      android:pathData="M38.4,78.4 L69.6,78.4"/>
+  <path
+      android:strokeColor="#FFFFFF"
+      android:strokeWidth="3.3"
+      android:strokeAlpha="0.45"
+      android:strokeLineCap="round"
+      android:pathData="M35.2,85.2 L72.8,85.2"/>
+  <path
+      android:strokeColor="#FFFFFF"
+      android:strokeWidth="4"
+      android:strokeAlpha="0.45"
+      android:strokeLineCap="round"
+      android:pathData="M31.4,93.6 L76.6,93.6"/>
+  <path
+      android:strokeColor="#FFFFFF"
+      android:strokeWidth="4.8"
+      android:strokeAlpha="0.45"
+      android:strokeLineCap="round"
+      android:pathData="M27,103.6 L81,103.6"/>
+  <path
+      android:strokeColor="#FFFFFF"
+      android:strokeWidth="3.4"
+      android:pathData="M43.05,76.4 L29.99,112"/>
+  <path
+      android:strokeColor="#FFFFFF"
+      android:strokeWidth="3.4"
+      android:pathData="M64.95,76.4 L78.01,112"/>
+  <path
+      android:fillColor="#FFFFFF"
+      android:pathData="M59.4,24 C68.55,24 73.86,29.85 74.4,39 L75.39,55.7 L32.61,55.7 L33.6,39 C34.14,29.85 39.45,24 48.6,24 Z M48.95,29 C42.55,29 39.41,33.09 38.45,39.5 L37.25,47.5 C36.83,50.3 39.35,52.5 42.25,52.5 L65.75,52.5 C68.65,52.5 71.17,50.3 70.75,47.5 L69.55,39.5 C68.59,33.09 65.45,29 59.05,29 Z"/>
+  <path
+      android:fillColor="#FFFFFF"
+      android:pathData="M49.2,32.2 L58.8,32.2 A1.6,1.6 0 0 1 58.8,35.4 L49.2,35.4 A1.6,1.6 0 0 1 49.2,32.2 Z"/>
+  <path
+      android:fillColor="#FFFFFF"
+      android:pathData="M75.5,57.5 L76,66 C76.27,70.48 72.64,74 68,74 L40,74 C35.36,74 31.73,70.48 32,66 L32.5,57.5 Z M40.1,58.6 A2.1,2.1 0 0 0 40.1,62.8 L43.1,62.8 A2.1,2.1 0 0 0 43.1,58.6 Z M64.9,58.6 A2.1,2.1 0 0 0 64.9,62.8 L67.9,62.8 A2.1,2.1 0 0 0 67.9,58.6 Z"/>
+</vector>

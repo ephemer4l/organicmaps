@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The train in white, for notifications. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="60dp"
+    android:height="60dp"
+    android:viewportWidth="74.3"
+    android:viewportHeight="74.3">
+  <group
+      android:translateX="-16.85"
+      android:translateY="-20.1">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M59.4,24 C68.55,24 73.86,29.85 74.4,39 L76,66 C76.27,70.48 72.64,74 68,74 L40,74 C35.36,74 31.73,70.48 32,66 L33.6,39 C34.14,29.85 39.45,24 48.6,24 Z M48.95,29 C42.55,29 39.41,33.09 38.45,39.5 L37.25,47.5 C36.83,50.3 39.35,52.5 42.25,52.5 L65.75,52.5 C68.65,52.5 71.17,50.3 70.75,47.5 L69.55,39.5 C68.59,33.09 65.45,29 59.05,29 Z M40.8,58.4 A2.6,2.6 0 0 0 40.8,63.6 L43.2,63.6 A2.6,2.6 0 0 0 43.2,58.4 Z M64.8,58.4 A2.6,2.6 0 0 0 64.8,63.6 L67.2,63.6 A2.6,2.6 0 0 0 67.2,58.4 Z"/>
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round"
+        android:pathData="M42.4,78.6 L38.6,88.4"/>
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round"
+        android:pathData="M65.6,78.6 L69.4,88.4"/>
+  </group>
+</vector>
