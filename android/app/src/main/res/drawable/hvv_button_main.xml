@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The background of the one button that matters on a screen. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+  android:color="?attr/colorBtnHighlight">
+  <item>
+    <selector>
+      <item android:state_enabled="false">
+        <shape android:shape="rectangle">
+          <corners android:radius="@dimen/corner_radius_medium" />
+          <solid android:color="@color/button_accent_disabled" />
+        </shape>
+      </item>
+      <item>
+        <shape android:shape="rectangle">
+          <corners android:radius="@dimen/corner_radius_medium" />
+          <solid android:color="?attr/colorAccent" />
+        </shape>
+      </item>
+    </selector>
+  </item>
+</ripple>

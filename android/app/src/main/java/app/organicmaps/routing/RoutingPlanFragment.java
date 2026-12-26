@@ -18,9 +18,10 @@ import androidx.fragment.app.Fragment;
 import androidx.lifecycle.MediatorLiveData;
 import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModelProvider;
+import androidx.recyclerview.widget.RecyclerView;
 import app.organicmaps.R;
 import app.organicmaps.hvv.HvvModeTimes;
-import app.organicmaps.maplayer.MapButtonsController;
+import app.organicmaps.hvv.HvvPlanLine;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.routing.FollowTrackResult;
@@ -40,6 +41,8 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
   public static final String TAG = RoutingPlanFragment.class.getSimpleName();
 
   private static final Router[] ROUTERS = Router.values();
+  // The share of the screen that the steps of a route may take while the sheet isn't pulled up.
+  private static final float MAX_PEEK_STEPS = 0.2f;
 
   private RoutingPlanViewModel mViewModel;
   private View mChartPanel;
@@ -49,7 +52,7 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
   private View mDrivingOptionsContainer;
   private View mReverseRouteBtn;
   private View mTransitButton;
-  private View mRulerButton;
+  private View mMeasureButton;
   private View mFrame;
   private View mRoutingRoot;
   private View mRoutingBottomContainer;
@@ -57,12 +60,12 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
   private RadioGroup mRouterTypes;
   private RoutingBottomMenuController mRoutingBottomMenuController;
   private HvvModeTimes mModeTimes;
+  private HvvPlanLine mPlanLine;
+  // What can be changed about the route. Only the pulled up sheet shows it.
+  private View mMoreOptions;
   private TextView mDrivingOptionsBadge;
-  private View mSearchBtn;
-  private View mBookmarkBtn;
   private View mRoutingContainer;
   private View mRoutingTypesContainer;
-  private MapButtonsController.MapButtonClickListener mMapButtonClickListener;
   private RoutingPlanController mRoutingPlanController;
   private BottomSheetBehavior<View> mSheetBehavior;
   private int mBottomButtonsMaxHeight;
@@ -90,10 +93,8 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
   public void onAttach(@NonNull Context context)
   {
     super.onAttach(context);
-    if (!(context instanceof MapButtonsController.MapButtonClickListener)
-        || !(context instanceof RoutingPlanController))
+    if (!(context instanceof RoutingPlanController))
       throw new IllegalStateException("Host activity must implement the routing plan callbacks");
-    mMapButtonClickListener = (MapButtonsController.MapButtonClickListener) context;
     mRoutingPlanController = (RoutingPlanController) context;
   }
 
@@ -118,7 +119,9 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
     mBottomButtonsMaxHeight = getResources().getDimensionPixelSize(R.dimen.routing_bottom_buttons_max_height);
 
     setupRouterButtons();
-    mModeTimes = new HvvModeTimes(mFrame.findViewById(R.id.hvv_mode_times), mRouterTypes);
+    mModeTimes = new HvvModeTimes(mRouterTypes);
+    mPlanLine = new HvvPlanLine(mChartPanel.findViewById(R.id.hvv_plan_line), this::toggleSheet);
+    mMoreOptions = mChartPanel.findViewById(R.id.hvv_plan_more);
 
     mChartHeaderAdapter = new ChartHeaderAdapter(mChartPanel);
     mRoutingContainer = requireActivity().findViewById(R.id.routing_container);
@@ -140,14 +143,8 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
     mReverseRouteBtn.setOnClickListener(v -> onReverseClicked());
 
     mTransitButton = mRouterTypes.findViewById(R.id.transit);
-    mRulerButton = mRouterTypes.findViewById(R.id.ruler);
-
-    mSearchBtn = mRoutingRoot.findViewById(R.id.routing_btn_search);
-    mBookmarkBtn = mButtonsLayout.findViewById(R.id.routing_btn_bookmarks);
-    mSearchBtn.setOnClickListener(
-        v -> mMapButtonClickListener.onMapButtonClick(MapButtonsController.MapButtons.search));
-    mBookmarkBtn.setOnClickListener(
-        v -> mMapButtonClickListener.onMapButtonClick(MapButtonsController.MapButtons.bookmarks));
+    mMeasureButton = mChartPanel.findViewById(R.id.hvv_plan_measure);
+    mMeasureButton.setOnClickListener(v -> onRouterButtonClicked(Router.Ruler));
     updateTrackFollowMode();
 
     final View closeButton = mRoutingTypesContainer.findViewById(R.id.back);
@@ -168,6 +165,9 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
 
     if (savedInstanceState != null)
       restoreRoutingPanelState(savedInstanceState);
+    else
+      // Every route begins with what is needed to start it, whatever was changed about the one before.
+      mViewModel.setBottomSheetState(BottomSheetBehavior.STATE_COLLAPSED);
 
     updateRoutingOptions(RoutingController.get().getLastRouterType());
     mRoutingContainer.addOnLayoutChangeListener(this);
@@ -211,7 +211,10 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
       {
         if (newState != BottomSheetBehavior.STATE_SETTLING && newState != BottomSheetBehavior.STATE_DRAGGING
             && newState != BottomSheetBehavior.STATE_HIDDEN)
+        {
           mViewModel.setBottomSheetState(newState);
+          mPlanLine.setOpen(newState == BottomSheetBehavior.STATE_EXPANDED);
+        }
         if (newState == BottomSheetBehavior.STATE_HIDDEN)
           UiUtils.hide(mButtonsLayout);
       }
@@ -241,9 +244,12 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
 
     if (controller.isPlanning())
     {
+      if (mViewModel.getUsualRouter() == null && !controller.isFollowingTrack())
+        mViewModel.setUsualRouter(controller.getLastRouterType());
       setRoutingContentActive(controller.isBuilt() || isTrackRebuilding(controller));
       updateTrackFollowMode();
       mRoutingBottomMenuController.refreshManageRoute();
+      mPlanLine.update();
       mViewModel.setShowRoutingBottomSheet(true);
     }
     else
@@ -335,10 +341,11 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
     final int parentHeight = parent == null ? 0 : parent.getHeight();
     if (parentHeight > 0)
       mSheetBehavior.setMaxHeight(parentHeight);
-    // Peek excludes the scrollable steps/list: it ends at the steps' top (or the full header when there are
-    // none), while setMaxHeight caps a long list to scroll inside the sheet instead of covering the map.
-    final boolean stepsVisible = mTransitStepsView.getVisibility() == View.VISIBLE;
-    final int chartHeader = stepsVisible ? getTransitStepsTop() : mChartPanel.getHeight();
+    // Peek ends above what can be changed about the route and above the list of its points. It also excludes steps
+    // that would cover much of the map, while setMaxHeight caps a long list to scroll inside the sheet.
+    final boolean manyStepsVisible = mTransitStepsView.getVisibility() == View.VISIBLE
+                                  && mTransitStepsView.getHeight() >= parentHeight * MAX_PEEK_STEPS;
+    final int chartHeader = manyStepsVisible ? getTransitStepsTop() : mMoreOptions.getTop();
     final int peekHeight =
         mRoutingTypesContainer.getHeight() + chartHeader + mBottomButtonsMaxHeight + mPeekHeightMargins;
     mSheetBehavior.setPeekHeight(peekHeight);
@@ -366,6 +373,16 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
     return top;
   }
 
+  /** Shows everything that can be changed about the route, or only what is needed to start. */
+  private void toggleSheet()
+  {
+    final boolean isOpen = mSheetBehavior.getState() == BottomSheetBehavior.STATE_EXPANDED;
+    // The small sheet shows the top of its list.
+    if (isOpen)
+      ((RecyclerView) mFrame.findViewById(R.id.manage_route_list)).scrollToPosition(0);
+    mSheetBehavior.setState(isOpen ? BottomSheetBehavior.STATE_COLLAPSED : BottomSheetBehavior.STATE_EXPANDED);
+  }
+
   private void setupRouterButtons()
   {
     setRouterClick(R.id.vehicle, Router.Vehicle);
@@ -379,7 +396,7 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
   {
     final RoutingController controller = RoutingController.get();
     final boolean followsTrack = controller.isFollowingTrack();
-    UiUtils.showIf(!followsTrack, mTransitButton, mRulerButton, mDrivingOptionsContainer, mSearchBtn, mBookmarkBtn);
+    UiUtils.showIf(!followsTrack, mTransitButton, mMeasureButton);
     // Check the follow profile: the user's own Transit or Ruler pick may still be checked, and its radio is hidden now.
     if (followsTrack)
       mRouterTypes.check(routerToButtonId(controller.getLastRouterType()));
@@ -493,6 +510,7 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
     final boolean hasSettings = RoutingOptions.hasSettings(router);
     mDrivingOptionsBtn.setEnabled(mRoutingContentActive && hasSettings);
     mDrivingOptionsContainer.setAlpha(hasSettings ? 1.0f : 0.5f);
+    UiUtils.showIf(hasSettings && !RoutingController.get().isFollowingTrack(), mDrivingOptionsContainer);
     mViewModel.setDrivingOptionsCount(RoutingOptions.getActiveRoadTypes(router).size());
   }
 
@@ -516,6 +534,7 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
       // ERROR / NONE / cancelled: clear the progress fill that BUILDING left behind.
       mRoutingBottomMenuController.setStartState(RoutingBottomMenuController.StartState.DISABLED);
     mModeTimes.update();
+    mPlanLine.update();
   }
 
   // A followed track builds without a road graph almost instantly: hiding or dimming the previously
@@ -569,6 +588,7 @@ public class RoutingPlanFragment extends Fragment implements View.OnLayoutChange
   @Override
   public void onRoutingStart()
   {
+    mViewModel.setUsualRouter(null);
     // HVV connections are followed from wherever the user is and without navigation.
     if (RoutingController.get().isBuiltByTransitProvider())
     {

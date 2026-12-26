@@ -12,7 +12,7 @@
       <corners android:radius="@dimen/corner_radius_small" />
       <stroke
         android:width="1dp"
-        android:color="?iconTint" />
+        android:color="@color/hvv_outline" />
     </shape>
   </item>
 </ripple>

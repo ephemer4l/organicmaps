@@ -3,7 +3,7 @@
 
 The map takes its symbols from textures, one for every density of a screen. Those of the app are made of all its
 symbols at once. The places have textures of their own, so that nothing else has to change for them. Run this after an
-icon in MyPlace.java has changed:
+icon in MyPlace.java or a color in places.xml has changed:
 
   pip install cairosvg pillow
   python3 .github/hvv/make_place_symbols.py
@@ -23,6 +23,12 @@ MY_PLACE = 'android/app/src/main/java/app/organicmaps/hvv/MyPlace.java'
 APP_DRAWABLES = 'android/app/src/main/res/drawable'
 SDK_DRAWABLES = 'android/sdk/src/main/res/drawable'
 TEXTURES = 'data/symbols'
+VALUES = 'android/app/src/main/res/values'
+# The files with the colors for each version of the map. A later one takes the place of an earlier one.
+COLORS = {
+    'light': [VALUES + '/places.xml'],
+    'dark': [VALUES + '/places.xml', VALUES + '/mocha.xml', VALUES + '-night/places.xml'],
+}
 ANDROID = '{http://schemas.android.com/apk/res/android}'
 
 # As in libs/drape_frontend/visual_params.cpp.
@@ -37,15 +43,27 @@ MARGIN = 2
 
 
 def read_icons():
-    """The name, the drawing and the color of every icon that a place can have."""
+    """The name and the drawing of every icon that a place can have."""
     with open(os.path.join(ROOT, MY_PLACE), encoding='utf-8') as file:
         source = file.read()
-    pattern = r'\w+\("(\w+)", R\.string\.\w+, (app\.organicmaps\.sdk\.)?R\.drawable\.(\w+), 0xFF([0-9A-F]{6})\)'
-    icons = [(name, os.path.join(SDK_DRAWABLES if sdk else APP_DRAWABLES, drawable + '.xml'), '#' + color)
-             for name, sdk, drawable, color in re.findall(pattern, source)]
+    pattern = (r'\w+\("(\w+)",\s+R\.string\.\w+,\s+(app\.organicmaps\.sdk\.)?R\.drawable\.(\w+),'
+               r'\s+R\.color\.place_(\w+)\)')
+    found = re.findall(pattern, source)
+    assert len(found) == source.count('R.color.place_') and all(name == color for name, _, _, color in found), found
+    icons = [(name, os.path.join(SDK_DRAWABLES if sdk else APP_DRAWABLES, drawable + '.xml'))
+             for name, sdk, drawable, _ in found]
     # The bicycle that is locked somewhere, see MyPlaces.java.
-    icons.append(('bicycle', SDK_DRAWABLES + '/ic_bookmark_bicycle_parking.xml', '#00695C'))
+    icons.append(('bicycle', SDK_DRAWABLES + '/ic_bookmark_bicycle_parking.xml'))
     return sorted(icons)
+
+
+def read_colors(files):
+    """The colors by their names, without those that only stand for another one."""
+    colors = {}
+    for path in files:
+        for color in ET.parse(os.path.join(ROOT, path)).getroot().iter('color'):
+            colors[color.get('name')] = color.text
+    return {name: colors[value[len('@color/'):]] if value.startswith('@') else value for name, value in colors.items()}
 
 
 def read_paths(drawable):
@@ -59,25 +77,26 @@ def read_paths(drawable):
     shapes = []
     for path in root.iter('path'):
         rule = 'evenodd' if path.get(ANDROID + 'fillType') == 'evenOdd' else 'nonzero'
-        shapes.append(f'<path fill="#fff" fill-rule="{rule}" d="{path.get(ANDROID + "pathData")}"/>')
+        shapes.append(f'<path fill-rule="{rule}" d="{path.get(ANDROID + "pathData")}"/>')
     return float(root.get(ANDROID + 'viewportWidth')), float(root.get(ANDROID + 'viewportHeight')), ''.join(shapes)
 
 
-def draw(drawable, color, pixels):
+def draw(drawable, color, drawing, rim, pixels):
     width, height, shapes = read_paths(drawable)
     scale = DRAWING / max(width, height)
     middle = SIZE / 2
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {SIZE} {SIZE}">'
            f'<circle cx="{middle}" cy="{middle}" r="{middle}" fill="#000" fill-opacity="0.25"/>'
-           f'<circle cx="{middle}" cy="{middle}" r="{middle - 0.5}" fill="#fff"/>'
+           f'<circle cx="{middle}" cy="{middle}" r="{middle - 0.5}" fill="{rim}"/>'
            f'<circle cx="{middle}" cy="{middle}" r="{middle - RIM}" fill="{color}"/>'
-           f'<g transform="translate({middle - width * scale / 2} {middle - height * scale / 2}) scale({scale})">'
+           f'<g fill="{drawing}" transform="translate({middle - width * scale / 2} {middle - height * scale / 2}) '
+           f'scale({scale})">'
            f'{shapes}</g></svg>')
     png = cairosvg.svg2png(bytestring=svg.encode(), output_width=pixels, output_height=pixels)
     return Image.open(io.BytesIO(png)).convert('RGBA')
 
 
-def write_texture(folder, icons, scale):
+def write_texture(folder, icons, colors, scale):
     pixels = round(SIZE * scale)
     cell = pixels + 2 * MARGIN
     columns = math.ceil(math.sqrt(len(icons)))
@@ -87,9 +106,10 @@ def write_texture(folder, icons, scale):
     texture = Image.new('RGBA', (width, height), (0, 0, 0, 0))
     root = ET.Element('root')
     file = ET.SubElement(root, 'file', height=str(height), width=str(width))
-    for i, (name, drawable, color) in enumerate(icons):
+    for i, (name, drawable) in enumerate(icons):
         x, y = i % columns * cell, i // columns * cell
-        texture.paste(draw(drawable, color, pixels), (x + MARGIN, y + MARGIN))
+        icon = draw(drawable, colors['place_' + name], colors['place_drawing'], colors['place_rim'], pixels)
+        texture.paste(icon, (x + MARGIN, y + MARGIN))
         ET.SubElement(file, 'symbol', maxX=str(x + cell), maxY=str(y + cell), minX=str(x), minY=str(y),
                       name='place-' + name)
     os.makedirs(folder, exist_ok=True)
@@ -101,15 +121,11 @@ def write_texture(folder, icons, scale):
 
 def main():
     icons = read_icons()
-    for density, scale in SCALES.items():
-        write_texture(os.path.join(ROOT, TEXTURES, density, 'light'), icons, scale)
-        # They look the same at night.
-        for name in ('places.png', 'places.xml'):
-            link = os.path.join(ROOT, TEXTURES, density, 'dark', name)
-            if os.path.lexists(link):
-                os.remove(link)
-            os.symlink('../light/' + name, link)
-    print(f'{len(icons)} symbols: ' + ', '.join(name for name, _, _ in icons))
+    for version, files in COLORS.items():
+        colors = read_colors(files)
+        for density, scale in SCALES.items():
+            write_texture(os.path.join(ROOT, TEXTURES, density, version), icons, colors, scale)
+    print(f'{len(icons)} symbols: ' + ', '.join(name for name, _ in icons))
 
 
 if __name__ == '__main__':

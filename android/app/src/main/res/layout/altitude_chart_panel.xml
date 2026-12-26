@@ -9,7 +9,6 @@
   android:layout_marginTop="@dimen/margin_quarter_plus"
   android:layout_weight="1"
   android:orientation="vertical"
-  android:paddingBottom="@dimen/margin_half_plus"
   tools:showIn="@layout/routing_bottom_sheet">
 
   <LinearLayout
@@ -91,45 +90,6 @@
 
     </LinearLayout>
 
-    <androidx.appcompat.widget.AppCompatImageButton
-      android:id="@+id/reverse_route_btn"
-      android:layout_width="@dimen/height_block_base"
-      android:layout_height="@dimen/height_block_base"
-      android:padding="@dimen/margin_half"
-      android:scaleType="fitCenter"
-      android:background="?attr/selectableItemBackgroundBorderless"
-      android:contentDescription="@string/reverse_route"
-      app:srcCompat="@drawable/ic_swap_vert"
-      app:tint="?iconTint" />
-
-    <FrameLayout
-      android:id="@+id/driving_options_btn_container"
-      android:layout_width="wrap_content"
-      android:layout_height="wrap_content">
-
-      <ImageView
-        android:id="@+id/driving_options_btn_img"
-        android:layout_width="@dimen/margin_double"
-        android:layout_height="@dimen/margin_double"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        app:srcCompat="@drawable/ic_menu_settings"
-        app:tint="?iconTint" />
-
-      <!-- Layer 2: The Badge (on top of the icon) -->
-      <TextView
-        android:id="@+id/driving_options_badge"
-        android:layout_width="15dp"
-        android:layout_height="15dp"
-        android:layout_gravity="top|end"
-        android:background="@drawable/badge_background"
-        android:gravity="center"
-        android:textColor="@android:color/white"
-        android:textSize="8sp"
-        android:textStyle="bold"
-        android:visibility="gone"
-        tools:text="2"
-        tools:visibility="visible" />
-    </FrameLayout>
   </LinearLayout>
 
   <!-- Transit summary tile (see @layout/transit_summary_tile). Full-width and self-contained. -->
@@ -148,20 +108,33 @@
     android:layout_height="wrap_content"
     android:visibility="gone" />
 
+  <include layout="@layout/hvv_plan_line" />
+
+  <!-- Everything from here on only shows once the sheet is pulled up, or after a tap on "Change". -->
   <LinearLayout
-    android:id="@+id/altitude_chart_container"
+    android:id="@+id/hvv_plan_more"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:gravity="center_vertical"
-    android:orientation="horizontal">
+    android:orientation="vertical"
+    android:paddingBottom="@dimen/margin_half_plus">
 
-    <include
-      layout="@layout/route_elevation_profile"
-      android:id="@+id/altitude_chart"
+    <include layout="@layout/hvv_plan_options" />
+
+    <LinearLayout
+      android:id="@+id/altitude_chart_container"
       android:layout_width="match_parent"
-      android:layout_height="@dimen/route_chart_height"
-      android:visibility="gone" />
+      android:layout_height="wrap_content"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
 
+      <include
+        layout="@layout/route_elevation_profile"
+        android:id="@+id/altitude_chart"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/route_chart_height"
+        android:visibility="gone" />
+
+    </LinearLayout>
   </LinearLayout>
 
 </LinearLayout>

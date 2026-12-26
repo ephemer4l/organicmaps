@@ -134,11 +134,12 @@
   <dimen name="transit_details_subtitle_top_margin">6dp</dimen>
   <dimen name="transit_details_stop_top_margin">8dp</dimen>
   <dimen name="track_recorder_status_top_margin">64dp</dimen>
-  <dimen name="routing_margin_peek_height">35dp</dimen>
+  <dimen name="routing_margin_peek_height">26dp</dimen>
   <dimen name="routing_toolbar_pill_padding">4dp</dimen>
-  <dimen name="routing_toolbar_cell_height">40dp</dimen>
-  <dimen name="routing_toolbar_pill_corner_radius">24dp</dimen>
-  <dimen name="routing_toolbar_cell_radius">20dp</dimen>
+  <dimen name="routing_toolbar_cell_height">52dp</dimen>
+  <dimen name="routing_toolbar_icon_size">24dp</dimen>
+  <dimen name="routing_toolbar_pill_corner_radius">14dp</dimen>
+  <dimen name="routing_toolbar_cell_radius">10dp</dimen>
 
   <!-- Bottom menu -->
   <dimen name="menu_line_height">48dp</dimen>

@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What can be changed about the planned way. Most trips need none of it. -->
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:orientation="vertical"
+  tools:showIn="@layout/altitude_chart_panel">
+
+  <com.google.android.material.chip.ChipGroup
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="@dimen/margin_half"
+    android:paddingStart="@dimen/margin_base"
+    android:paddingEnd="@dimen/margin_base"
+    app:chipSpacing="@dimen/margin_half">
+
+    <TextView
+      android:id="@+id/hvv_routing_time"
+      style="@style/MwmWidget.HvvChip"
+      app:drawableEndCompat="@drawable/ic_expand_more"
+      tools:text="@string/hvv_time_now" />
+
+    <TextView
+      android:id="@+id/hvv_routing_bike"
+      style="@style/MwmWidget.HvvChip"
+      android:text="@string/hvv_bike_with"
+      app:drawableEndCompat="@drawable/ic_expand_more" />
+
+    <TextView
+      android:id="@+id/hvv_routing_regional"
+      style="@style/MwmWidget.HvvChip"
+      android:text="@string/hvv_regional_only" />
+
+    <TextView
+      android:id="@+id/reverse_route_btn"
+      style="@style/MwmWidget.HvvChip"
+      android:text="@string/hvv_plan_swap" />
+
+    <FrameLayout
+      android:id="@+id/driving_options_btn_container"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content">
+
+      <TextView
+        android:id="@+id/driving_options_btn_img"
+        style="@style/MwmWidget.HvvChip"
+        android:text="@string/driving_options_title" />
+
+      <!-- How many kinds of roads are avoided. -->
+      <TextView
+        android:id="@+id/driving_options_badge"
+        android:layout_width="15dp"
+        android:layout_height="15dp"
+        android:layout_gravity="top|end"
+        android:background="@drawable/badge_background"
+        android:gravity="center"
+        android:textColor="@android:color/white"
+        android:textSize="8sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        tools:text="2"
+        tools:visibility="visible" />
+    </FrameLayout>
+
+    <TextView
+      android:id="@+id/btn__save"
+      style="@style/MwmWidget.HvvChip"
+      android:text="@string/hvv_plan_save" />
+
+    <TextView
+      android:id="@+id/hvv_plan_measure"
+      style="@style/MwmWidget.HvvChip"
+      android:text="@string/hvv_plan_measure" />
+  </com.google.android.material.chip.ChipGroup>
+
+  <TextView
+    android:id="@+id/hvv_routing_bike_text"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?clickableBackground"
+    android:paddingStart="@dimen/margin_base"
+    android:paddingTop="@dimen/margin_quarter"
+    android:paddingEnd="@dimen/margin_base"
+    android:paddingBottom="@dimen/margin_half"
+    android:textAlignment="viewStart"
+    android:textAppearance="@style/MwmTextAppearance.Body3"
+    android:visibility="gone"
+    tools:text="@string/hvv_bike_locks"
+    tools:visibility="visible" />
+
+  <TextView
+    android:id="@+id/hvv_routing_credit"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="?clickableBackground"
+    android:paddingStart="@dimen/margin_base"
+    android:paddingTop="@dimen/margin_quarter"
+    android:paddingEnd="@dimen/margin_base"
+    android:paddingBottom="@dimen/margin_half"
+    android:textAppearance="@style/MwmTextAppearance.Body4"
+    android:textColor="?attr/colorAccent"
+    android:visibility="gone"
+    tools:text="Data: HVV"
+    tools:visibility="visible" />
+</LinearLayout>

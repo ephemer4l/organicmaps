@@ -30,7 +30,7 @@
         android:layout_gravity="center" />
     </FrameLayout>
 
-    <!-- Below the position chooser and the map buttons. It stands beside the button for the layers. -->
+    <!-- Below the position chooser. The buttons at the top of the map go below the card. -->
     <androidx.constraintlayout.widget.ConstraintLayout
       android:id="@+id/hvv_step_frame"
       android:layout_width="match_parent"
@@ -42,14 +42,14 @@
         layout="@layout/hvv_step_card"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="64dp"
+        android:layout_marginStart="@dimen/nav_frame_padding"
         android:layout_marginTop="@dimen/nav_frame_padding"
         android:layout_marginEnd="@dimen/nav_frame_padding"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintHorizontal_bias="0"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintWidth_max="400dp" />
+        app:layout_constraintWidth_max="480dp" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
     <include

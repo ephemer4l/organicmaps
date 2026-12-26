@@ -43,6 +43,12 @@ public final class HvvConnections
   public static final int MAX_CONNECTIONS = 4;
   /** A connection that left longer ago than this is not picked on its own. */
   private static final long PICK_SLACK_MS = 60_000;
+  /** A connection with one change more has to be this much faster to be better. */
+  private static final long CHANGE_COST_MS = 3 * 60_000;
+  /** Following can start this long before a connection leaves. It keeps the position on for all that time. */
+  private static final long MAX_START_AHEAD_MS = 60 * 60_000L;
+  /** The servers aren't asked again for this long, even if they only know connections that have left. */
+  private static final long MIN_AGE_MS = 60_000;
   /** For this long after a connection was shown on the map, it goes along when the panel grows or shrinks. */
   private static final long SETTLE_MS = 1_500;
   /** How many minutes the user stays at a stop that they haven't been asked about. */
@@ -89,6 +95,8 @@ public final class HvvConnections
   private static String sCreditUrl;
   /** The connection drawn on the map, or -1. */
   private static int sSelected = -1;
+  /** When the last search began, by the clock that never jumps. */
+  private static long sSearchedMs;
   /** When the map last moved to show a connection, by the clock that never jumps. */
   private static long sFramedMs;
   /** The last good connection of the night, or null if it isn't known or if there is none. */
@@ -353,6 +361,7 @@ public final class HvvConnections
     sIsTooLate = false;
     sIsWithoutServer = false;
     sLoading = true;
+    sSearchedMs = SystemClock.elapsedRealtime();
     sLast = null;
     sFromLat = fromLat;
     sFromLon = fromLon;
@@ -588,7 +597,7 @@ public final class HvvConnections
     }
     if (result != null)
     {
-      sPlans = result.mPlans;
+      sPlans = result.mPlans == null ? null : bestFirst(result.mPlans, sArriveBy, System.currentTimeMillis());
       sError = result.mError;
       sMissing = result.mMissing;
       sIsTooLate = result.mIsTooLate;
@@ -627,17 +636,112 @@ public final class HvvConnections
     sCreditName = names.isEmpty() ? null : TextUtils.join(", ", names);
   }
 
-  /** The first connection that hasn't left yet, or the first one if all have, or -1 if there are none. */
+  /**
+   * Sorts connections so that the best one comes first. It is the one that gets there first, or the one that leaves
+   * last if the user wants to be there by a time. A change has to save some minutes to be worth it, and of two that
+   * are equally good, the one that leaves later wins. Those that nobody can take anymore come last.
+   */
+  @VisibleForTesting
+  @NonNull
+  static List<HvvPlan> bestFirst(@NonNull List<HvvPlan> plans, boolean arriveBy, long now)
+  {
+    final List<HvvPlan> sorted = new ArrayList<>(plans);
+    Collections.sort(sorted, (a, b) -> {
+      final int byChance = Boolean.compare(canTake(b.getWhole(), now), canTake(a.getWhole(), now));
+      if (byChance != 0)
+        return byChance;
+      final int byStart = Long.compare(startOf(b), startOf(a));
+      final int byEnd = Long.compare(endOf(a), endOf(b));
+      return arriveBy || byEnd == 0 ? byStart : byEnd;
+    });
+    return sorted;
+  }
+
+  /** When the user has to leave, some minutes earlier for each change. One without times is the worst. */
+  private static long startOf(@NonNull HvvPlan plan)
+  {
+    final long start = plan.getWhole().getStartMillis();
+    return start == GtiLeg.UNKNOWN_TIME ? Long.MIN_VALUE : start - plan.getChanges() * CHANGE_COST_MS;
+  }
+
+  /** When the user is there, some minutes later for each change. One without times is the worst. */
+  private static long endOf(@NonNull HvvPlan plan)
+  {
+    final long end = plan.getWhole().getEndMillis();
+    return end == GtiLeg.UNKNOWN_TIME ? Long.MAX_VALUE : end + plan.getChanges() * CHANGE_COST_MS;
+  }
+
+  /** Whether a connection runs and hasn't left yet. */
+  private static boolean canTake(@NonNull GtiRoute route, long now)
+  {
+    final long start = route.getStartMillis();
+    return !route.isCancelled() && (start == GtiLeg.UNKNOWN_TIME || start >= now - PICK_SLACK_MS);
+  }
+
+  /** The first connection that can still be taken, or the first one if none can, or -1 if there are none. */
   @VisibleForTesting
   static int pickFirst(@NonNull List<GtiRoute> routes, long now)
   {
     for (int i = 0; i < routes.size(); i++)
     {
-      final long start = routes.get(i).getStartMillis();
-      if (!routes.get(i).isCancelled() && (start == GtiLeg.UNKNOWN_TIME || start >= now - PICK_SLACK_MS))
+      if (canTake(routes.get(i), now))
         return i;
     }
     return routes.isEmpty() ? -1 : 0;
+  }
+
+  /** Whether the picked connection has left while the user was still looking at it. Others take its place by now. */
+  @MainThread
+  static boolean hasLeft()
+  {
+    final HvvPlan plan = getSelectedPlan();
+    if (plan == null || sLoading || sTimeMillis != 0 || SystemClock.elapsedRealtime() - sSearchedMs < MIN_AGE_MS)
+      return false;
+    final long start = plan.getWhole().getStartMillis();
+    return start != GtiLeg.UNKNOWN_TIME && start < System.currentTimeMillis() - PICK_SLACK_MS;
+  }
+
+  /** Whether the picked connection leaves so late that following it now makes no sense. */
+  @MainThread
+  static boolean isForLater()
+  {
+    final HvvPlan plan = getSelectedPlan();
+    final long start = plan == null ? GtiLeg.UNKNOWN_TIME : plan.mFirst.getStartMillis();
+    return start != GtiLeg.UNKNOWN_TIME && start - System.currentTimeMillis() > MAX_START_AHEAD_MS;
+  }
+
+  /** Whether the user can be reminded of the picked connection. The reminder knows no stops on the way and no bike. */
+  @MainThread
+  static boolean canRemind()
+  {
+    return getSelectedPlan() != null && sTour != null && !sTour.hasStops() && sBikeUse == BikeUse.NONE;
+  }
+
+  /** Whether the user will be reminded of the picked connection. */
+  @MainThread
+  static boolean isReminderSet(@NonNull Context context)
+  {
+    final HvvPlan plan = getSelectedPlan();
+    return plan != null && TripReminder.isSet(context, plan.getWhole());
+  }
+
+  /** Reminds the user of the picked connection, or doesn't anymore. */
+  @MainThread
+  static void toggleReminder(@NonNull Context context)
+  {
+    final HvvPlan plan = getSelectedPlan();
+    if (plan == null || sPlans == null || sTour == null || !canRemind())
+      return;
+    final GtiRoute route = plan.getWhole();
+    if (TripReminder.isSet(context, route))
+      TripReminder.remove(context, route);
+    else
+    {
+      final long arriveBy =
+          sArriveBy ? Math.max(sTimeMillis, route.getEndMillis()) : TripReminder.latestArrival(route, sPlans);
+      TripReminder.set(context, route, arriveBy, sFromLat, sFromLon, sTour.getGoal());
+    }
+    notifyListeners();
   }
 
   /** Forgets the search and removes its connection from the map. Route planning does this when it closes. */

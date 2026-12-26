@@ -49,7 +49,7 @@ public class NearbyDeparturesTest
     final List<String> texts = new ArrayList<>();
     for (NearbyDepartures.Row row : rows)
       texts.add(row.mNext.getLine() + ">" + row.mNext.getDirection() + " " + row.mNext.getExpectedMinutes() + " "
-                + row.mLater + " " + row.mStop.mStation.getName());
+                + row.mStop.mStation.getName());
     return String.join("; ", texts);
   }
 
@@ -80,8 +80,7 @@ public class NearbyDeparturesTest
                                     departure("5", "X", 14), departure("5", "X", 24), departure("5", "X", 34)),
                       // The 5 stops nearer, so nobody goes to the other stop for it.
                       Arrays.asList(departure("5", "X", 7), departure("U3", "Q", 5), late), null);
-    assertEquals("5>X 4 [14, 24] Near; M4>Y 8 [] Near; U3>Z 9 [] Far",
-                 describe(NearbyDepartures.toRows(stops, departures)));
+    assertEquals("5>X 4 Near; M4>Y 8 Near; U3>Z 9 Far", describe(NearbyDepartures.toRows(stops, departures)));
   }
 
   @Test
@@ -92,7 +91,7 @@ public class NearbyDeparturesTest
       many.add(departure("L" + i, "X", i + 1));
     final List<NearbyDepartures.Row> rows =
         NearbyDepartures.toRows(Arrays.asList(stop("Near", 2)), Arrays.asList(many));
-    assertEquals(6, rows.size());
+    assertEquals(10, rows.size());
     assertEquals("L1", rows.get(0).mNext.getLine());
     assertEquals("L6", rows.get(5).mNext.getLine());
   }

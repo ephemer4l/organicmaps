@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.floatingactionbutton.FloatingActionButton
+<!-- The button that everything begins with. -->
+<TextView
   xmlns:android="http://schemas.android.com/apk/res/android"
-  xmlns:app="http://schemas.android.com/apk/res-auto"
   android:id="@+id/help_button"
-  style="@style/MwmWidget.MapButton.Square"
-  android:contentDescription="@string/my_places"
-  app:shapeAppearanceOverlay="@style/MwmWidget.MapButton.Square"
-  app:srcCompat="@drawable/ic_place_home" />
+  android:layout_width="match_parent"
+  android:layout_height="@dimen/map_button_size"
+  android:background="@drawable/hvv_button_main"
+  android:ellipsize="end"
+  android:fontFamily="@string/robotoMedium"
+  android:gravity="center"
+  android:maxLines="1"
+  android:paddingStart="@dimen/margin_half"
+  android:paddingEnd="@dimen/margin_half"
+  android:text="@string/hvv_where_to"
+  android:textColor="?accentButtonTextColor"
+  android:textSize="18sp" />

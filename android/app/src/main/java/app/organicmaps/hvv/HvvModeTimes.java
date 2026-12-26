@@ -1,18 +1,13 @@
 package app.organicmaps.hvv;
 
 import android.content.Context;
-import android.content.res.ColorStateList;
-import android.graphics.Typeface;
 import android.location.Location;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.TextView;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
-import androidx.core.content.ContextCompat;
 import app.organicmaps.MwmApplication;
 import app.organicmaps.R;
 import app.organicmaps.sdk.Framework;
@@ -22,6 +17,7 @@ import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.routing.RoutingInfo;
 import app.organicmaps.sdk.util.concurrency.UiThread;
 import app.organicmaps.sdk.util.log.Logger;
+import app.organicmaps.widget.RoutingToolbarButton;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +25,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Tells below the buttons of route planning how long it takes to get there on foot, by public transport and by bicycle,
+ * Tells on the buttons of route planning how long it takes to get there on foot, by public transport and by bicycle,
  * and marks the fastest one. For public transport, that is the time until the user is there, with the wait.
  *
  * <p>All of it comes from the maps and the timetable on the phone, so no server learns about a trip that isn't planned
@@ -83,9 +79,8 @@ public final class HvvModeTimes implements HvvConnections.Listener
   }
 
   @NonNull
-  private final View mFrame;
-  private final Map<Router, TextView> mViews = new EnumMap<>(Router.class);
-  private final Map<Router, ColorStateList> mColors = new EnumMap<>(Router.class);
+  private final Context mContext;
+  private final Map<Router, RoutingToolbarButton> mButtons = new EnumMap<>(Router.class);
   /** The seconds that each way takes, as far as they are known. */
   private final Map<Router, Integer> mSeconds = new EnumMap<>(Router.class);
   @Nullable
@@ -93,26 +88,14 @@ public final class HvvModeTimes implements HvvConnections.Listener
   private long mWorkedOutAt;
   private int mGeneration;
 
-  /**
-   * @param frame the texts below the buttons.
-   * @param buttons the buttons. Tapping a text is as good as tapping the button above it.
-   */
-  public HvvModeTimes(@NonNull View frame, @NonNull ViewGroup buttons)
+  public HvvModeTimes(@NonNull View buttons)
   {
-    mFrame = frame;
-    add(Router.Vehicle, R.id.hvv_time_vehicle, buttons.findViewById(R.id.vehicle));
-    add(Router.Pedestrian, R.id.hvv_time_pedestrian, buttons.findViewById(R.id.pedestrian));
-    add(Router.Transit, R.id.hvv_time_transit, buttons.findViewById(R.id.transit));
-    add(Router.Bicycle, R.id.hvv_time_bicycle, buttons.findViewById(R.id.bicycle));
+    mContext = buttons.getContext();
+    mButtons.put(Router.Vehicle, buttons.findViewById(R.id.vehicle));
+    mButtons.put(Router.Pedestrian, buttons.findViewById(R.id.pedestrian));
+    mButtons.put(Router.Transit, buttons.findViewById(R.id.transit));
+    mButtons.put(Router.Bicycle, buttons.findViewById(R.id.bicycle));
     HvvConnections.addListener(this);
-  }
-
-  private void add(@NonNull Router router, int id, @NonNull View button)
-  {
-    final TextView view = mFrame.findViewById(id);
-    view.setOnClickListener(v -> button.performClick());
-    mViews.put(router, view);
-    mColors.put(router, view.getTextColors());
   }
 
   /** Brings the times up to date after anything about the planned route has changed. */
@@ -129,7 +112,7 @@ public final class HvvModeTimes implements HvvConnections.Listener
       final int generation = ++mGeneration;
       if (trip != null)
       {
-        final Context context = mFrame.getContext().getApplicationContext();
+        final Context context = mContext.getApplicationContext();
         sExecutor.execute(() -> workOut(context, trip, generation));
       }
     }
@@ -161,14 +144,14 @@ public final class HvvModeTimes implements HvvConnections.Listener
     double fromLon = points[0].mLon;
     if (points[0].mIsMyPosition)
     {
-      final Location here = MwmApplication.from(mFrame.getContext()).getLocationHelper().getSavedLocation();
+      final Location here = MwmApplication.from(mContext).getLocationHelper().getSavedLocation();
       if (here != null)
       {
         fromLat = here.getLatitude();
         fromLon = here.getLongitude();
       }
     }
-    return new Trip(fromLat, fromLon, points[1].mLat, points[1].mLon, HvvConnections.options(mFrame.getContext()));
+    return new Trip(fromLat, fromLon, points[1].mLat, points[1].mLon, HvvConnections.options(mContext));
   }
 
   /** The route on the screen knows best how long it takes. */
@@ -182,13 +165,13 @@ public final class HvvModeTimes implements HvvConnections.Listener
         return;
       int least = -1;
       for (HvvPlan plan : plans)
-        least = shorter(
-            least, secondsOf(plan.getWhole(), HvvConnections.options(mFrame.getContext()), System.currentTimeMillis()));
+        least =
+            shorter(least, secondsOf(plan.getWhole(), HvvConnections.options(mContext), System.currentTimeMillis()));
       put(router, least);
       return;
     }
     final RoutingInfo info = controller.getCachedRoutingInfo();
-    if (info != null && mViews.containsKey(router))
+    if (info != null && mButtons.containsKey(router))
       put(router, info.totalTimeInSeconds);
   }
 
@@ -298,19 +281,13 @@ public final class HvvModeTimes implements HvvConnections.Listener
     int least = -1;
     for (int seconds : mSeconds.values())
       least = shorter(least, seconds);
-    for (Map.Entry<Router, TextView> entry : mViews.entrySet())
+    for (Map.Entry<Router, RoutingToolbarButton> entry : mButtons.entrySet())
     {
       final Integer seconds = mSeconds.get(entry.getKey());
-      final TextView view = entry.getValue();
       // One alone isn't the fastest of anything.
       final boolean isFastest = seconds != null && seconds == least && mSeconds.size() > 1;
-      view.setText(
-          seconds == null ? "" : HvvTripText.minutesText(view.getContext(), Math.max(1, Math.round(seconds / 60f))));
-      view.setTypeface(Typeface.DEFAULT, isFastest ? Typeface.BOLD : Typeface.NORMAL);
-      if (isFastest)
-        view.setTextColor(ContextCompat.getColor(view.getContext(), R.color.hvv_fastest));
-      else
-        view.setTextColor(mColors.get(entry.getKey()));
+      entry.getValue().setLabel(
+          seconds == null ? "" : HvvTripText.minutesText(mContext, Math.max(1, Math.round(seconds / 60f))), isFastest);
     }
   }
 }

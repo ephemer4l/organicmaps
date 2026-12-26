@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The background of a row that can be picked, tinted while it is. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+  android:color="?android:colorControlHighlight">
+  <item android:id="@android:id/mask">
+    <shape android:shape="rectangle">
+      <corners android:radius="@dimen/routing_toolbar_cell_radius" />
+      <solid android:color="@android:color/white" />
+    </shape>
+  </item>
+  <item>
+    <selector>
+      <item android:state_selected="true">
+        <shape android:shape="rectangle">
+          <corners android:radius="@dimen/routing_toolbar_cell_radius" />
+          <solid android:color="?colorAccentTransparent" />
+        </shape>
+      </item>
+      <item android:drawable="@android:color/transparent" />
+    </selector>
+  </item>
+</ripple>

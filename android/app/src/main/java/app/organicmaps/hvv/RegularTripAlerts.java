@@ -75,7 +75,7 @@ final class RegularTripAlerts
   @StringRes
   private static int titleOf(@NonNull RegularTrip trip, @NonNull RegularTripRun.News news)
   {
-    if (trip.mOnce != null && (news == RegularTripRun.News.SOON || news == RegularTripRun.News.CHANGED))
+    if (TripReminder.isLast(trip) && (news == RegularTripRun.News.SOON || news == RegularTripRun.News.CHANGED))
       return R.string.regular_trip_leave_last;
     return switch (news)
     {

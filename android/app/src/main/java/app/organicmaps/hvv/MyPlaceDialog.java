@@ -1,6 +1,5 @@
 package app.organicmaps.hvv;
 
-import android.graphics.Color;
 import android.text.Editable;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -10,6 +9,7 @@ import android.widget.ImageView;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import app.organicmaps.MwmActivity;
 import app.organicmaps.MwmApplication;
 import app.organicmaps.R;
@@ -92,8 +92,8 @@ final class MyPlaceDialog
       final View cell = LayoutInflater.from(mActivity).inflate(R.layout.my_place_icon, mIcons, false);
       final ImageView image = cell.findViewById(R.id.my_place_image);
       image.setImageResource(icon.mImage);
-      image.setColorFilter(Color.WHITE);
-      image.setBackground(MyPlaces.circle(icon.mColor));
+      image.setColorFilter(ContextCompat.getColor(mActivity, R.color.place_drawing));
+      image.setBackground(MyPlaces.circle(mActivity, icon.mColor));
       image.setContentDescription(mActivity.getString(icon.mName));
       image.setOnClickListener(v -> choose(icon));
       mIcons.addView(cell);

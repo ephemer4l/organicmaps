@@ -13,6 +13,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.RadioGroup;
 import androidx.lifecycle.MediatorLiveData;
+import app.organicmaps.hvv.HvvModeTimes;
+import app.organicmaps.hvv.HvvPlanLine;
 import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.routing.RoutingOptions;
@@ -41,6 +43,8 @@ public class RoutingPlanOptionsTest
     setField(fragment, "mRoutingContentActive", true);
     setField(fragment, "mRouterTypes", mock(RadioGroup.class));
     setField(fragment, "mRoutingBottomMenuController", mock(RoutingBottomMenuController.class));
+    setField(fragment, "mModeTimes", mock(HvvModeTimes.class));
+    setField(fragment, "mPlanLine", mock(HvvPlanLine.class));
     RoutingController controller = mock(RoutingController.class);
 
     try (MockedStatic<RoutingController> routing = mockStatic(RoutingController.class);
@@ -168,6 +172,7 @@ public class RoutingPlanOptionsTest
     setField(fragment, "mFrame", frame);
     setField(fragment, "mTransitStepsView", steps);
     setField(fragment, "mChartPanel", mock(View.class));
+    setField(fragment, "mMoreOptions", mock(View.class));
     setField(fragment, "mRoutingTypesContainer", mock(View.class));
     setField(fragment, "mViewModel", viewModel);
     setField(fragment, "mSheetBehavior", sheetBehavior);

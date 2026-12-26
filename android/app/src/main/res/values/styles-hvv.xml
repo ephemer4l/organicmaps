@@ -1,45 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <!-- Whether the user is in time on the way. -->
-  <color name="hvv_in_time">#43A047</color>
-  <color name="hvv_tight">#F9A825</color>
-  <color name="hvv_late">#E53935</color>
+  <color name="hvv_in_time">#639922</color>
+  <color name="hvv_tight">#EF9F27</color>
+  <color name="hvv_late">#E24B4A</color>
   <color name="hvv_time_unknown">#9E9E9E</color>
+  <!-- The same for letters. -->
+  <color name="hvv_in_time_text">#3B6D11</color>
+  <color name="hvv_tight_text">#854F0B</color>
+  <color name="hvv_late_text">#A32D2D</color>
+  <color name="hvv_time_unknown_text">#616161</color>
+  <!-- Around a button that isn't the main one. -->
+  <color name="hvv_outline">#33000000</color>
   <!-- The fastest way to get somewhere. -->
-  <color name="hvv_fastest">#2E7D32</color>
+  <color name="hvv_fastest">#3B6D11</color>
 
-  <!-- How long a trip takes, below the button for the means of transport. -->
-  <style name="MwmWidget.HvvModeTime">
+  <!-- The title of a part of a sheet. Its button stands beside it. -->
+  <style name="MwmWidget.HvvSheetTitle">
     <item name="android:layout_width">0dp</item>
-    <item name="android:layout_height">24dp</item>
-    <item name="android:layout_weight">1</item>
-    <item name="android:gravity">center</item>
-    <item name="android:maxLines">1</item>
-    <item name="android:textAppearance">@style/MwmTextAppearance.Body3</item>
-    <!-- Large letters would not fit below the buttons. -->
-    <item name="autoSizeTextType">uniform</item>
-    <item name="autoSizeMinTextSize">9sp</item>
-    <item name="autoSizeMaxTextSize">@dimen/text_size_body_3</item>
-  </style>
-
-  <!-- The title of a part of a sheet. -->
-  <style name="MwmWidget.HvvSectionTitle">
-    <item name="android:layout_width">match_parent</item>
     <item name="android:layout_height">wrap_content</item>
-    <item name="android:layout_marginStart">@dimen/margin_base</item>
-    <item name="android:layout_marginTop">@dimen/margin_base</item>
-    <item name="android:layout_marginEnd">@dimen/margin_base</item>
+    <item name="android:layout_weight">1</item>
     <item name="android:fontFamily">@string/robotoMedium</item>
     <item name="android:textAlignment">viewStart</item>
-    <item name="android:textAppearance">@style/MwmTextAppearance.Body1</item>
-    <item name="android:textSize">18sp</item>
+    <item name="android:textAppearance">@style/MwmTextAppearance.Body2.Primary</item>
   </style>
 
   <!-- A small button that tells what is chosen and changes it. -->
   <style name="MwmWidget.HvvChip">
     <item name="android:layout_width">wrap_content</item>
-    <item name="android:layout_height">36dp</item>
-    <item name="android:layout_marginEnd">@dimen/margin_half</item>
+    <item name="android:layout_height">40dp</item>
     <item name="android:background">@drawable/hvv_chip</item>
     <item name="android:drawablePadding">@dimen/margin_quarter</item>
     <item name="android:gravity">center</item>
@@ -74,6 +63,24 @@
     <item name="android:padding">@dimen/margin_half</item>
     <item name="android:textColor">?accentButtonTextColor</item>
     <item name="android:textSize">@dimen/text_size_body_2</item>
+  </style>
+
+  <!-- One of the buttons in a row on a card. They share its width. -->
+  <style name="MwmWidget.HvvCardButton">
+    <item name="android:layout_width">0dp</item>
+    <item name="android:layout_height">44dp</item>
+    <item name="android:layout_marginEnd">@dimen/margin_half</item>
+    <item name="android:layout_weight">1</item>
+    <item name="android:background">@drawable/hvv_button_outlined</item>
+    <item name="android:fontFamily">@string/robotoMedium</item>
+    <item name="android:gravity">center</item>
+    <item name="android:maxLines">1</item>
+    <item name="android:paddingStart">@dimen/margin_quarter</item>
+    <item name="android:paddingEnd">@dimen/margin_quarter</item>
+    <item name="android:textAppearance">@style/MwmTextAppearance.Body2.Primary</item>
+    <item name="autoSizeTextType">uniform</item>
+    <item name="autoSizeMinTextSize">10sp</item>
+    <item name="autoSizeMaxTextSize">@dimen/text_size_body_2</item>
   </style>
 
   <!-- The same for something that is rarely needed. -->

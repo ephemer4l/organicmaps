@@ -5,50 +5,47 @@
   xmlns:tools="http://schemas.android.com/tools"
   android:layout_width="match_parent"
   android:layout_height="wrap_content"
-  android:background="?clickableBackground"
+  android:layout_marginStart="@dimen/margin_half"
+  android:layout_marginEnd="@dimen/margin_half"
+  android:background="@drawable/hvv_row"
   android:gravity="center_vertical"
-  android:minHeight="48dp"
+  android:minHeight="52dp"
   android:orientation="horizontal"
-  android:paddingStart="@dimen/margin_base"
-  android:paddingTop="@dimen/margin_quarter"
+  android:paddingStart="@dimen/margin_half"
+  android:paddingTop="@dimen/margin_half"
   android:paddingEnd="@dimen/margin_half"
-  android:paddingBottom="@dimen/margin_quarter">
+  android:paddingBottom="@dimen/margin_half">
 
-  <LinearLayout
+  <!-- The lines and when the user is there. The badges are put in front of the text. -->
+  <com.google.android.material.chip.ChipGroup
+    android:id="@+id/hvv_connection_line"
     android:layout_width="0dp"
     android:layout_height="wrap_content"
     android:layout_weight="1"
-    android:orientation="vertical">
+    app:chipSpacingHorizontal="0dp"
+    app:chipSpacingVertical="@dimen/margin_quarter">
 
-    <LinearLayout
-      android:id="@+id/hvv_connection_badges"
-      android:layout_width="wrap_content"
-      android:layout_height="wrap_content"
-      android:gravity="center_vertical"
-      android:orientation="horizontal">
-
-      <ImageView
-        android:id="@+id/hvv_connection_walk"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
-        android:importantForAccessibility="no"
-        android:scaleType="fitCenter"
-        android:visibility="gone"
-        app:srcCompat="@drawable/ic_20px_route_planning_walk"
-        app:tint="?iconTint" />
-    </LinearLayout>
+    <ImageView
+      android:id="@+id/hvv_connection_walk"
+      android:layout_width="24dp"
+      android:layout_height="24dp"
+      android:layout_marginEnd="@dimen/margin_quarter"
+      android:importantForAccessibility="no"
+      android:scaleType="fitCenter"
+      android:visibility="gone"
+      app:srcCompat="@drawable/ic_20px_route_planning_walk"
+      app:tint="?iconTint" />
 
     <TextView
       android:id="@+id/hvv_connection_summary"
-      android:layout_width="match_parent"
+      android:layout_width="wrap_content"
       android:layout_height="wrap_content"
-      android:layout_marginTop="@dimen/margin_eighth"
-      android:ellipsize="end"
-      android:maxLines="2"
+      android:layout_marginStart="@dimen/margin_quarter"
+      android:gravity="center_vertical"
       android:textAlignment="viewStart"
-      android:textAppearance="@style/MwmTextAppearance.Body3"
-      tools:text="14:39 – 15:06 · 27 min · 1 change" />
-  </LinearLayout>
+      android:textAppearance="@style/MwmTextAppearance.Body2.Primary"
+      tools:text="there at 15:06" />
+  </com.google.android.material.chip.ChipGroup>
 
   <ImageView
     android:id="@+id/hvv_connection_notice"
@@ -62,38 +59,20 @@
     app:tint="@color/base_red"
     tools:visibility="visible" />
 
-  <LinearLayout
+  <TextView
+    android:id="@+id/hvv_connection_leave"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:layout_marginStart="@dimen/margin_half"
-    android:gravity="end"
-    android:orientation="vertical">
-
-    <TextView
-      android:id="@+id/hvv_connection_leave"
-      android:layout_width="wrap_content"
-      android:layout_height="wrap_content"
-      android:singleLine="true"
-      android:textAppearance="@style/MwmTextAppearance.Body2.Primary"
-      android:textStyle="bold"
-      tools:text="in 4 min" />
-
-    <TextView
-      android:id="@+id/hvv_connection_delay"
-      android:layout_width="wrap_content"
-      android:layout_height="wrap_content"
-      android:singleLine="true"
-      android:textAppearance="@style/MwmTextAppearance.Body4"
-      android:textColor="@color/base_red"
-      android:visibility="gone"
-      tools:text="+2"
-      tools:visibility="visible" />
-  </LinearLayout>
+    android:singleLine="true"
+    android:textAppearance="@style/MwmTextAppearance.Body2.Primary"
+    android:textStyle="bold"
+    tools:text="in 4 min" />
 
   <ImageView
     android:id="@+id/hvv_connection_chevron"
-    android:layout_width="32dp"
-    android:layout_height="32dp"
+    android:layout_width="24dp"
+    android:layout_height="24dp"
     android:layout_marginStart="@dimen/margin_quarter"
     android:contentDescription="@string/hvv_connections_show_legs"
     app:srcCompat="@drawable/ic_expand_more"

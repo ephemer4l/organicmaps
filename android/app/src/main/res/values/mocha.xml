@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The colors of Catppuccin Mocha, https://catppuccin.com/palette. The dark version is made of them. -->
+<resources>
+  <color name="mocha_rosewater">#F5E0DC</color>
+  <color name="mocha_flamingo">#F2CDCD</color>
+  <color name="mocha_pink">#F5C2E7</color>
+  <color name="mocha_mauve">#CBA6F7</color>
+  <color name="mocha_red">#F38BA8</color>
+  <color name="mocha_maroon">#EBA0AC</color>
+  <color name="mocha_peach">#FAB387</color>
+  <color name="mocha_yellow">#F9E2AF</color>
+  <color name="mocha_green">#A6E3A1</color>
+  <color name="mocha_teal">#94E2D5</color>
+  <color name="mocha_sky">#89DCEB</color>
+  <color name="mocha_sapphire">#74C7EC</color>
+  <color name="mocha_blue">#89B4FA</color>
+  <color name="mocha_lavender">#B4BEFE</color>
+  <color name="mocha_text">#CDD6F4</color>
+  <color name="mocha_subtext1">#BAC2DE</color>
+  <color name="mocha_subtext0">#A6ADC8</color>
+  <color name="mocha_overlay2">#9399B2</color>
+  <color name="mocha_overlay1">#7F849C</color>
+  <color name="mocha_overlay0">#6C7086</color>
+  <color name="mocha_surface2">#585B70</color>
+  <color name="mocha_surface1">#45475A</color>
+  <color name="mocha_surface0">#313244</color>
+  <color name="mocha_base">#1E1E2E</color>
+  <color name="mocha_mantle">#181825</color>
+  <color name="mocha_crust">#11111B</color>
+</resources>

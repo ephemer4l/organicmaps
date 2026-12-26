@@ -50,6 +50,12 @@ jobs:
         shell: bash
         run: git submodule update --depth 1 --init --recursive --jobs=$(($(nproc) * 20))
 
+      # The dark map has the fork's own colors, see data/styles/*/dark. What is made from the styles stays in the
+      # repository as upstream has it, so that merging doesn't run into it.
+      - name: Make the map's drawing rules
+        shell: bash
+        run: bash tools/unix/generate_drules.sh
+
       - name: Configure ccache
         uses: hendrikmuhs/ccache-action@v1.2.24
         with:

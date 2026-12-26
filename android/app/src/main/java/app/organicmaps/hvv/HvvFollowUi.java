@@ -4,7 +4,6 @@ import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
-import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.graphics.Insets;
@@ -16,13 +15,13 @@ import androidx.lifecycle.LifecycleOwner;
 import app.organicmaps.MwmActivity;
 import app.organicmaps.MwmApplication;
 import app.organicmaps.R;
-import app.organicmaps.location.TrackRecordingService;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.hvv.HvvBikes;
 import app.organicmaps.sdk.hvv.HvvRoads;
 import app.organicmaps.sdk.hvv.HvvRouteLayer;
 import app.organicmaps.sdk.hvv.HvvWalks;
 import app.organicmaps.sdk.routing.RoutingController;
+import app.organicmaps.util.UiUtils;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -42,9 +41,9 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
   @NonNull
   private final MwmActivity mActivity;
   @NonNull
-  private final View mCardView;
-  @NonNull
   private final HvvStepCard mCard;
+  @NonNull
+  private final HvvMapArea mMapArea;
   private final HvvVehicles mVehicles = new HvvVehicles();
   private final Handler mHandler = new Handler(Looper.getMainLooper());
   private final Runnable mStep = new Runnable() {
@@ -71,9 +70,9 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
   {
     mActivity = activity;
     mPlaces = new MyPlacesUi(activity);
-    mCardView = activity.findViewById(R.id.hvv_step_card);
-    mCard = new HvvStepCard(mCardView, this::showGuide, this::showWay);
-    new HvvMapArea(activity, mCardView);
+    final View card = activity.findViewById(R.id.hvv_step_card);
+    mCard = new HvvStepCard(card, this::showGuide, this::showWay);
+    mMapArea = new HvvMapArea(activity, card);
     HvvPace.load(activity);
     ViewCompat.setOnApplyWindowInsetsListener(activity.findViewById(R.id.hvv_step_frame), (view, insets) -> {
       final Insets bars =
@@ -187,7 +186,10 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
     render();
   }
 
-  /** Moves the map so that it shows the stop to go to, the vehicle that comes there and the user. */
+  /**
+   * Moves the map so that it shows what the card is about: the stop to go to, the vehicle that comes there and the
+   * user, or else the whole connection.
+   */
   private void showWay()
   {
     final HvvTrip trip = HvvTripService.getTrip();
@@ -195,6 +197,11 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
       return;
     final long now = System.currentTimeMillis();
     final int awaited = trip.getAwaitedRide(now);
+    if (awaited < 0 && trip.getSpareMillis(now) == GtiLeg.UNKNOWN_TIME)
+    {
+      HvvTripService.showOnMap();
+      return;
+    }
     final int ride = awaited >= 0 ? awaited : trip.getCurrentRide();
     final List<double[]> places = new ArrayList<>();
     places.add(mVehicles.getPlace(ride));
@@ -215,19 +222,14 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
 
   private void render()
   {
-    // While a track is recorded, its button takes the other corner of the map.
-    final boolean isRecording = Boolean.TRUE.equals(TrackRecordingService.isRecording().getValue());
-    final int padding = mActivity.getResources().getDimensionPixelSize(R.dimen.nav_frame_padding);
-    final int button = mActivity.getResources().getDimensionPixelSize(R.dimen.map_button_size);
-    final int margin = isRecording ? 2 * padding + button : padding;
-    final ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) mCardView.getLayoutParams();
-    if (params.getMarginEnd() != margin)
-    {
-      params.setMarginEnd(margin);
-      mCardView.setLayoutParams(params);
-    }
+    final HvvTrip trip = HvvTripService.getTrip();
     // Turn-by-turn navigation has its own panel there. The notification still tells about the connection.
-    mCard.show(RoutingController.get().isNavigating() ? null : HvvTripService.getTrip(), System.currentTimeMillis());
+    mCard.show(RoutingController.get().isNavigating() ? null : trip, System.currentTimeMillis());
+    // Whoever is on their way has said where they go. The button comes back when the trip ends.
+    final View whereTo = mActivity.findViewById(R.id.help_button);
+    if (whereTo != null)
+      UiUtils.visibleIf(trip == null, whereTo);
+    mMapArea.update();
   }
 
   private void showPendingGuide()

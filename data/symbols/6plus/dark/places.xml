@@ -1,1 +1,22 @@
-../light/places.xml
+<!DOCTYPE skin>
+<root>
+ <file height="512" width="512">
+  <symbol maxX="71" maxY="71" minX="0" minY="0" name="place-bicycle" />
+  <symbol maxX="142" maxY="71" minX="71" minY="0" name="place-cafe" />
+  <symbol maxX="213" maxY="71" minX="142" minY="0" name="place-doctor" />
+  <symbol maxX="284" maxY="71" minX="213" minY="0" name="place-family" />
+  <symbol maxX="355" maxY="71" minX="284" minY="0" name="place-friends" />
+  <symbol maxX="71" maxY="142" minX="0" minY="71" name="place-gym" />
+  <symbol maxX="142" maxY="142" minX="71" minY="71" name="place-home" />
+  <symbol maxX="213" maxY="142" minX="142" minY="71" name="place-library" />
+  <symbol maxX="284" maxY="142" minX="213" minY="71" name="place-market" />
+  <symbol maxX="355" maxY="142" minX="284" minY="71" name="place-music" />
+  <symbol maxX="71" maxY="213" minX="0" minY="142" name="place-park" />
+  <symbol maxX="142" maxY="213" minX="71" minY="142" name="place-pool" />
+  <symbol maxX="213" maxY="213" minX="142" minY="142" name="place-restaurant" />
+  <symbol maxX="284" maxY="213" minX="213" minY="142" name="place-star" />
+  <symbol maxX="355" maxY="213" minX="284" minY="142" name="place-station" />
+  <symbol maxX="71" maxY="284" minX="0" minY="213" name="place-university" />
+  <symbol maxX="142" maxY="284" minX="71" minY="213" name="place-work" />
+ </file>
+</root>

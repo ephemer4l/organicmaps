@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The colors of the user's places. .github/hvv/make_place_symbols.py draws the map's icons in them too. -->
+<resources>
+  <color name="place_home">@color/mocha_blue</color>
+  <color name="place_work">@color/mocha_mauve</color>
+  <color name="place_university">@color/mocha_teal</color>
+  <color name="place_market">@color/mocha_green</color>
+  <color name="place_gym">@color/mocha_peach</color>
+  <color name="place_friends">@color/mocha_lavender</color>
+  <color name="place_family">@color/mocha_flamingo</color>
+  <color name="place_cafe">@color/mocha_rosewater</color>
+  <color name="place_restaurant">@color/mocha_maroon</color>
+  <color name="place_doctor">@color/mocha_red</color>
+  <color name="place_library">@color/mocha_subtext1</color>
+  <color name="place_park">@color/mocha_green</color>
+  <color name="place_pool">@color/mocha_sky</color>
+  <color name="place_music">@color/mocha_pink</color>
+  <color name="place_station">@color/mocha_overlay2</color>
+  <color name="place_star">@color/mocha_yellow</color>
+  <color name="place_bicycle">@color/mocha_sapphire</color>
+  <color name="place_drawing">@color/mocha_crust</color>
+  <color name="place_rim">@color/mocha_crust</color>
+  <color name="place_other">@color/mocha_surface1</color>
+  <color name="place_other_drawing">@color/mocha_text</color>
+</resources>

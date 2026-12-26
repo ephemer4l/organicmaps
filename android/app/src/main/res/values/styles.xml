@@ -94,6 +94,7 @@
     <item name="android:layout_width">0dp</item>
     <item name="android:layout_height">@dimen/routing_toolbar_cell_height</item>
     <item name="android:layout_weight">1</item>
+    <item name="android:textColor">@color/routing_toolbar_label</item>
   </style>
 
   <style name="MwmWidget.Button.Primary">

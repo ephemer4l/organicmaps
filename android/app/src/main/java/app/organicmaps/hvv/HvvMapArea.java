@@ -3,6 +3,7 @@ package app.organicmaps.hvv;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import androidx.annotation.IdRes;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -19,11 +20,12 @@ import app.organicmaps.routing.RoutingPlanViewModel;
 import app.organicmaps.sdk.hvv.HvvRouteLayer;
 import app.organicmaps.search.SearchPageViewModel;
 import app.organicmaps.widget.placepage.PlacePageViewModel;
+import java.util.Arrays;
 
 /**
  * Keeps what matters on the map out from under the card of the followed connection and the panels that come up from
- * below. A connection that is shown on the map fits into the part that none of them covers, and the compass goes below
- * the card.
+ * below. A connection that is shown on the map fits into the part that none of them covers, and what is at the top of
+ * the map goes below the card.
  */
 @MainThread
 final class HvvMapArea
@@ -46,6 +48,8 @@ final class HvvMapArea
   private final Handler mHandler = new Handler(Looper.getMainLooper());
   private final Runnable mTell = HvvConnections::onMapAreaChanged;
   private int mCompassOffset = -1;
+  @Nullable
+  private int[] mArea;
 
   /** Call once the activity has its views. */
   HvvMapArea(@NonNull MwmActivity activity, @NonNull View card)
@@ -63,14 +67,15 @@ final class HvvMapArea
     models.get(SearchPageViewModel.class).getSearchPageDistanceToTop().observe(activity, onSheetMoved);
   }
 
-  private void update()
+  /** Call this from time to time too, since the buttons on the map are made anew for route planning. */
+  void update()
   {
     final WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(mMap);
     if (insets == null || mMap.getWidth() == 0)
       return;
     final Insets bars =
         insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-    placeCompass(insets.getInsets(WindowInsetsCompat.Type.systemBars()).top, mMap.getWidth() - bars.right);
+    clearTop(insets.getInsets(WindowInsetsCompat.Type.systemBars()).top, mMap.getWidth() - bars.right);
 
     final int[] area = {bars.left, bars.top, mMap.getWidth() - bars.right, mMap.getHeight() - bars.bottom};
     cut(area, edgesOf(mCard));
@@ -80,26 +85,39 @@ final class HvvMapArea
     final int least = mActivity.getResources().getDimensionPixelSize(R.dimen.viewport_min_height);
     if (area[RIGHT] - area[LEFT] < least || area[BOTTOM] - area[TOP] < least)
       return;
+    if (Arrays.equals(area, mArea))
+      return;
+    mArea = area;
     HvvRouteLayer.nativeSetFreeArea(mMap.getWidth(), mMap.getHeight(), area[LEFT], area[TOP], area[RIGHT],
                                     area[BOTTOM]);
     mHandler.removeCallbacks(mTell);
     mHandler.postDelayed(mTell, REST_MS);
   }
 
-  /** The compass is in the upper right corner, and the card reaches into it unless a track is recorded. */
-  private void placeCompass(int top, int right)
+  /** The buttons and the compass at the top of the map go below the card, as far as it reaches over them. */
+  private void clearTop(int top, int right)
   {
+    final int[] card = edgesOf(mCard);
     final int padding = mActivity.getResources().getDimensionPixelSize(R.dimen.nav_frame_padding);
     final int button = mActivity.getResources().getDimensionPixelSize(R.dimen.map_button_size);
-    final int[] card = edgesOf(mCard);
+    final int down = Math.max(0, card[BOTTOM] - top);
+    final boolean isWide = card[RIGHT] > right - 2 * padding - button;
+    move(R.id.map_buttons_top, down);
+    move(R.id.track_recording_status, isWide ? down : 0);
+
     final boolean isRecording = Boolean.TRUE.equals(TrackRecordingService.isRecording().getValue());
-    int offset = isRecording ? top + button : top;
-    if (card[RIGHT] > right - 2 * padding - button)
-      offset = Math.max(offset, card[BOTTOM]);
+    final int offset = top + (isWide ? down : 0) + (isRecording ? button : 0);
     if (offset == mCompassOffset)
       return;
     mCompassOffset = offset;
     mActivity.updateCompassOffset(offset);
+  }
+
+  private void move(@IdRes int id, int down)
+  {
+    final View view = mActivity.findViewById(id);
+    if (view != null && view.getTranslationY() != down)
+      view.setTranslationY(down);
   }
 
   /** Where a view is on the map. One that isn't there covers nothing. */

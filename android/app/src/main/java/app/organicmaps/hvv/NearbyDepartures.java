@@ -19,9 +19,7 @@ final class NearbyDepartures
 {
   private static final double MAX_DISTANCE_M = 1_000;
   private static final int MAX_STATIONS = 3;
-  private static final int MAX_ROWS = 6;
-  /** How many of a line's departures after the next one are told. */
-  private static final int MAX_LATER = 2;
+  private static final int MAX_ROWS = 10;
   private static final int DEPARTURES = 40;
   private static final int LOOK_AHEAD_MINUTES = 60;
 
@@ -47,8 +45,6 @@ final class NearbyDepartures
     /** The first one that the user can still catch. */
     @NonNull
     final GtiDeparture mNext;
-    /** In how many minutes the ones after it leave. */
-    final List<Integer> mLater = new ArrayList<>();
 
     private Row(@NonNull Stop stop, @NonNull GtiDeparture next)
     {
@@ -151,11 +147,7 @@ final class NearbyDepartures
         here.add(key);
         if (nearer.contains(key) || departure.isCancelled() || departure.getExpectedMinutes() < stop.mWalkMinutes)
           continue;
-        final Row row = rows.get(key);
-        if (row == null)
-          rows.put(key, new Row(stop, departure));
-        else if (row.mLater.size() < MAX_LATER)
-          row.mLater.add(departure.getExpectedMinutes());
+        rows.putIfAbsent(key, new Row(stop, departure));
       }
       nearer.addAll(here);
     }

@@ -1,8 +1,11 @@
 package app.organicmaps.routing;
 
+import androidx.annotation.Nullable;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
+import app.organicmaps.sdk.Router;
+import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.util.SingleLiveEvent;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import java.util.Objects;
@@ -19,6 +22,8 @@ public class RoutingPlanViewModel extends ViewModel
   private final MutableLiveData<Integer> mDrivingOptionsCount = new MutableLiveData<>(0);
   private final SingleLiveEvent<Void> mDrivingOptionsError = new SingleLiveEvent<>();
   private int mBottomSheetState = BottomSheetBehavior.STATE_COLLAPSED;
+  @Nullable
+  private Router mUsualRouter;
 
   public int getBottomSheetState()
   {
@@ -28,6 +33,30 @@ public class RoutingPlanViewModel extends ViewModel
   public void setBottomSheetState(int state)
   {
     mBottomSheetState = state;
+  }
+
+  /** What the route on the screen began with, or null if there is none or if it has been started. */
+  @Nullable
+  Router getUsualRouter()
+  {
+    return mUsualRouter;
+  }
+
+  void setUsualRouter(@Nullable Router router)
+  {
+    mUsualRouter = router;
+  }
+
+  /**
+   * Lets the next route begin with the means of transport of the last trip again. Others that the user has only looked
+   * at, or a distance that they have measured, don't change it. Call when planning has closed without a trip.
+   */
+  public void restoreUsualRouter()
+  {
+    final Router router = mUsualRouter;
+    mUsualRouter = null;
+    if (router != null)
+      RoutingController.get().setRouterType(router == Router.Ruler ? Router.Transit : router);
   }
 
   public LiveData<Boolean> getIsPlacePageActive()

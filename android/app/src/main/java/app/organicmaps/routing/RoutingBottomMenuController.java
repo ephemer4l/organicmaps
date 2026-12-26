@@ -3,6 +3,7 @@ package app.organicmaps.routing;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.content.res.Resources;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -73,6 +74,8 @@ final class RoutingBottomMenuController
   @NonNull
   private final RoutingProgressButton mStart;
   @NonNull
+  private final ColorStateList mStartTextColors;
+  @NonNull
   private final View mAltitudeChart;
   @NonNull
   private final RouteElevationChartController mRouteElevationChartController;
@@ -129,7 +132,7 @@ final class RoutingBottomMenuController
     TextView timeVehicle = chartPanel.findViewById(R.id.time_vehicle);
     TextView altitudeDifference = chartPanel.findViewById(R.id.altitude_difference);
     TextView arrival = (TextView) getViewById(activity, frame, R.id.arrival);
-    View saveButton = getViewById(activity, frame, R.id.btn__save);
+    View saveButton = chartPanel.findViewById(R.id.btn__save);
     return new RoutingBottomMenuController(activity, chartPanel, timeElevationLine, transitTime, rulerTime, error,
                                            start, altitudeChart, time, altitudeDifference, timeVehicle, arrival,
                                            saveButton, headerAdapter, listener);
@@ -158,6 +161,7 @@ final class RoutingBottomMenuController
     mTimeRuler = rulerTime;
     mError = error;
     mStart = start;
+    mStartTextColors = start.getTextColors();
     mAltitudeChart = altitudeChart;
     mRouteElevationChartController = new RouteElevationChartController(mAltitudeChart);
     mRouteElevationChartController.setListener(new RouteElevationChartController.ElevationSelectionListener() {
@@ -224,7 +228,7 @@ final class RoutingBottomMenuController
       // Ignore the event if the back and start buttons are pressed at the same time.
       // https://github.com/organicmaps/organicmaps/issues/6628
       if (RoutingController.get().isPlanning())
-        mListener.onRoutingStart();
+        onStartClicked();
     });
     mTransitRecyclerView = altitudeChartFrame.findViewById(R.id.transit_recycler_view);
     mTransitAdapter = new TransitStepAdapter();
@@ -235,7 +239,14 @@ final class RoutingBottomMenuController
     // Clickable only for public transport; ruler routes reuse the tile without per-leg details.
     mTransitTime.setOnClickListener(v -> TransitDetailsActivity.start(mContext));
     mTransitTime.setClickable(false);
-    mHvvPanel = new HvvRoutingPanel(altitudeChartFrame.findViewById(R.id.hvv_routing_panel), this::onHvvPanelChanged);
+    mHvvPanel = new HvvRoutingPanel(altitudeChartFrame, this::onHvvPanelChanged);
+  }
+
+  private void onStartClicked()
+  {
+    // The button says something else while the HVV connections have nothing to start.
+    if (!RoutingController.get().isBuiltByTransitProvider() || !mHvvPanel.onStart())
+      mListener.onRoutingStart();
   }
 
   private void openSearchForRoutePick()
@@ -270,7 +281,8 @@ final class RoutingBottomMenuController
 
   void updateSaveButton()
   {
-    // A followed track has no editable route points for SaveRoute(). HVV connections are no route of the core's to save.
+    // A followed track has no editable route points for SaveRoute(). HVV connections are no route of the core's to
+    // save.
     final RoutingController controller = RoutingController.get();
     UiUtils.showIf(!controller.isFollowingTrack() && !controller.isBuiltByTransitProvider(), mSaveButton);
     setSaveButtonEnabled(controller.isBuilt() && !controller.isRouteSaved());
@@ -293,6 +305,7 @@ final class RoutingBottomMenuController
   {
     UiUtils.hide(mAltitudeChart, mTimeVehicle, mTimeElevationLine, mTransitTime, mTimeRuler, mTransitRecyclerView);
     mHvvPanel.hide();
+    updateStartText();
     notifyVisibilityChanged();
   }
 
@@ -321,6 +334,7 @@ final class RoutingBottomMenuController
   {
     if (RoutingController.get().isBuiltByTransitProvider() && RoutingController.get().isBuilt())
       setStartState(mHvvPanel.canStart() ? StartState.ENABLED : StartState.DISABLED);
+    updateStartText();
     notifyVisibilityChanged();
   }
 
@@ -404,7 +418,26 @@ final class RoutingBottomMenuController
     mStart.setBuildProgress(0);
     mStartState = state;
     mStart.setEnabled(state == StartState.ENABLED);
+    updateStartText();
     notifyVisibilityChanged();
+  }
+
+  // The button says what it does, and while a route is built, what the user waits for.
+  private void updateStartText()
+  {
+    final RoutingController controller = RoutingController.get();
+    final boolean isBuilding = mStartState == StartState.BUILDING;
+    final int text = isBuilding                                                    ? R.string.hvv_plan_searching
+                   : controller.isBuiltByTransitProvider() && controller.isBuilt() ? mHvvPanel.getStartText()
+                                                                                   : R.string.p2p_start;
+    if (mContext.getString(text).contentEquals(mStart.getText()))
+      return;
+    mStart.setText(text);
+    // The button can't be tapped then, but its text is there to be read.
+    if (isBuilding)
+      mStart.setTextColor(ThemeUtils.getColor(mContext, android.R.attr.textColorPrimary));
+    else
+      mStart.setTextColor(mStartTextColors);
   }
 
   void setBuildProgress(int progress)

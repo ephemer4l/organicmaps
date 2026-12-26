@@ -14,6 +14,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.StringRes;
 import androidx.core.content.ContextCompat;
 import app.organicmaps.R;
 import app.organicmaps.sdk.routing.RoutingController;
@@ -26,11 +27,13 @@ import java.util.List;
 
 /**
  * The connections in the public transport tab of route planning. They take the place of the app's own public
- * transport route. Tapping a connection draws it on the map, and tapping it again lists its legs. Start follows it.
- * Above them sit the time to travel at, how long the user stays at each stop on the way, and a switch that leaves out
- * the trains the Deutschlandticket doesn't cover. The switch only shows when Transitous answers. The menu of the time
- * also switches between planning with live data and planning offline. A search that can't reach the server goes by the
- * timetable on the phone, and tapping that searches again. A button lets the user go to the station by bicycle.
+ * transport route. The best one is picked already, and Start follows it. Tapping another one draws it on the map, and
+ * tapping it again lists its legs. How long the user stays at each stop on the way comes above them.
+ *
+ * <p>What can be changed shows once the sheet is pulled up: the time to travel at, a ride to the station by bicycle,
+ * and a switch that leaves out the trains the Deutschlandticket doesn't cover. The switch only shows when Transitous
+ * answers. The menu of the time also switches between planning with live data and planning offline. A search that can't
+ * reach the server goes by the timetable on the phone, and tapping that searches again.
  *
  * <p>Where the timetable on the phone can't plan a route offline, the app's own routing does. The panel then only says
  * why, and offers to plan with live data again.
@@ -38,9 +41,40 @@ import java.util.List;
 public final class HvvRoutingPanel implements HvvConnections.Listener
 {
   /** How often the "in 4 min" figures are brought up to date while the panel is on screen. */
-  private static final long TICK_MS = 30_000;
-  /** Following can start this long before the connection leaves. */
-  private static final long MAX_START_AHEAD_MS = 60 * 60_000L;
+  private static final long TICK_MS = 15_000;
+  /** The last connection of the night only matters once it leaves in less than this. */
+  private static final long LAST_NEAR_MS = 150 * 60_000L;
+  /** This many connections are enough to pick from. */
+  private static final int MAX_ROWS = 3;
+
+  /** What helps if there is no connection, and how the big button says it. */
+  private enum Remedy
+  {
+    STAY(R.string.hvv_plan_choose_stay),
+    LOGIN(R.string.hvv_plan_change_login),
+    OFFLINE(R.string.hvv_plan_without_internet),
+    AGAIN(R.string.hvv_plan_search_again);
+
+    @StringRes
+    final int mText;
+
+    Remedy(@StringRes int text)
+    {
+      mText = text;
+    }
+
+    @NonNull
+    static Remedy find()
+    {
+      final GtiException error = HvvConnections.getError();
+      if (HvvConnections.getUnclearStay() != null)
+        return STAY;
+      if (error != null && error.getKind() == GtiException.Kind.AUTH)
+        return LOGIN;
+      return error != null && error.getKind() == GtiException.Kind.NETWORK && !HvvConnections.isOffline() ? OFFLINE
+                                                                                                          : AGAIN;
+    }
+  }
 
   @NonNull
   private final View mFrame;
@@ -76,28 +110,34 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     @Override
     public void run()
     {
-      render();
       mHandler.postDelayed(this, TICK_MS);
+      // Nobody has to notice by themselves that the connection in front of them is gone.
+      if (HvvConnections.hasLeft() && mFrame.getWindowVisibility() == View.VISIBLE)
+        searchAgain();
+      else
+        render();
     }
   };
   private boolean mShown;
 
-  public HvvRoutingPanel(@NonNull View frame, @NonNull Runnable onChanged)
+  /** @param sheet the part of the sheet that has the connections and what can be changed about them. */
+  public HvvRoutingPanel(@NonNull View sheet, @NonNull Runnable onChanged)
   {
+    final View frame = sheet.findViewById(R.id.hvv_routing_panel);
     mFrame = frame;
     mOnChanged = onChanged;
     mStatus = frame.findViewById(R.id.hvv_routing_status);
     mStatusColors = mStatus.getTextColors();
     mStays = frame.findViewById(R.id.hvv_routing_stays);
     mRows = frame.findViewById(R.id.hvv_routing_rows);
-    mCredit = frame.findViewById(R.id.hvv_routing_credit);
-    mTime = frame.findViewById(R.id.hvv_routing_time);
-    mRegional = frame.findViewById(R.id.hvv_routing_regional);
-    mBike = frame.findViewById(R.id.hvv_routing_bike);
-    mBikeText = frame.findViewById(R.id.hvv_routing_bike_text);
-    mLast = frame.findViewById(R.id.hvv_routing_last);
-    mLastText = frame.findViewById(R.id.hvv_routing_last_text);
-    mRemind = frame.findViewById(R.id.hvv_routing_last_remind);
+    mCredit = sheet.findViewById(R.id.hvv_routing_credit);
+    mTime = sheet.findViewById(R.id.hvv_routing_time);
+    mRegional = sheet.findViewById(R.id.hvv_routing_regional);
+    mBike = sheet.findViewById(R.id.hvv_routing_bike);
+    mBikeText = sheet.findViewById(R.id.hvv_routing_bike_text);
+    mLast = sheet.findViewById(R.id.hvv_routing_last);
+    mLastText = sheet.findViewById(R.id.hvv_routing_last_text);
+    mRemind = sheet.findViewById(R.id.hvv_routing_last_remind);
     mTime.setOnClickListener(v -> chooseTime());
     mBike.setOnClickListener(v -> BikeOptions.choose(v.getContext(), this::searchAgain));
     mBikeText.setOnClickListener(v -> {
@@ -135,7 +175,7 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
       HvvConnections.addListener(this);
       mHandler.postDelayed(mTick, TICK_MS);
     }
-    UiUtils.show(mFrame);
+    UiUtils.show(mFrame, mTime);
     render();
   }
 
@@ -147,20 +187,43 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
       HvvConnections.removeListener(this);
       mHandler.removeCallbacks(mTick);
     }
-    UiUtils.hide(mFrame);
+    UiUtils.hide(mFrame, mTime, mRegional, mBike, mBikeText, mLast, mCredit);
+  }
+
+  /** Whether the big button does anything. It has nothing to do for a trip that nobody can be reminded of. */
+  public boolean canStart()
+  {
+    if (HvvConnections.isLoading())
+      return false;
+    return HvvConnections.getSelectedPlan() == null || !HvvConnections.isForLater() || HvvConnections.canRemind();
   }
 
   /**
-   * Whether there is a connection to start following. One that leaves more than an hour from now is only for looking
-   * at, since following it would keep the position on for all that time.
+   * What the big button does: it follows the picked connection, or reminds of it if that is hours away. If there is
+   * no connection, it helps to get one.
    */
-  public boolean canStart()
+  @StringRes
+  public int getStartText()
   {
-    final HvvPlan plan = HvvConnections.getSelectedPlan();
-    if (plan == null || HvvConnections.isLoading())
+    if (HvvConnections.isLoading())
+      return R.string.p2p_start;
+    if (HvvConnections.getSelectedPlan() == null)
+      return Remedy.find().mText;
+    if (!HvvConnections.isForLater() || !HvvConnections.canRemind())
+      return R.string.p2p_start;
+    return HvvConnections.isReminderSet(mFrame.getContext()) ? R.string.hvv_last_dont_remind : R.string.hvv_plan_remind;
+  }
+
+  /** Does what the big button says. @return false if that is to follow the picked connection, which is up to others. */
+  public boolean onStart()
+  {
+    if (HvvConnections.getSelectedPlan() == null)
+      help(Remedy.find());
+    else if (HvvConnections.isForLater())
+      HvvConnections.toggleReminder(mFrame.getContext());
+    else
       return false;
-    final long start = plan.mFirst.getStartMillis();
-    return start == GtiLeg.UNKNOWN_TIME || start - System.currentTimeMillis() <= MAX_START_AHEAD_MS;
+    return true;
   }
 
   /** Whether the route is planned offline but without the timetable. The panel tells why then. */
@@ -186,21 +249,27 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
       rebuild();
       return;
     }
-    final GtiException error = HvvConnections.getError();
-    final HvvTour.Stop unclear = HvvConnections.getUnclearStay();
     if (HvvConnections.isLoading())
       return;
-    if (unclear != null)
-      HvvStops.askPlannedStay(mFrame.getContext(), unclear);
-    else if (error != null && error.getKind() == GtiException.Kind.AUTH)
-      changeCredentials();
-    else if (error != null && error.getKind() == GtiException.Kind.NETWORK)
+    if (HvvConnections.getSelectedPlan() == null)
+      help(Remedy.find());
+    else if (HvvConnections.isWithoutServer())
+      searchAgain();
+  }
+
+  private void help(@NonNull Remedy remedy)
+  {
+    switch (remedy)
+    {
+    case STAY -> HvvStops.askPlannedStay(mFrame.getContext(), HvvConnections.getUnclearStay());
+    case LOGIN -> changeCredentials();
+    case OFFLINE ->
     {
       HvvConnections.setOffline(true);
       searchAgain();
     }
-    else if (error != null || isEmpty(HvvConnections.getPlans()) || HvvConnections.isWithoutServer())
-      searchAgain();
+    case AGAIN -> searchAgain();
+    }
   }
 
   /** Shows the login for the connections. A source has to know both of their ends, so the goal tells which one. */
@@ -322,13 +391,15 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
       setStatus(noneText(context), false);
     else if (HvvConnections.isWithoutServer())
       setStatus(context.getString(R.string.hvv_connections_without_server), false);
+    else if (HvvConnections.isForLater() && !HvvConnections.canRemind())
+      setStatus(context.getString(R.string.hvv_plan_too_early), false);
     else
       UiUtils.hide(mStatus);
 
     if (plans != null)
     {
       final int selected = HvvConnections.getSelected();
-      for (int i = 0; i < plans.size(); i++)
+      for (int i = 0; i < Math.min(MAX_ROWS, plans.size()); i++)
       {
         final int index = i;
         final boolean isExpanded = i == selected && HvvConnections.isExpanded();
@@ -360,13 +431,18 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     UiUtils.showIf(text != null, mBikeText);
   }
 
-  /** Tells about the last good connection of the night. Tapping it searches at its time, and the bell reminds of it. */
+  /**
+   * Tells about the last good connection of the night once it comes near. Tapping it searches at its time, and the
+   * bell reminds of it.
+   */
   private void renderLast(@NonNull Context context)
   {
     final HvvNight.Last last = HvvConnections.getLast();
     final HvvTour tour = HvvConnections.getTour();
-    UiUtils.showIf(last != null && tour != null, mLast);
-    if (last == null || tour == null)
+    final boolean isNear =
+        last != null && last.mRoute.getStartMillis() - HvvConnections.getTravelMillis() <= LAST_NEAR_MS;
+    UiUtils.showIf(isNear && tour != null, mLast);
+    if (!isNear || tour == null)
       return;
     String text = context.getString(R.string.hvv_last_good, HvvUi.formatTime(context, last.mRoute.getStartMillis()),
                                     HvvUi.formatTime(context, last.mRoute.getEndMillis()));
@@ -378,15 +454,15 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
       HvvConnections.setTime(last.mRoute.getStartMillis(), false);
       searchAgain();
     });
-    final boolean isSet = HvvLastReminder.isSet(context, last);
+    final boolean isSet = TripReminder.isSet(context, last);
     mRemind.setImageTintList(ColorStateList.valueOf(
         ThemeUtils.getColor(context, isSet ? androidx.appcompat.R.attr.colorAccent : R.attr.iconTint)));
     mRemind.setContentDescription(context.getString(isSet ? R.string.hvv_last_dont_remind : R.string.hvv_last_remind));
     mRemind.setOnClickListener(v -> {
       if (isSet)
-        HvvLastReminder.remove(context);
+        TripReminder.removeLast(context);
       else
-        HvvLastReminder.set(context, last, HvvConnections.getFromLat(), HvvConnections.getFromLon(), tour.getGoal());
+        TripReminder.set(context, last, HvvConnections.getFromLat(), HvvConnections.getFromLon(), tour.getGoal());
       render();
     });
   }
@@ -446,7 +522,7 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
 
   /** For example "Leave now", "Leave at 14:30 · offline" or "Arrive by Sat, 12 Dec, 9:00". */
   @NonNull
-  private static String timeText(@NonNull Context context)
+  static String timeText(@NonNull Context context)
   {
     final long time = HvvConnections.getTimeMillis();
     final String text;
@@ -473,13 +549,15 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
   @NonNull
   private static String errorText(@NonNull Context context, @NonNull GtiException error)
   {
-    switch (error.getKind())
+    final String message = error.getMessage();
+    return switch (error.getKind())
     {
-    case NO_ROUTE: return context.getString(R.string.hvv_connections_none);
-    case RATE_LIMIT: return context.getString(R.string.hvv_connections_error_rate);
-    case NETWORK: return context.getString(R.string.hvv_connections_error_offline);
-    default: return HvvUi.errorText(context, error);
-    }
+      case NO_ROUTE -> context.getString(R.string.hvv_connections_none);
+      case AUTH -> context.getString(R.string.hvv_connections_error_auth);
+      case RATE_LIMIT -> context.getString(R.string.hvv_connections_error_rate);
+      case NETWORK -> context.getString(R.string.hvv_connections_error_offline);
+      default -> context.getString(R.string.hvv_connections_error_server, message == null ? "?" : message);
+    };
   }
 
   private static boolean isEmpty(@Nullable List<HvvPlan> plans)

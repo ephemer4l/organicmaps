@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Where to? A search, the user's places as large buttons, what leaves near them, and their regular trips. -->
+<!-- Where to? A search, the user's places as large buttons, and what leaves near them. Their places and their regular
+     trips are changed here too, but only after a tap on "Edit". -->
 <LinearLayout
   xmlns:android="http://schemas.android.com/apk/res/android"
   xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -15,7 +16,6 @@
     android:layout_height="wrap_content">
 
     <LinearLayout
-      android:id="@+id/my_places_content"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
       android:orientation="vertical"
@@ -30,7 +30,6 @@
         android:layout_marginEnd="@dimen/margin_base"
         android:background="@drawable/hvv_search_field"
         android:drawablePadding="@dimen/margin_half_plus"
-        android:fontFamily="@string/robotoMedium"
         android:gravity="center_vertical"
         android:minHeight="56dp"
         android:paddingStart="@dimen/margin_base"
@@ -38,80 +37,144 @@
         android:text="@string/hvv_where_to"
         android:textAlignment="viewStart"
         android:textAppearance="@style/MwmTextAppearance.Body1"
+        android:textColor="?android:textColorSecondary"
         android:textSize="18sp"
         app:drawableStartCompat="@drawable/ic_search"
         app:drawableTint="?iconTint" />
 
-      <GridLayout
-        android:id="@+id/my_places_grid"
+      <!-- In place of the search while the places are changed. -->
+      <LinearLayout
+        android:id="@+id/my_places_head"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/margin_base"
+        android:paddingEnd="@dimen/margin_quarter"
+        android:visibility="gone">
+
+        <TextView
+          style="@style/MwmWidget.HvvSheetTitle"
+          android:text="@string/my_places" />
+
+        <TextView
+          android:id="@+id/my_places_done"
+          style="@style/MwmWidget.HvvTextButton"
+          android:text="@string/done"
+          android:textColor="?attr/colorAccent" />
+      </LinearLayout>
+
+      <!-- One row that can be pushed to the side, or all of them while they are changed. -->
+      <HorizontalScrollView
+        android:id="@+id/my_places_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/margin_base"
+        android:clipToPadding="false"
+        android:paddingStart="@dimen/margin_half"
+        android:paddingEnd="@dimen/margin_half"
+        android:scrollbars="none">
+
+        <GridLayout
+          android:id="@+id/my_places_grid"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          tools:columnCount="4" />
+      </HorizontalScrollView>
+
+      <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/margin_half"
-        android:paddingStart="@dimen/margin_half"
-        android:paddingEnd="@dimen/margin_half"
-        tools:columnCount="4" />
+        android:gravity="center_vertical"
+        android:minHeight="@dimen/height_block_base"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/margin_base"
+        android:paddingEnd="@dimen/margin_quarter">
+
+        <TextView
+          android:id="@+id/my_places_title"
+          style="@style/MwmWidget.HvvSheetTitle"
+          tools:text="@string/hvv_near_title" />
+
+        <TextView
+          android:id="@+id/my_places_edit"
+          style="@style/MwmWidget.HvvTextButton"
+          android:text="@string/my_places_edit"
+          android:textColor="?attr/colorAccent" />
+      </LinearLayout>
 
       <LinearLayout
-        android:id="@+id/hvv_near"
+        android:id="@+id/hvv_near_rows"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:divider="@drawable/hvv_divider"
+        android:dividerPadding="@dimen/margin_base"
+        android:orientation="vertical"
+        android:showDividers="beginning|middle" />
+
+      <LinearLayout
+        android:id="@+id/hvv_near_foot"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="@dimen/margin_double"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/margin_quarter"
+        android:paddingEnd="@dimen/margin_base">
+
+        <TextView
+          android:id="@+id/hvv_near_more"
+          style="@style/MwmWidget.HvvTextButton"
+          android:text="@string/hvv_near_more"
+          android:textColor="?attr/colorAccent" />
+
+        <TextView
+          android:id="@+id/hvv_near_credit"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:textAlignment="viewEnd"
+          android:textAppearance="@style/MwmTextAppearance.Body4"
+          tools:text="Data: HVV" />
+      </LinearLayout>
+
+      <LinearLayout
+        android:id="@+id/regular_trips"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:visibility="gone"
-        tools:visibility="visible">
-
-        <TextView
-          style="@style/MwmWidget.HvvSectionTitle"
-          android:text="@string/hvv_near_title" />
+        android:visibility="gone">
 
         <LinearLayout
-          android:id="@+id/hvv_near_rows"
+          android:id="@+id/regular_trips_list"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
           android:orientation="vertical" />
 
         <TextView
-          android:id="@+id/hvv_near_credit"
+          android:id="@+id/regular_trips_hint"
           android:layout_width="match_parent"
           android:layout_height="wrap_content"
           android:layout_marginStart="@dimen/margin_base"
+          android:layout_marginTop="@dimen/margin_quarter"
           android:layout_marginEnd="@dimen/margin_base"
-          android:textAlignment="viewStart"
-          android:textAppearance="@style/MwmTextAppearance.Body4"
-          tools:text="Data: HVV" />
+          android:text="@string/regular_trips_hint"
+          android:textAppearance="@style/MwmTextAppearance.Body3" />
+
+        <TextView
+          android:id="@+id/regular_trips_add"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:background="?clickableBackground"
+          android:gravity="center_vertical"
+          android:minHeight="@dimen/height_item_oneline"
+          android:paddingStart="@dimen/margin_base"
+          android:paddingEnd="@dimen/margin_base"
+          android:text="@string/regular_trip_add"
+          android:textAppearance="@style/MwmTextAppearance.Body2"
+          android:textColor="?colorAccent" />
       </LinearLayout>
-
-      <TextView
-        style="@style/MwmWidget.HvvSectionTitle"
-        android:text="@string/regular_trips" />
-
-      <LinearLayout
-        android:id="@+id/regular_trips_list"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical" />
-
-      <TextView
-        android:id="@+id/regular_trips_hint"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/margin_base"
-        android:layout_marginTop="@dimen/margin_quarter"
-        android:layout_marginEnd="@dimen/margin_base"
-        android:text="@string/regular_trips_hint"
-        android:textAppearance="@style/MwmTextAppearance.Body3" />
-
-      <TextView
-        android:id="@+id/regular_trips_add"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="?clickableBackground"
-        android:gravity="center_vertical"
-        android:minHeight="@dimen/height_item_oneline"
-        android:paddingStart="@dimen/margin_base"
-        android:paddingEnd="@dimen/margin_base"
-        android:text="@string/regular_trip_add"
-        android:textAppearance="@style/MwmTextAppearance.Body2"
-        android:textColor="?colorAccent" />
     </LinearLayout>
   </androidx.core.widget.NestedScrollView>
 </LinearLayout>

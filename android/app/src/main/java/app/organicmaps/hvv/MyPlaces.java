@@ -5,14 +5,14 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import androidx.annotation.ColorInt;
+import androidx.annotation.ColorRes;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.content.res.AppCompatResources;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.pm.ShortcutInfoCompat;
 import androidx.core.content.pm.ShortcutManagerCompat;
 import androidx.core.graphics.drawable.IconCompat;
@@ -207,9 +207,9 @@ final class MyPlaces
     final int size = Math.round(108 * density);
     final int margin = Math.round(38 * density);
     final Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-    bitmap.eraseColor(icon.mColor);
+    bitmap.eraseColor(ContextCompat.getColor(context, icon.mColor));
     final Drawable image = Objects.requireNonNull(AppCompatResources.getDrawable(context, icon.mImage)).mutate();
-    image.setTint(Color.WHITE);
+    image.setTint(ContextCompat.getColor(context, R.color.place_drawing));
     image.setBounds(margin, margin, size - margin, size - margin);
     image.draw(new Canvas(bitmap));
     return bitmap;
@@ -217,11 +217,11 @@ final class MyPlaces
 
   /** The round background of an icon. */
   @NonNull
-  static Drawable circle(@ColorInt int color)
+  static Drawable circle(@NonNull Context context, @ColorRes int color)
   {
     final GradientDrawable circle = new GradientDrawable();
     circle.setShape(GradientDrawable.OVAL);
-    circle.setColor(color);
+    circle.setColor(ContextCompat.getColor(context, color));
     return circle;
   }
 

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Where the planned way leads, and the way to everything that can be changed about it. -->
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:id="@+id/hvv_plan_line"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:background="?clickableBackground"
+  android:gravity="center_vertical"
+  android:minHeight="@dimen/height_block_base"
+  android:orientation="horizontal"
+  android:paddingStart="@dimen/margin_base"
+  android:paddingTop="@dimen/margin_quarter"
+  android:paddingEnd="@dimen/margin_base"
+  android:paddingBottom="@dimen/margin_quarter">
+
+  <TextView
+    android:id="@+id/hvv_plan_text"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_marginEnd="@dimen/margin_base"
+    android:layout_weight="1"
+    android:ellipsize="end"
+    android:maxLines="2"
+    android:textAlignment="viewStart"
+    android:textAppearance="@style/MwmTextAppearance.Body3"
+    tools:text="To Home · leave at 18:00" />
+
+  <TextView
+    android:id="@+id/hvv_plan_change"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:fontFamily="@string/robotoMedium"
+    android:text="@string/hvv_plan_change"
+    android:textAppearance="@style/MwmTextAppearance.Body2"
+    android:textColor="?attr/colorAccent" />
+</LinearLayout>

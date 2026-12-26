@@ -1,6 +1,6 @@
 package app.organicmaps.hvv;
 
-import androidx.annotation.ColorInt;
+import androidx.annotation.ColorRes;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -15,22 +15,25 @@ final class MyPlace
 {
   enum Icon
   {
-    HOME("home", R.string.my_place_home, R.drawable.ic_place_home, 0xFF1565C0),
-    WORK("work", R.string.my_place_work, R.drawable.ic_place_work, 0xFF5D4037),
-    UNIVERSITY("university", R.string.my_place_university, R.drawable.ic_place_university, 0xFF4527A0),
-    MARKET("market", R.string.my_place_market, app.organicmaps.sdk.R.drawable.ic_bookmark_shop, 0xFF2E7D32),
-    GYM("gym", R.string.my_place_gym, R.drawable.ic_place_gym, 0xFFC62828),
-    FRIENDS("friends", R.string.my_place_friends, R.drawable.ic_place_friends, 0xFF00838F),
-    FAMILY("family", R.string.my_place_family, R.drawable.ic_place_family, 0xFFAD1457),
-    CAFE("cafe", R.string.my_place_cafe, app.organicmaps.sdk.R.drawable.ic_bookmark_cafe, 0xFF6D4C41),
-    RESTAURANT("restaurant", R.string.my_place_restaurant, app.organicmaps.sdk.R.drawable.ic_bookmark_food, 0xFFBF360C),
-    DOCTOR("doctor", R.string.my_place_doctor, app.organicmaps.sdk.R.drawable.ic_bookmark_medicine, 0xFFD32F2F),
-    LIBRARY("library", R.string.my_place_library, R.drawable.ic_place_library, 0xFF37474F),
-    PARK("park", R.string.my_place_park, app.organicmaps.sdk.R.drawable.ic_bookmark_park, 0xFF33691E),
-    POOL("pool", R.string.my_place_pool, app.organicmaps.sdk.R.drawable.ic_bookmark_swim, 0xFF0277BD),
-    MUSIC("music", R.string.my_place_music, R.drawable.ic_place_music, 0xFF6A1B9A),
-    STATION("station", R.string.my_place_station, app.organicmaps.sdk.R.drawable.ic_bookmark_transport, 0xFF283593),
-    STAR("star", R.string.my_place_star, R.drawable.ic_place_star, 0xFFE65100);
+    HOME("home", R.string.my_place_home, R.drawable.ic_place_home, R.color.place_home),
+    WORK("work", R.string.my_place_work, R.drawable.ic_place_work, R.color.place_work),
+    UNIVERSITY("university", R.string.my_place_university, R.drawable.ic_place_university, R.color.place_university),
+    MARKET("market", R.string.my_place_market, app.organicmaps.sdk.R.drawable.ic_bookmark_shop, R.color.place_market),
+    GYM("gym", R.string.my_place_gym, R.drawable.ic_place_gym, R.color.place_gym),
+    FRIENDS("friends", R.string.my_place_friends, R.drawable.ic_place_friends, R.color.place_friends),
+    FAMILY("family", R.string.my_place_family, R.drawable.ic_place_family, R.color.place_family),
+    CAFE("cafe", R.string.my_place_cafe, app.organicmaps.sdk.R.drawable.ic_bookmark_cafe, R.color.place_cafe),
+    RESTAURANT("restaurant", R.string.my_place_restaurant, app.organicmaps.sdk.R.drawable.ic_bookmark_food,
+               R.color.place_restaurant),
+    DOCTOR("doctor", R.string.my_place_doctor, app.organicmaps.sdk.R.drawable.ic_bookmark_medicine,
+           R.color.place_doctor),
+    LIBRARY("library", R.string.my_place_library, R.drawable.ic_place_library, R.color.place_library),
+    PARK("park", R.string.my_place_park, app.organicmaps.sdk.R.drawable.ic_bookmark_park, R.color.place_park),
+    POOL("pool", R.string.my_place_pool, app.organicmaps.sdk.R.drawable.ic_bookmark_swim, R.color.place_pool),
+    MUSIC("music", R.string.my_place_music, R.drawable.ic_place_music, R.color.place_music),
+    STATION("station", R.string.my_place_station, app.organicmaps.sdk.R.drawable.ic_bookmark_transport,
+            R.color.place_station),
+    STAR("star", R.string.my_place_star, R.drawable.ic_place_star, R.color.place_star);
 
     /** What the place is stored with. */
     @NonNull
@@ -40,10 +43,10 @@ final class MyPlace
     final int mName;
     @DrawableRes
     final int mImage;
-    @ColorInt
+    @ColorRes
     final int mColor;
 
-    Icon(@NonNull String key, @StringRes int name, @DrawableRes int image, @ColorInt int color)
+    Icon(@NonNull String key, @StringRes int name, @DrawableRes int image, @ColorRes int color)
     {
       mKey = key;
       mName = name;

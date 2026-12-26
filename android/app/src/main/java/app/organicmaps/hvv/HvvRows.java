@@ -2,16 +2,12 @@ package app.organicmaps.hvv;
 
 import android.content.Context;
 import android.graphics.Paint;
-import android.graphics.Typeface;
-import android.text.SpannableString;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.format.DateUtils;
 import android.text.method.LinkMovementMethod;
 import android.text.style.ForegroundColorSpan;
-import android.text.style.StyleSpan;
-import android.text.style.TextAppearanceSpan;
 import android.text.util.Linkify;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -41,7 +37,7 @@ final class HvvRows
   /** A connection that leaves later than this gets its time alone. */
   private static final long MAX_LEAVE_IN_MINUTES = 60;
   private static final String SEPARATOR = " · ";
-  /** How strongly the row of the current step or the picked connection is tinted with the accent color. */
+  /** How strongly the row of the current step is tinted with the accent color. */
   private static final int HIGHLIGHT_ALPHA = 0x2E;
   /** A ride's row names this many of its notices. Tapping them shows all. */
   private static final int MAX_NOTICES = 3;
@@ -54,7 +50,8 @@ final class HvvRows
   private HvvRows() {}
 
   /**
-   * A row for one connection: the line badges, the times, how soon to set off and a sign if a ride is disrupted.
+   * A row for one connection: its lines, when the user is there, how soon they set off, and a sign if a ride is
+   * disrupted. All of it fits into one line, unless there are many changes.
    *
    * @param selected whether the connection is the one on the map. Its row is tinted.
    * @param expanded whether its legs are listed under it. The chevron shows it.
@@ -66,10 +63,9 @@ final class HvvRows
     final Context context = parent.getContext();
     final LayoutInflater inflater = LayoutInflater.from(context);
     final View row = inflater.inflate(R.layout.hvv_connection_row, parent, false);
-    final LinearLayout badges = row.findViewById(R.id.hvv_connection_badges);
+    final ViewGroup parts = row.findViewById(R.id.hvv_connection_line);
     final TextView summary = row.findViewById(R.id.hvv_connection_summary);
     final TextView leave = row.findViewById(R.id.hvv_connection_leave);
-    final TextView delay = row.findViewById(R.id.hvv_connection_delay);
     final ImageView chevron = row.findViewById(R.id.hvv_connection_chevron);
 
     final List<GtiLeg> rides = route.getRides();
@@ -79,9 +75,9 @@ final class HvvRows
       final String line = ride.getLine();
       if (line == null)
         continue;
-      final TextView badge = (TextView) inflater.inflate(R.layout.hvv_line_badge, badges, false);
+      final TextView badge = (TextView) inflater.inflate(R.layout.hvv_line_badge, parts, false);
       HvvUi.styleBadge(badge, line, HvvUi.colorOf(ride, line));
-      badges.addView(badge);
+      parts.addView(badge, parts.indexOfChild(summary));
     }
     // The sources suggest a connection on foot only when the place is close by.
     final ImageView walk = row.findViewById(R.id.hvv_connection_walk);
@@ -91,6 +87,7 @@ final class HvvRows
     UiUtils.showIf(rides.isEmpty() || isByBike, walk);
 
     summary.setText(summaryText(context, plan));
+    alignParts(parts);
     if (route.isCancelled())
     {
       leave.setText(R.string.hvv_departures_cancelled);
@@ -99,10 +96,6 @@ final class HvvRows
     else
       UiUtils.setTextAndHideIfEmpty(leave, leaveText(context, route.getStartMillis()));
 
-    final int delayMinutes = rides.isEmpty() ? 0 : rides.get(0).getDepartureDelayMinutes();
-    if (delayMinutes > 0 && !route.isCancelled())
-      UiUtils.setTextAndShow(delay, context.getString(R.string.hvv_departures_delay, delayMinutes));
-
     boolean disrupted = false;
     for (GtiLeg ride : rides)
       disrupted |= !ride.getNotices().isEmpty();
@@ -110,9 +103,23 @@ final class HvvRows
 
     chevron.setImageResource(expanded ? R.drawable.ic_expand_less : R.drawable.ic_expand_more);
     UiUtils.showIf(selected, chevron);
-    if (selected)
-      highlight(row);
+    row.setSelected(selected);
     return row;
+  }
+
+  /** Makes the picture, the badges and the text of a row equally high, whatever the size of the letters is. */
+  private static void alignParts(@NonNull ViewGroup parts)
+  {
+    int height = 0;
+    for (int i = 0; i < parts.getChildCount(); i++)
+    {
+      final View part = parts.getChildAt(i);
+      part.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+      if (part.getVisibility() != View.GONE)
+        height = Math.max(height, part.getMeasuredHeight());
+    }
+    for (int i = 0; i < parts.getChildCount(); i++)
+      parts.getChildAt(i).getLayoutParams().height = height;
   }
 
   /**
@@ -359,7 +366,7 @@ final class HvvRows
     }
   }
 
-  /** Tints the row of the picked connection or of the step the user is at with the accent color. */
+  /** Tints the row of the step the user is at with the accent color. */
   static void highlight(@NonNull View row)
   {
     final int accent = ContextCompat.getColor(row.getContext(), R.color.base_accent);
@@ -384,62 +391,29 @@ final class HvvRows
     }
   }
 
-  /**
-   * For example "14:39 – 15:06 · 27 min · 1 change", and where it ends if the way from a stop on isn't known yet. The
-   * times stand out.
-   */
+  /** For example "there at 15:06", and where that is if the way from a stop on isn't known yet. */
   @NonNull
-  private static CharSequence summaryText(@NonNull Context context, @NonNull HvvPlan plan)
+  private static String summaryText(@NonNull Context context, @NonNull HvvPlan plan)
   {
-    final GtiRoute route = plan.getWhole();
-    final List<CharSequence> parts = new ArrayList<>();
-    final long start = route.getStartMillis();
-    final long end = route.getEndMillis();
-    if (start != GtiLeg.UNKNOWN_TIME && end != GtiLeg.UNKNOWN_TIME)
-    {
-      final SpannableString times = new SpannableString(context.getString(
-          R.string.hvv_connections_times, HvvUi.formatTime(context, start), HvvUi.formatTime(context, end)));
-      times.setSpan(new TextAppearanceSpan(context, R.style.MwmTextAppearance_Body2_Primary), 0, times.length(),
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-      times.setSpan(new StyleSpan(Typeface.BOLD), 0, times.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-      parts.add(times);
-    }
-    final int duration = route.getDurationMinutes();
-    if (duration >= 0)
-      parts.add(context.getString(R.string.hvv_departures_minutes, duration));
-    final int changes = plan.getChanges();
-    if (!route.getRides().isEmpty())
-    {
-      parts.add(changes == 0
-                    ? context.getString(R.string.hvv_connections_direct)
-                    : context.getResources().getQuantityString(R.plurals.hvv_connections_changes, changes, changes));
-    }
+    final long end = plan.getWhole().getEndMillis();
     final TransitSource.Destination openEnd = plan.getOpenEnd();
-    if (openEnd != null)
-      parts.add(context.getString(R.string.hvv_leg_to, openEnd.mName));
-    final SpannableStringBuilder text = new SpannableStringBuilder();
-    for (CharSequence part : parts)
-      text.append(text.length() == 0 ? "" : SEPARATOR).append(part);
-    return text;
+    return HvvTripText.join(
+        end == GtiLeg.UNKNOWN_TIME ? "" : context.getString(R.string.hvv_there_at, HvvUi.formatTime(context, end)),
+        openEnd == null ? "" : context.getString(R.string.hvv_leg_to, openEnd.mName));
   }
 
-  /**
-   * How soon to set off, such as "in 4 min", or the day for a connection on another day. A connection that has
-   * already left, or leaves later today than the next hour, gets nothing: its time says enough.
-   */
+  /** How soon to set off, such as "in 4 min", or when if that is further away or has passed. */
   @NonNull
   private static String leaveText(@NonNull Context context, long startMillis)
   {
     if (startMillis == GtiLeg.UNKNOWN_TIME)
       return "";
-    final long untilStart = startMillis - System.currentTimeMillis();
-    if (untilStart < -DEPARTED_SLACK_MS)
-      return "";
     if (!DateUtils.isToday(startMillis))
-      return HvvUi.formatDay(context, startMillis);
+      return HvvUi.formatTimeAndDay(context, startMillis);
+    final long untilStart = startMillis - System.currentTimeMillis();
     final long minutes = untilStart / 60_000;
-    if (minutes > MAX_LEAVE_IN_MINUTES)
-      return "";
+    if (untilStart < -DEPARTED_SLACK_MS || minutes > MAX_LEAVE_IN_MINUTES)
+      return HvvUi.formatTime(context, startMillis);
     return minutes <= 0 ? context.getString(R.string.hvv_departures_now)
                         : context.getString(R.string.hvv_connections_leave_in, (int) minutes);
   }

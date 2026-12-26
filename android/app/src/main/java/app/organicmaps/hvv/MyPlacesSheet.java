@@ -1,12 +1,12 @@
 package app.organicmaps.hvv;
 
 import android.content.Context;
-import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.text.TextUtils;
+import android.util.DisplayMetrics;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -14,11 +14,12 @@ import android.widget.CompoundButton;
 import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
-import androidx.annotation.ColorInt;
+import androidx.annotation.ColorRes;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
+import androidx.core.content.ContextCompat;
 import app.organicmaps.MwmActivity;
 import app.organicmaps.MwmApplication;
 import app.organicmaps.R;
@@ -39,14 +40,19 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Where to? A search, the user's places as large buttons, what leaves from the stations near them, and their regular
- * trips. A tap on any of it plans the way there.
+ * Where to? A search, the user's places as large buttons, and what leaves from the stations near them. A tap on any of
+ * it plans the way there. The places and the regular trips are changed here too, but only after a tap on "Edit".
  */
 public final class MyPlacesSheet extends BottomSheetDialogFragment
 {
   static final String TAG = "MY_PLACES_SHEET_TAG";
   private static final int MIN_COLUMNS = 4;
   private static final int COLUMN_DP = 90;
+  private static final int MAX_CELL_DP = 120;
+  /** Half of another place shows that there are more of them. */
+  private static final float PART_OF_NEXT = 0.5f;
+  /** This many departures say enough for most trips. A button shows more. */
+  private static final int FEW_ROWS = 3;
   private static final float EMPTY_ALPHA = 0.45f;
   /** How long to wait for the position before looking for departures again. */
   private static final long RETRY_MS = 2_000;
@@ -54,28 +60,16 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
   private static final long PAUSE_MS = 1_000;
 
   private static final ExecutorService sExecutor = Executors.newSingleThreadExecutor();
-  @ColorInt
-  private static final int BIKE_COLOR = 0xFF00695C;
-  /** For the buttons that aren't places. */
-  @ColorInt
-  private static final int OTHER_COLOR = 0xFF757575;
 
   @Nullable
   private GridLayout mPlaces;
-  @Nullable
-  private View mNear;
-  @Nullable
-  private ViewGroup mNearRows;
-  @Nullable
-  private TextView mNearCredit;
-  @Nullable
-  private ViewGroup mTrips;
-  @Nullable
-  private View mAddTrip;
-  @Nullable
-  private View mTripsHint;
-  /** Whether a tap on a place changes it. */
+  /** Whether a tap on a place changes it. The regular trips are there then too. */
   private boolean mIsEditing;
+  @NonNull
+  private List<NearbyDepartures.Row> mNear = new ArrayList<>();
+  @NonNull
+  private String mNearCredit = "";
+  private boolean mIsAllShown;
   private final Handler mHandler = new Handler(Looper.getMainLooper());
   private final Runnable mRefresh = this::loadNear;
   /** Grows with every request, so that nobody goes on with an old one. */
@@ -99,13 +93,13 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
       dismiss();
       MyPlacesUi.searchGoal(activity);
     });
-    mNear = view.findViewById(R.id.hvv_near);
-    mNearRows = view.findViewById(R.id.hvv_near_rows);
-    mNearCredit = view.findViewById(R.id.hvv_near_credit);
-    mTrips = view.findViewById(R.id.regular_trips_list);
-    mAddTrip = view.findViewById(R.id.regular_trips_add);
-    mTripsHint = view.findViewById(R.id.regular_trips_hint);
-    RegularTrips.setListener(this::renderTrips);
+    view.findViewById(R.id.my_places_edit).setOnClickListener(v -> edit(true));
+    view.findViewById(R.id.my_places_done).setOnClickListener(v -> edit(false));
+    view.findViewById(R.id.hvv_near_more).setOnClickListener(v -> {
+      mIsAllShown = true;
+      render();
+    });
+    RegularTrips.setListener(this::render);
     render();
   }
 
@@ -134,12 +128,12 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
     super.onDestroyView();
     RegularTrips.setListener(null);
     mPlaces = null;
-    mNear = null;
-    mNearRows = null;
-    mNearCredit = null;
-    mTrips = null;
-    mAddTrip = null;
-    mTripsHint = null;
+  }
+
+  private void edit(boolean isEditing)
+  {
+    mIsEditing = isEditing;
+    render();
   }
 
   private void render()
@@ -147,33 +141,59 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
     if (mPlaces == null || !isAdded())
       return;
     final MwmActivity activity = (MwmActivity) requireActivity();
-    mPlaces.removeAllViews();
-    mPlaces.setColumnCount(Math.max(MIN_COLUMNS, getResources().getConfiguration().screenWidthDp / COLUMN_DP));
+    final View view = requireView();
+    final boolean hasPlaces = !MyPlaces.get(activity).isEmpty();
+    mIsEditing &= hasPlaces;
+    renderPlaces(activity, mPlaces);
+
+    UiUtils.showIf(mIsEditing, view, R.id.my_places_head, R.id.regular_trips);
+    UiUtils.showIf(!mIsEditing, view, R.id.my_places_search);
+    UiUtils.showIf(!mIsEditing && hasPlaces, view, R.id.my_places_edit);
+    ((TextView) view.findViewById(R.id.my_places_title))
+        .setText(mIsEditing        ? R.string.regular_trips
+                 : mNear.isEmpty() ? R.string.my_places
+                                   : R.string.hvv_near_title);
+    if (mIsEditing)
+      renderTrips(activity, view);
+    renderNear(view);
+  }
+
+  private void renderPlaces(@NonNull MwmActivity activity, @NonNull GridLayout grid)
+  {
+    grid.removeAllViews();
     final List<MyPlace> places = MyPlaces.get(activity);
-    mIsEditing &= !places.isEmpty();
     for (MyPlace place : places)
     {
-      final View item = addItem(place.mIcon.mImage, place.mIcon.mColor, place.mName);
+      final View item = addItem(grid, place.mIcon.mImage, place.mIcon.mColor, R.color.place_drawing, place.mName);
       setActions(item, () -> MyPlacesUi.routeTo(place), () -> MyPlaceDialog.edit(activity, place, this::render));
     }
-    addBike(activity);
+    addBike(activity, grid);
     if (places.isEmpty())
     {
-      addSuggestion(activity, MyPlace.Icon.HOME);
-      addSuggestion(activity, MyPlace.Icon.WORK);
+      addSuggestion(activity, grid, MyPlace.Icon.HOME);
+      addSuggestion(activity, grid, MyPlace.Icon.WORK);
     }
-    final View add = addItem(R.drawable.ic_plus, OTHER_COLOR, getString(R.string.my_place_add));
+    final View add = addItem(grid, R.drawable.ic_plus, R.color.place_other, R.color.place_other_drawing,
+                             getString(R.string.my_place_add));
     add.setOnClickListener(v -> add(activity, places.isEmpty() ? MyPlace.Icon.HOME : MyPlace.Icon.STAR));
-    if (!places.isEmpty())
-    {
-      final View edit = addItem(mIsEditing ? R.drawable.ic_check : R.drawable.ic_edit, OTHER_COLOR,
-                                getString(mIsEditing ? R.string.my_places_done : R.string.my_places_edit));
-      edit.setOnClickListener(v -> {
-        mIsEditing = !mIsEditing;
-        render();
-      });
-    }
-    renderTrips();
+    fit(grid);
+  }
+
+  /** Puts the places into one row, or into several while they are changed, and gives each of them its width. */
+  private void fit(@NonNull GridLayout grid)
+  {
+    final DisplayMetrics metrics = getResources().getDisplayMetrics();
+    final View sheet = requireView();
+    final int width = (sheet.getWidth() == 0 ? metrics.widthPixels : sheet.getWidth())
+                    - 2 * getResources().getDimensionPixelSize(R.dimen.margin_half);
+    final int columns = Math.max(MIN_COLUMNS, Math.round(width / metrics.density / COLUMN_DP));
+    final int count = grid.getChildCount();
+    final float cells = mIsEditing ? columns : count > columns ? columns + PART_OF_NEXT : count;
+    grid.setColumnCount(mIsEditing ? columns : count);
+    for (int i = 0; i < count; i++)
+      grid.getChildAt(i).getLayoutParams().width =
+          Math.round(mIsEditing ? width / cells : Math.min(width / cells, MAX_CELL_DP * metrics.density));
+    grid.requestLayout();
   }
 
   /** A tap goes to a place, and holding it changes it. While the places are changed, a tap does that too. */
@@ -196,12 +216,13 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
   }
 
   /** The bicycle that is locked somewhere. Its button leads there. */
-  private void addBike(@NonNull MwmActivity activity)
+  private void addBike(@NonNull MwmActivity activity, @NonNull GridLayout grid)
   {
     final LockedBike bike = LockedBike.get(activity);
     if (bike == null)
       return;
-    final View item = addItem(HvvRows.BIKE_ICON, BIKE_COLOR, getString(R.string.hvv_bike_title));
+    final View item = addItem(grid, HvvRows.BIKE_ICON, R.color.place_bicycle, R.color.place_drawing,
+                              getString(R.string.hvv_bike_title));
     final MyPlace place =
         new MyPlace(MyPlaces.newId(), bike.getTitle(activity), MyPlace.Icon.STAR, bike.mLat, bike.mLon, "");
     setActions(item, () -> MyPlacesUi.routeTo(place), () -> BikeOptions.show(activity, bike, this::render));
@@ -211,7 +232,7 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
   private void loadNear()
   {
     mHandler.removeCallbacks(mRefresh);
-    if (mNear == null || !isAdded())
+    if (mPlaces == null || !isAdded())
       return;
     final Context context = requireContext().getApplicationContext();
     final MapObject here = MwmApplication.from(context).getLocationHelper().getMyPosition();
@@ -224,7 +245,7 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
     final double lon = here.getLon();
     final TransitSource source = TransitSource.forPlace(context, lat, lon);
     mHandler.postDelayed(mRefresh, source.getRefreshIntervalMs());
-    final boolean isFirst = !UiUtils.isVisible(mNear);
+    final boolean isFirst = mNear.isEmpty();
     final int generation = ++mGeneration;
     sExecutor.execute(() -> {
       final List<NearbyDepartures.Stop> stops = NearbyDepartures.findStops(context, lat, lon);
@@ -250,12 +271,12 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
   private void showNear(int generation, @NonNull List<NearbyDepartures.Stop> stops, @NonNull List<StopBoard> boards)
   {
     final List<StopBoard> shown = new ArrayList<>(boards);
-    UiThread.run(() -> renderNear(generation, stops, shown));
+    UiThread.run(() -> takeNear(generation, stops, shown));
   }
 
-  private void renderNear(int generation, @NonNull List<NearbyDepartures.Stop> stops, @NonNull List<StopBoard> boards)
+  private void takeNear(int generation, @NonNull List<NearbyDepartures.Stop> stops, @NonNull List<StopBoard> boards)
   {
-    if (generation != mGeneration || mNear == null || mNearRows == null || mNearCredit == null)
+    if (generation != mGeneration || !isAdded())
       return;
     final List<List<GtiDeparture>> departures = new ArrayList<>();
     final Set<String> credits = new LinkedHashSet<>();
@@ -264,12 +285,22 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
       departures.add(board.mDepartures);
       credits.add(board.mSource.getCreditName());
     }
-    final List<NearbyDepartures.Row> rows = NearbyDepartures.toRows(stops, departures);
-    mNearRows.removeAllViews();
-    for (NearbyDepartures.Row row : rows)
-      mNearRows.addView(nearRow(mNearRows, row));
-    mNearCredit.setText(getString(R.string.hvv_data_credit, TextUtils.join(", ", credits)));
-    UiUtils.showIf(!rows.isEmpty(), mNear);
+    mNear = NearbyDepartures.toRows(stops, departures);
+    mNearCredit = getString(R.string.hvv_data_credit, TextUtils.join(", ", credits));
+    render();
+  }
+
+  private void renderNear(@NonNull View view)
+  {
+    final boolean isShown = !mIsEditing && !mNear.isEmpty();
+    final int count = mIsAllShown ? mNear.size() : Math.min(FEW_ROWS, mNear.size());
+    final ViewGroup rows = view.findViewById(R.id.hvv_near_rows);
+    rows.removeAllViews();
+    for (NearbyDepartures.Row row : mNear.subList(0, count))
+      rows.addView(nearRow(rows, row));
+    ((TextView) view.findViewById(R.id.hvv_near_credit)).setText(mNearCredit);
+    UiUtils.showIf(isShown, view, R.id.hvv_near_rows, R.id.hvv_near_foot);
+    UiUtils.visibleIf(count < mNear.size(), view.findViewById(R.id.hvv_near_more));
   }
 
   @NonNull
@@ -277,12 +308,12 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
   {
     final GtiDeparture departure = row.mNext;
     final GtiStation station = row.mStop.mStation;
-    String detail = getString(R.string.hvv_near_stop, station.getName(), row.mStop.mWalkMinutes);
-    if (!row.mLater.isEmpty())
-      detail = HvvTripText.join(detail, getString(R.string.hvv_near_later, TextUtils.join(", ", row.mLater)));
+    final String detail = getString(R.string.hvv_near_stop, station.getName(), row.mStop.mWalkMinutes);
     final int color = departure.getColor() != 0 ? departure.getColor()
                                                 : HvvUi.lineColor(departure.getLine(), departure.getSimpleType());
     final View view = HvvRows.departureRow(parent, departure, color, detail);
+    // The minutes are the real ones already.
+    UiUtils.hide(view.findViewById(R.id.hvv_delay));
     view.setBackgroundResource(ThemeUtils.getResource(parent.getContext(), R.attr.clickableBackground));
     view.setOnClickListener(v -> {
       dismiss();
@@ -292,19 +323,18 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
     return view;
   }
 
-  private void renderTrips()
+  private void renderTrips(@NonNull MwmActivity activity, @NonNull View view)
   {
-    if (mTrips == null || mAddTrip == null || mTripsHint == null || !isAdded())
-      return;
-    final MwmActivity activity = (MwmActivity) requireActivity();
-    mTrips.removeAllViews();
+    final ViewGroup trips = view.findViewById(R.id.regular_trips_list);
+    trips.removeAllViews();
     for (RegularTrip trip : RegularTrips.get(activity))
-      addTrip(activity, trip, mTrips);
+      addTrip(activity, trip, trips);
     // A trip goes from one place to another.
     final boolean canAdd = MyPlaces.get(activity).size() >= 2;
-    UiUtils.showIf(canAdd, mAddTrip);
-    UiUtils.showIf(!canAdd, mTripsHint);
-    mAddTrip.setOnClickListener(v -> RegularTripDialog.show(activity, null));
+    final View add = view.findViewById(R.id.regular_trips_add);
+    UiUtils.showIf(canAdd, add);
+    UiUtils.showIf(!canAdd, view.findViewById(R.id.regular_trips_hint));
+    add.setOnClickListener(v -> RegularTripDialog.show(activity, null));
   }
 
   private void addTrip(@NonNull MwmActivity activity, @NonNull RegularTrip trip, @NonNull ViewGroup list)
@@ -314,9 +344,7 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
     if (from == null || to == null)
       return;
     final View item = getLayoutInflater().inflate(R.layout.regular_trip_item, list, false);
-    ((TextView) item.findViewById(R.id.regular_trip_title))
-        .setText(trip.mOnce == null ? getString(R.string.regular_trip_from_to, from.mName, to.mName)
-                                    : getString(R.string.regular_trip_last_to, to.mName));
+    ((TextView) item.findViewById(R.id.regular_trip_title)).setText(titleOf(trip, from, to));
     ((TextView) item.findViewById(R.id.regular_trip_detail)).setText(detailOf(activity, trip));
     final CompoundButton isOn = item.findViewById(R.id.regular_trip_on);
     isOn.setChecked(trip.mIsOn);
@@ -329,6 +357,15 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
     if (trip.mOnce == null)
       item.setOnClickListener(v -> RegularTripDialog.show(activity, trip));
     list.addView(item);
+  }
+
+  /** Where a trip goes. One that is only made once begins at a place without a name. */
+  @NonNull
+  private String titleOf(@NonNull RegularTrip trip, @NonNull MyPlace from, @NonNull MyPlace to)
+  {
+    if (trip.mOnce == null)
+      return getString(R.string.regular_trip_from_to, from.mName, to.mName);
+    return getString(TripReminder.isLast(trip) ? R.string.regular_trip_last_to : R.string.hvv_plan_to, to.mName);
   }
 
   /** For example "Mon, Tue, Wed, there by 9:00", and when to leave the next time. */
@@ -352,9 +389,9 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
   }
 
   /** A place that most people have, but this user not yet. */
-  private void addSuggestion(@NonNull MwmActivity activity, @NonNull MyPlace.Icon icon)
+  private void addSuggestion(@NonNull MwmActivity activity, @NonNull GridLayout grid, @NonNull MyPlace.Icon icon)
   {
-    final View item = addItem(icon.mImage, icon.mColor, getString(icon.mName));
+    final View item = addItem(grid, icon.mImage, icon.mColor, R.color.place_drawing, getString(icon.mName));
     item.setAlpha(EMPTY_ALPHA);
     item.setOnClickListener(v -> add(activity, icon));
   }
@@ -366,16 +403,16 @@ public final class MyPlacesSheet extends BottomSheetDialogFragment
   }
 
   @NonNull
-  private View addItem(@DrawableRes int image, @ColorInt int color, @NonNull String name)
+  private View addItem(@NonNull GridLayout grid, @DrawableRes int image, @ColorRes int color, @ColorRes int drawing,
+                       @NonNull String name)
   {
-    final View item = getLayoutInflater().inflate(R.layout.my_place_item, mPlaces, false);
+    final View item = getLayoutInflater().inflate(R.layout.my_place_item, grid, false);
     final ImageView icon = item.findViewById(R.id.my_place_image);
     icon.setImageResource(image);
-    icon.setColorFilter(Color.WHITE);
-    icon.setBackground(MyPlaces.circle(color));
+    icon.setColorFilter(ContextCompat.getColor(requireContext(), drawing));
+    icon.setBackground(MyPlaces.circle(requireContext(), color));
     ((TextView) item.findViewById(R.id.my_place_title)).setText(name);
-    if (mPlaces != null)
-      mPlaces.addView(item);
+    grid.addView(item);
     return item;
   }
 }

@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <color name="hvv_fastest">#81C784</color>
+  <color name="hvv_in_time">@color/mocha_green</color>
+  <color name="hvv_tight">@color/mocha_peach</color>
+  <color name="hvv_late">@color/mocha_red</color>
+  <color name="hvv_time_unknown">@color/mocha_overlay1</color>
+  <color name="hvv_in_time_text">@color/mocha_green</color>
+  <color name="hvv_tight_text">@color/mocha_peach</color>
+  <color name="hvv_late_text">@color/mocha_red</color>
+  <color name="hvv_time_unknown_text">@color/mocha_subtext1</color>
+  <color name="hvv_outline">@color/mocha_surface2</color>
+  <color name="hvv_fastest">@color/mocha_green</color>
 </resources>

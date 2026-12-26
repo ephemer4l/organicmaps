@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.util.AttributeSet
 import androidx.appcompat.widget.AppCompatButton
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import app.organicmaps.R
 
 class RoutingProgressButton @JvmOverloads constructor(
@@ -16,7 +17,8 @@ class RoutingProgressButton @JvmOverloads constructor(
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = ContextCompat.getColor(context, R.color.button_accent_normal)
+        // The text on it says what the user waits for, so it has to stay readable.
+        color = ColorUtils.setAlphaComponent(ContextCompat.getColor(context, R.color.button_accent_normal), 0x55)
     }
 
     init {

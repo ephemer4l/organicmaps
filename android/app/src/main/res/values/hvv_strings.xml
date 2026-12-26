@@ -33,19 +33,40 @@
   <!-- A button that opens the page where users get the keys. -->
   <string name="hvv_keys_get">Get access</string>
   <string name="hvv_connections_loading">Looking for connections…</string>
-  <string name="hvv_connections_none">No connection to this place was found. Tap to search again.</string>
-  <string name="hvv_connections_none_to">No connection to %1$s was found. Tap to search again.</string>
-  <string name="hvv_connections_too_late">With these stops, you can\'t be there in time. Tap to search again.</string>
+  <!-- Why there is no connection. The big button below offers what can be done about it. -->
+  <string name="hvv_connections_none">No connection to this place was found.</string>
+  <string name="hvv_connections_none_to">No connection to %1$s was found.</string>
+  <string name="hvv_connections_too_late">With these stops, you can\'t be there in time.</string>
+  <string name="hvv_connections_error_auth">Your login wasn\'t accepted.</string>
   <string name="hvv_connections_error_rate">Too many requests. Try again in a minute.</string>
-  <string name="hvv_connections_error_offline">No internet. Tap to plan without live times.</string>
+  <string name="hvv_connections_error_offline">There is no internet.</string>
+  <!-- %1$s is the message of the server. -->
+  <string name="hvv_connections_error_server">The server reported an error: %1$s.</string>
   <string name="hvv_connections_without_server">No internet, so these are the planned times. Tap to try again.</string>
-  <!-- %1$s is when the connection leaves, %2$s when it arrives. -->
-  <string name="hvv_connections_times">%1$s – %2$s</string>
-  <string name="hvv_connections_direct">direct</string>
-  <plurals name="hvv_connections_changes">
-    <item quantity="one">%d change</item>
-    <item quantity="other">%d changes</item>
+  <!-- Below the ways to pick from in route planning. %1$s and %2$s are places. -->
+  <string name="hvv_plan_to">To %1$s</string>
+  <string name="hvv_plan_from_to">From %1$s to %2$s</string>
+  <plurals name="hvv_plan_stops">
+    <item quantity="one">with %d stop</item>
+    <item quantity="other">with %d stops</item>
   </plurals>
+  <string name="hvv_plan_with_bike">with your bike</string>
+  <string name="hvv_plan_your_position">your position</string>
+  <!-- Opens everything that can be changed about the planned way. -->
+  <string name="hvv_plan_change">Change</string>
+  <string name="hvv_plan_swap">Swap start and goal</string>
+  <string name="hvv_plan_save">Save the way</string>
+  <string name="hvv_plan_measure">Measure a distance</string>
+  <!-- In place of "Start" until there is a way. -->
+  <string name="hvv_plan_searching">Looking for the best way…</string>
+  <!-- In place of "Start" if there is no connection. The first one is about how long the user stays at a stop. -->
+  <string name="hvv_plan_choose_stay">Choose</string>
+  <string name="hvv_plan_change_login">Change the login</string>
+  <string name="hvv_plan_without_internet">Plan without internet</string>
+  <string name="hvv_plan_search_again">Search again</string>
+  <!-- In place of "Start" for a trip that is hours away. -->
+  <string name="hvv_plan_remind">Remind me</string>
+  <string name="hvv_plan_too_early">You can start this trip an hour before it leaves.</string>
   <string name="hvv_connections_leave_in">in %1$d min</string>
   <string name="hvv_connections_show_legs">Show this connection on the map</string>
   <string name="hvv_leg_walk">Walk %1$d min</string>
@@ -176,7 +197,17 @@
 
   <string name="hvv_follow_stop">End trip</string>
   <string name="hvv_step_all">All steps</string>
-  <string name="hvv_step_fold">Show less</string>
+  <!-- The card over the map. The badge of a line stands in front of these. %1$s is its direction, %2$s a time. -->
+  <string name="hvv_card_toward_leaves_at">toward %1$s leaves at %2$s</string>
+  <string name="hvv_card_then_toward_at">then toward %1$s at %2$s</string>
+  <!-- %1$s is a time. -->
+  <string name="hvv_card_leaves_at">leaves at %1$s</string>
+  <string name="hvv_card_then_at">then at %1$s</string>
+  <!-- When the ride leaves that the user is on their way to. %1$d is minutes. -->
+  <string name="hvv_card_leaves_in">leaves in %1$d min</string>
+  <string name="hvv_card_leaves_now">leaves now</string>
+  <!-- When the user is where they want to go. %1$s is a time. -->
+  <string name="hvv_there_at">there at %1$s</string>
   <string name="hvv_trip_end_ask">End the trip to %1$s?</string>
   <string name="hvv_guide_show_on_map">Show on map</string>
   <!-- A button while walking, for a construction site or the like. It searches for another way. -->
@@ -283,8 +314,7 @@
   <!-- Whether the user gets to the next stop in time at the pace they walk. %1$d is minutes. -->
   <string name="hvv_step_to_spare">%1$d min to spare</string>
   <string name="hvv_step_just_in_time">Just in time</string>
-  <string name="hvv_step_too_slow">Walk faster, you are %1$d min short</string>
-  <string name="hvv_step_too_slow_by_bike">Ride faster, you are %1$d min short</string>
+  <string name="hvv_step_too_slow">Hurry, or you\'ll be %1$d min late</string>
   <!-- Where the vehicle is that the user waits for. -->
   <plurals name="hvv_vehicle_stops_away">
     <item quantity="one">%d stop away</item>
@@ -304,7 +334,6 @@
   <string name="hvv_vehicle_not_live">by the timetable</string>
   <!-- %1$s is a line, %2$s one of the texts above. -->
   <string name="hvv_vehicle_row">%1$s: %2$s</string>
-  <string name="hvv_vehicle_show">Show it on the map</string>
   <string name="hvv_distance_m">%1$d m</string>
   <!-- %1$s is a number with one decimal. -->
   <string name="hvv_distance_km">%1$s km</string>
@@ -392,14 +421,12 @@
   <string name="my_places">My places</string>
   <!-- Above everything that helps to choose where to go. -->
   <string name="hvv_where_to">Where to?</string>
-  <string name="my_places_edit">Edit</string>
-  <string name="my_places_done">Done</string>
+  <string name="my_places_edit">Edit places</string>
   <!-- The next departures from the stations around the user. -->
   <string name="hvv_near_title">Leaving near you</string>
+  <string name="hvv_near_more">Show more</string>
   <!-- %1$s is a station and %2$d how many minutes it takes to walk there. -->
   <string name="hvv_near_stop">%1$s, %2$d min walk</string>
-  <!-- When the ones after the next departure leave. %1$s are minutes such as "14, 24". -->
-  <string name="hvv_near_later">then in %1$s min</string>
   <string name="my_places_waiting">Looking for your position…</string>
   <string name="my_place_add">Add</string>
   <string name="my_place_add_title">Add a place</string>
