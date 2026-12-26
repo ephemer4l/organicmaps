@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
-"""Packs made-up feeds and compares them with the timetables that the app's tests read.
+"""Packs made-up feeds and compares them with the timetables that the app's tests read. It also tries what gets
+published when some of the servers don't answer.
 
     test_pack_timetable.py          checks that the script still packs them the same way
     test_pack_timetable.py --write  writes them again, after the layout of the file has changed
 """
 
+import contextlib
+import datetime
+import io
+import json
 import os
 import sys
 import tempfile
 import unittest
 import zipfile
+from unittest import mock
 
 import pack_timetable
 
@@ -214,6 +220,126 @@ class PackTest(unittest.TestCase):
                 packed = pack(name)
                 packed[PACKED_AT] = expected[PACKED_AT]
                 self.assertEqual(expected, packed)
+
+
+def day(days):
+    """The day so many days from now."""
+    return datetime.date.today() + datetime.timedelta(days=days)
+
+
+def name_of(start):
+    return "Upload__hvv_Rohdaten_GTFS_Fpl_%s.ZIP" % start.strftime("%Y%m%d")
+
+
+def at_hamburg(start, scheme="https"):
+    return "%s://daten.transparenz.hamburg.de/files/%s/%s" % (scheme, start.toordinal(), name_of(start))
+
+
+def in_archive(start):
+    return "https://github.com/archive/%s/" % start.toordinal()
+
+
+class PublishTest(unittest.TestCase):
+    """The network is made up. An address without an answer is one of a server that turns the machine away."""
+
+    def setUp(self):
+        self.answers = {}
+        self.downloads = []
+        for name, stand_in in (("ask", self.ask), ("download", self.download), ("PAUSE_S", 0)):
+            patch = mock.patch.object(pack_timetable, name, stand_in)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def ask(self, address):
+        address = address.split("?")[0]
+        if address not in self.answers:
+            raise TimeoutError("timed out")
+        return self.answers[address]
+
+    def download(self, address, path):
+        self.downloads.append(address)
+        if address not in self.answers:
+            raise TimeoutError("timed out")
+        feed = small()
+        feed["calendar.txt"] = [CALENDAR_HEAD] + [
+            [service] + [1] * 7 + [day(-60).strftime("%Y%m%d"), day(300).strftime("%Y%m%d")]
+            for service in ("WK", "WE", "FRI", "ALL")]
+        write_feed(path, feed)
+
+    def catalogue_names(self, api, *addresses):
+        self.answers[api] = {"result": {"count": 1, "results": [
+            {"title": "hvv Fahrplandaten (GTFS) " + address, "name": "page",
+             "resources": [{"url": address, "format": "ZIP"}]} for address in addresses]}}
+
+    def archive_has(self, *starts):
+        self.answers[pack_timetable.ARCHIVE.split("?")[0]] = [
+            {"published_at": start.isoformat(), "assets": [
+                {"name": name, "browser_download_url": in_archive(start) + name}
+                for name in (name_of(start), pack_timetable.ARCHIVE_INFO)]} for start in starts]
+        for start in starts:
+            self.answers[in_archive(start) + pack_timetable.ARCHIVE_INFO] = {"quelle_url": at_hamburg(start)}
+            self.answers[in_archive(start) + name_of(start)] = True
+
+    def run_script(self, out, last_day=300):
+        """Runs the script while the timetable from an address is out. The answer is its exit code, and the
+        description of what it has written, if anything."""
+        with tempfile.TemporaryDirectory() as folder:
+            have = os.path.join(folder, "have.json")
+            if out:
+                with open(have, "w", encoding="utf-8") as f:
+                    json.dump({"feed": out, "last_day": day(last_day).isoformat()}, f)
+            new = os.path.join(folder, "new")
+            # GitHub would take the warnings for real ones.
+            said = io.StringIO()
+            with mock.patch.object(sys, "argv", ["pack", "--publish", new, "--have", have]), \
+                    contextlib.redirect_stdout(said):
+                code = pack_timetable.main()
+            self.said = said.getvalue()
+            try:
+                with open(os.path.join(new, pack_timetable.PUBLISHED + ".json"), encoding="utf-8") as f:
+                    return code, json.load(f)
+            except FileNotFoundError:
+                return code, None
+
+    def test_the_timetable_that_is_out_is_not_packed_again(self):
+        self.catalogue_names(pack_timetable.SEARCHES[1][0], at_hamburg(day(-30), "http"), at_hamburg(day(-90)))
+        self.assertEqual((0, None), self.run_script(at_hamburg(day(-30))))
+        self.assertEqual([], self.downloads)
+
+    def test_a_new_feed_comes_from_hamburg(self):
+        self.catalogue_names(pack_timetable.SEARCHES[0][0], at_hamburg(day(-30)), at_hamburg(day(1)),
+                             at_hamburg(day(20)))
+        self.answers[at_hamburg(day(1))] = True
+        code, info = self.run_script(at_hamburg(day(-30)))
+        self.assertEqual((0, at_hamburg(day(1))), (code, info["feed"]))
+        self.assertEqual([at_hamburg(day(1))], self.downloads)
+
+    def test_a_new_feed_comes_from_the_archive_if_hamburg_is_silent(self):
+        self.catalogue_names(pack_timetable.SEARCHES[1][0], at_hamburg(day(-1)))
+        self.archive_has(day(-90), day(-1), day(-30))
+        code, info = self.run_script(at_hamburg(day(-30)))
+        self.assertEqual((0, at_hamburg(day(-1))), (code, info["feed"]))
+        self.assertEqual("https://www.govdata.de/daten/-/details/page", info["page"])
+        self.assertEqual(in_archive(day(-1)) + name_of(day(-1)), self.downloads[-1])
+
+    def test_the_archive_helps_without_a_catalogue(self):
+        self.archive_has(day(-30), day(-2), day(30))
+        code, info = self.run_script(at_hamburg(day(-30)))
+        self.assertEqual((0, at_hamburg(day(-2))), (code, info["feed"]))
+        self.assertEqual((0, None), self.run_script(at_hamburg(day(-2))))
+        # And without a release, everything is new.
+        self.assertEqual(at_hamburg(day(-2)), self.run_script(None)[1]["feed"])
+
+    def test_a_feed_that_nobody_has_is_only_a_failure_in_the_last_week(self):
+        self.catalogue_names(pack_timetable.SEARCHES[1][0], at_hamburg(day(-1)))
+        self.archive_has(day(-30))
+        self.assertEqual((0, None), self.run_script(at_hamburg(day(-30)), 30))
+        self.assertIn("::warning title=HVV timetable::" + name_of(day(-1)), self.said)
+        self.assertEqual((1, None), self.run_script(at_hamburg(day(-30)), 3))
+        self.answers.clear()
+        self.assertEqual((0, None), self.run_script(at_hamburg(day(-30)), 30))
+        self.assertEqual((1, None), self.run_script(at_hamburg(day(-30)), 3))
+        self.assertEqual((1, None), self.run_script(None))
 
 
 if __name__ == "__main__":

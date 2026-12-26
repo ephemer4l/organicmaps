@@ -12,9 +12,9 @@ on:
     branches:
       - hvv
     paths:
-      - .github/hvv/**
+      - .github/hvv/pack_timetable.py
       - .github/workflows/hvv-timetable.yaml
-  # HVV publishes a timetable about once a month. A run that finds nothing new ends within seconds. GitHub runs
+  # HVV publishes a timetable about once a month. A run that finds nothing new ends within minutes. GitHub runs
   # schedules on the default branch only, and stops them after 60 days in which nothing was pushed.
   schedule:
     - cron: '41 3 * * *'
@@ -32,14 +32,15 @@ env:
 jobs:
   publish:
     name: Publish HVV's newest timetable
-    runs-on: ubuntu-latest
-    # Hamburg's servers don't answer all of GitHub's machines. Each attempt runs on another one, and once an attempt has
-    # worked, the next ones find nothing new. Only the last one counts as a failure.
+    runs-on: ${{ matrix.machine }}
+    # Hamburg's servers turn away most of GitHub's machines. The ones with macOS are in another network, so one of them
+    # tries as well. It finds nothing new if the first one has worked, and only its failure counts.
     strategy:
       max-parallel: 1
       matrix:
-        attempt: [1, 2, 3]
-    continue-on-error: ${{ matrix.attempt < 3 }}
+        machine: [ubuntu-latest, macos-latest]
+    continue-on-error: ${{ matrix.machine == 'ubuntu-latest' }}
+    timeout-minutes: 20
     steps:
       - name: Checkout the packer
         uses: actions/checkout@v6

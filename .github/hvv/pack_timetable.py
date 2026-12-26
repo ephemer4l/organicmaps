@@ -7,13 +7,13 @@
     pack_timetable.py FEED.zip OUT      packs a feed that is already here
 
 HVV publishes its timetable every month on Hamburg's transparency portal as a dataset called
-"hvv Fahrplandaten (GTFS) <months>". GovData mirrors the portal and is asked when the portal doesn't answer. If neither
-helps, the feed whose address is written down here is taken. With TIMETABLE_URL set in the environment, the feed at
-that address is packed instead.
+"hvv Fahrplandaten (GTFS) <months>". GovData mirrors the portal and is asked when the portal doesn't answer. The file
+itself is only on a server of Hamburg's that turns away most of GitHub's machines. Then it comes from an archive of
+HVV's feeds on GitHub. With TIMETABLE_URL set in the environment, the feed at that address is packed instead.
 
-Nothing is written if --have names the description of a timetable from the same feed. If the feed can't be had, the run
-only fails when somebody has to look into it: when the timetable that is out ends within a week, or when it is outdated
-because the new one has already started.
+Nothing is written if --have names the description of a timetable from the same feed or a newer one. A new feed that
+can't be had is only worth a warning, because the timetable that is out still works, and the next run tries again. The
+run fails when that timetable ends within a week and none follows it.
 
 The file is big-endian and laid out array by array. The app reads each array in one go, and OfflineTimetable.java
 describes the layout.
@@ -47,17 +47,15 @@ SEARCHES = [
     ("https://www.govdata.de/ckan/api/3/action/package_search", 'title:"hvv Fahrplandaten"',
      "https://www.govdata.de/daten/-/details/"),
 ]
-# The newest feed at the time of writing, for when no catalogue helps: title, address and dataset page.
-KNOWN_FEED = (
-    "hvv Fahrplandaten (GTFS) aktueller November 2026 bis Dezember 2027",
-    "https://daten.transparenz.hamburg.de/Dataport.HmbTG.ZS.Webservice.GetRessource100/GetRessource100.svc/"
-    "c803e824-3745-4dcd-a124-799c10fde96a/Upload__hvv_Rohdaten_GTFS_Fpl_20261120_UeF.ZIP",
-    "https://suche.transparenz.hamburg.de/dataset/hvv-fahrplandaten-gtfs-aktueller-november-2026-bis-dezember-2027",
-)
-# Hamburg's servers don't always answer at once.
-ATTEMPTS = 3
-PAUSE_S = 30
-TIMEOUT_S = 60
+# A project that watches Hamburg's S1 looks for a new feed once a week and keeps each one as it is in a release. The
+# release has the zip under HVV's name for it, and a description that tells where it came from.
+ARCHIVE = "https://api.github.com/repos/finngrz/s1-monitor/releases?per_page=30"
+ARCHIVE_INFO = "fahrplan_meta.json"
+ARCHIVE_SOURCE = "quelle_url"
+# A server that doesn't answer a machine at first hardly ever does so later.
+ATTEMPTS = 2
+PAUSE_S = 10
+TIMEOUT_S = 30
 TITLE = re.compile(r"hvv\s+Fahrplandaten\s*\(GTFS\)", re.IGNORECASE)
 # HVV names each file after the first day of its timetable. Upload__hvv_Rohdaten_GTFS_Fpl_20260408.ZIP starts on
 # April 8.
@@ -101,6 +99,11 @@ def log(message):
     print("[hvv timetable] " + message, flush=True)
 
 
+def warn(message):
+    """Tells something that GitHub also shows on the page of the run."""
+    print("::warning title=HVV timetable::" + message, flush=True)
+
+
 # Finding and downloading the feed.
 
 def patiently(what, action):
@@ -116,8 +119,12 @@ def patiently(what, action):
 
 
 def ask(address):
-    request = urllib.request.Request(address, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
+    headers = {"User-Agent": USER_AGENT}
+    # GitHub answers more often if it knows who asks.
+    token = os.environ.get("GH_TOKEN")
+    if token and address.startswith("https://api.github.com/"):
+        headers["Authorization"] = "Bearer " + token
+    with urllib.request.urlopen(urllib.request.Request(address, headers=headers), timeout=TIMEOUT_S) as response:
         return json.load(response)
 
 
@@ -127,14 +134,24 @@ def start_of(url):
     return found.group(1) if found else ""
 
 
-def find_feed(lead_days):
+def file_of(url):
+    """The name that HVV gives to a feed's file."""
+    return os.path.basename(urllib.parse.urlparse(url or "").path)
+
+
+def latest_start():
+    """The last day on which a feed may start to be the current one, written as in the file's name."""
+    return (datetime.date.today() + datetime.timedelta(days=LEAD_DAYS)).strftime("%Y%m%d")
+
+
+def find_feed():
     """The current HVV feed as (title, zip url, dataset page), from the first catalogue that answers.
 
-    That is the last one that starts within the given number of days, or the first one after that if none does. A
-    catalogue may touch old datasets as well, so the date in the file's name tells when a feed starts. The dates the
-    catalogue keeps only decide between files without one.
+    That is the last one that starts within the next days, or the first one after that if none does. A catalogue may
+    touch old datasets as well, so the date in the file's name tells when a feed starts. The dates the catalogue keeps
+    only decide between files without one.
     """
-    latest = (datetime.date.today() + datetime.timedelta(days=lead_days)).strftime("%Y%m%d")
+    latest = latest_start()
     for api, words, page_base in SEARCHES:
         query = urllib.parse.urlencode({"q": words, "sort": "metadata_modified desc", "rows": 200})
         try:
@@ -164,10 +181,48 @@ def find_feed(lead_days):
     return None
 
 
-def chosen_feed(lead_days):
-    """The feed at TIMETABLE_URL if there is one, or else the one that the catalogues know."""
+def find_archived():
+    """The current HVV feed in the archive as (zip url at HVV's, zip url in the archive), or None."""
+    found = []
+    for release in patiently(ARCHIVE, lambda: ask(ARCHIVE)):
+        assets = {asset["name"]: asset["browser_download_url"] for asset in release.get("assets", [])}
+        for name, url in assets.items():
+            if name.lower().endswith(".zip") and "" < start_of(name) <= latest_start() and ARCHIVE_INFO in assets:
+                found.append((start_of(name), release.get("published_at") or "", url, assets[ARCHIVE_INFO]))
+    if not found:
+        return None
+    _, _, url, info = max(found)
+    return patiently(info, lambda: ask(info))[ARCHIVE_SOURCE], url
+
+
+def is_out(url, have):
+    """Whether the timetable that is out was made from this feed or from a newer one."""
+    out = have.get("feed")
+    if urllib.parse.urlparse(url).path == urllib.parse.urlparse(out or "").path:
+        return True
+    # One catalogue may lag behind the other.
+    return start_of(url) < start_of(out)
+
+
+def news(have):
+    """The feeds to try, one after the other: each with its title, its address, its page and where to download it."""
     url = os.environ.get("TIMETABLE_URL", "").strip()
-    return (os.path.basename(urllib.parse.urlparse(url).path), url, "") if url else find_feed(lead_days)
+    if url:
+        yield file_of(url), url, "", url
+        return
+    feed = find_feed()
+    if feed is not None:
+        if is_out(feed[1], have):
+            log("%s or a newer one is out already" % feed[0])
+            return
+        yield feed + (feed[1],)
+    archived = find_archived()
+    if archived is None or is_out(archived[0], have):
+        log("the archive has no newer feed")
+    elif feed is not None and file_of(feed[1]) == file_of(archived[0]):
+        yield feed + (archived[1],)
+    else:
+        yield "hvv Fahrplandaten (GTFS)", archived[0], "", archived[1]
 
 
 def download(url, path):
@@ -735,11 +790,11 @@ def pack(feed_path, out_path, title, url, page):
 
 def fetch_and_pack(feed, out_path):
     """Downloads a feed and packs it. The answer is the first and the last day of its timetable."""
-    title, url, page = feed
-    log("feed %s from %s" % (title, url))
+    title, url, page, address = feed
+    log("feed %s from %s" % (title, address))
     with tempfile.TemporaryDirectory() as folder:
         feed_path = os.path.join(folder, "feed.zip")
-        patiently(url, lambda: download(url, feed_path))
+        patiently(address, lambda: download(address, feed_path))
         log("downloaded %.1f MB" % (os.path.getsize(feed_path) / 1e6))
         return pack(feed_path, out_path, title, url, page)
 
@@ -755,58 +810,44 @@ def read_info(path):
         return {}
 
 
-class Outdated(Exception):
-    """The timetable that is out is no longer the current one, and the current one can't be had."""
-
-
 def publish(folder, have):
     """Writes the compressed timetable and its description into a folder unless this feed or a newer one is out."""
-    feed = chosen_feed(LEAD_DAYS)
-    if feed is None:
-        if start_of(have.get("feed")) >= start_of(KNOWN_FEED[1]):
-            raise LookupError("no catalogue helped")
-        log("no catalogue helped, so the known feed is taken")
-        feed = KNOWN_FEED
-    title, url, page = feed
-    by_hand = os.environ.get("TIMETABLE_URL", "").strip() == url
-    # One catalogue may lag behind the other.
-    if have.get("feed") == url or (start_of(url) < start_of(have.get("feed")) and not by_hand):
-        log("%s or a newer one is out already" % title)
-        return False
     os.makedirs(folder, exist_ok=True)
     packed_path = os.path.join(folder, PUBLISHED + ".bin")
-    try:
-        first_day, last_day = fetch_and_pack(feed, packed_path)
-    except OSError as e:
-        if "" < start_of(url) <= datetime.date.today().strftime("%Y%m%d"):
-            raise Outdated("%s has started, but it can't be downloaded: %s" % (title, e)) from e
-        raise
-    if last_day < datetime.date.today():
-        raise LookupError("%s has run out" % title)
-    with open(packed_path, "rb") as f:
-        packed = f.read()
-    os.remove(packed_path)
-    compressed = gzip.compress(packed, 9, mtime=0)
-    with open(os.path.join(folder, PUBLISHED + ".bin.gz"), "wb") as f:
-        f.write(compressed)
-    info = {
-        "feed": url,
-        "title": title,
-        "page": page,
-        # The packed file carries the same time in its header.
-        "packed_at": struct.unpack(">q", packed[16:24])[0],
-        "first_day": first_day.isoformat(),
-        "last_day": last_day.isoformat(),
-        "size": len(compressed),
-        "sha256": hashlib.sha256(compressed).hexdigest(),
-    }
-    with open(os.path.join(folder, PUBLISHED + ".json"), "w", encoding="utf-8") as f:
-        json.dump(info, f, ensure_ascii=False, indent=2)
-        f.write("\n")
-    with open(os.path.join(folder, "notes.md"), "w", encoding="utf-8") as f:
-        f.write(NOTES % (first_day, last_day, title, page or url))
-    log("%.1f MB compressed" % (len(compressed) / 1e6))
-    return True
+    for feed in news(have):
+        title, url, page, address = feed
+        try:
+            first_day, last_day = fetch_and_pack(feed, packed_path)
+        except OSError as e:
+            warn("%s can't be downloaded from %s: %s" % (file_of(url), urllib.parse.urlparse(address).netloc, e))
+            continue
+        if last_day < datetime.date.today():
+            raise LookupError("%s has run out" % title)
+        with open(packed_path, "rb") as f:
+            packed = f.read()
+        os.remove(packed_path)
+        compressed = gzip.compress(packed, 9, mtime=0)
+        with open(os.path.join(folder, PUBLISHED + ".bin.gz"), "wb") as f:
+            f.write(compressed)
+        info = {
+            "feed": url,
+            "title": title,
+            "page": page,
+            # The packed file carries the same time in its header.
+            "packed_at": struct.unpack(">q", packed[16:24])[0],
+            "first_day": first_day.isoformat(),
+            "last_day": last_day.isoformat(),
+            "size": len(compressed),
+            "sha256": hashlib.sha256(compressed).hexdigest(),
+        }
+        with open(os.path.join(folder, PUBLISHED + ".json"), "w", encoding="utf-8") as f:
+            json.dump(info, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+        with open(os.path.join(folder, "notes.md"), "w", encoding="utf-8") as f:
+            f.write(NOTES % (first_day, last_day, title, page or url))
+        log("%.1f MB compressed" % (len(compressed) / 1e6))
+        return True
+    return False
 
 
 def ends_soon(info):
@@ -824,15 +865,13 @@ def main():
     if args.publish:
         have = read_info(args.have)
         try:
-            if publish(args.publish, have) or not ends_soon(have):
+            if publish(args.publish, have):
                 return 0
-            log("HVV has published no newer timetable, and the one that is out ends on %s" % have.get("last_day"))
-        except Outdated as e:
-            log(str(e))
         except Exception as e:  # noqa: BLE001 - another run tries again
-            log("no newer timetable: %r" % e)
-            if not ends_soon(have):
-                return 0
+            warn("no newer timetable: %r" % e)
+        if not ends_soon(have):
+            return 0
+        log("the timetable that is out ends on %s, and none follows it" % have.get("last_day"))
         return 1
     if len(args.paths) != 2:
         parser.error("give the feed and the output path")

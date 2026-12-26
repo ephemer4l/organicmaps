@@ -40,7 +40,7 @@ The server that answers learns which stops you open, and which stations are arou
 
 The traffic lights come from Hamburg's [Traffic Lights Data](https://metaver.de/trefferanzeige?docuuid=AB32CF78-389A-4579-9C5E-867EF31CA225) (Freie und Hansestadt Hamburg, dl-de/by-2-0). While you ride a bicycle route with the map open, that server learns which lights you come to. You can turn that off in the settings under Trips.
 
-The offline timetable is made from the GTFS data that HVV publishes on [Hamburg's transparency portal](https://transparenz.hamburg.de) (Hamburger Verkehrsverbund GmbH, [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0)). A workflow packs each new timetable into the [hvv-timetable](https://github.com/ephemer4l/organicmaps/releases/tag/hvv-timetable) release, and the app looks there once a day.
+The offline timetable is made from the GTFS data that HVV publishes on [Hamburg's transparency portal](https://transparenz.hamburg.de) (Hamburger Verkehrsverbund GmbH, [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0)). A workflow packs each new timetable into the [hvv-timetable](https://github.com/ephemer4l/organicmaps/releases/tag/hvv-timetable) release, and the app looks there once a day. Hamburg's server turns away most of GitHub's machines. If it does, the workflow takes HVV's file from the releases of [s1-monitor](https://github.com/finngrz/s1-monitor), where it is kept as it is.
 
 ## Other cities
 
