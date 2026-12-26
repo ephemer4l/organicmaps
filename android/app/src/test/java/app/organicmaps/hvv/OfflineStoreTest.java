@@ -3,20 +3,25 @@ package app.organicmaps.hvv;
 import static org.junit.Assert.assertTrue;
 
 import androidx.annotation.NonNull;
-import com.sun.net.httpserver.HttpServer;
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.net.InetSocketAddress;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.GZIPOutputStream;
 import org.junit.Rule;
 import org.junit.Test;
@@ -74,8 +79,8 @@ public class OfflineStoreTest
     return hex.toString();
   }
 
-  static final Map<String, byte[]> served = new HashMap<>();
-  static int requests = 0;
+  static final Map<String, byte[]> served = new ConcurrentHashMap<>();
+  static volatile int requests = 0;
 
   static void publish(byte[] gz, String feed, long packedAt, String sha)
   {
@@ -117,32 +122,52 @@ public class OfflineStoreTest
     return Arrays.toString(names);
   }
 
+  /** Answers one request after the other until the server is closed. Android's build has no web server for tests. */
+  private static void serve(@NonNull ServerSocket server)
+  {
+    while (!server.isClosed())
+    {
+      try (Socket socket = server.accept())
+      {
+        final BufferedReader reader =
+            new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+        // For example "GET /r/file HTTP/1.1", and then the headers up to an empty line.
+        final String path = reader.readLine().split(" ")[1];
+        for (String line = reader.readLine(); line != null && !line.isEmpty();)
+          line = reader.readLine();
+        requests++;
+        final byte[] body = served.get(path);
+        final OutputStream out = socket.getOutputStream();
+        if (path.startsWith("/moved/"))
+          out.write(head("302 Found\r\nLocation: " + path.replace("/moved/", "/r/"), 0));
+        else if (body == null)
+          out.write(head("404 Not Found", 0));
+        else
+        {
+          out.write(head("200 OK", body.length));
+          out.write(body);
+        }
+      }
+      catch (IOException e)
+      {
+        // The server was closed, or the app hung up.
+      }
+    }
+  }
+
+  @NonNull
+  private static byte[] head(@NonNull String status, int length)
+  {
+    return ("HTTP/1.1 " + status + "\r\nContent-Length: " + length + "\r\nConnection: close\r\n\r\n")
+        .getBytes(StandardCharsets.UTF_8);
+  }
+
   @Test
   public void keepsTheTimetablesUpToDate() throws Exception
   {
-    final HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-    server.createContext("/", exchange -> {
-      requests++;
-      final String path = exchange.getRequestURI().getPath();
-      if (path.startsWith("/moved/"))
-      {
-        exchange.getResponseHeaders().add("Location", path.replace("/moved/", "/r/"));
-        exchange.sendResponseHeaders(302, -1);
-        exchange.close();
-        return;
-      }
-      final byte[] body = served.get(path);
-      if (body == null)
-        exchange.sendResponseHeaders(404, -1);
-      else
-      {
-        exchange.sendResponseHeaders(200, body.length);
-        exchange.getResponseBody().write(body);
-      }
-      exchange.close();
-    });
-    server.start();
-    final String base = "http://127.0.0.1:" + server.getAddress().getPort() + "/r/";
+    final ServerSocket server = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+    new Thread(() -> serve(server)).start();
+    final String base = "http://127.0.0.1:" + server.getLocalPort() + "/r/";
 
     final byte[] old = table("2026-09-03", "2026-12-12", 1000, 'a');
     File folder = folder("a");
@@ -248,6 +273,6 @@ public class OfflineStoreTest
     publish(gzip(next), "b", 2000, sha(gzip(next)));
     check(OfflineUpdater.update(store, base) && store.header(at("2026-12-23T08:00")) != null, "and gets its first one");
 
-    server.stop(0);
+    server.close();
   }
 }
