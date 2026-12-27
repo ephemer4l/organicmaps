@@ -22,6 +22,7 @@ final class HvvGetOff
   /** What was followed before, for somebody who stays on after all. */
   static final class Before
   {
+    /** It begins with the ride that they are on. */
     @NonNull
     final GtiRoute mRoute;
     @Nullable

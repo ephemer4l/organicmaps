@@ -422,7 +422,13 @@
   <string name="hvv_get_off_stay">Stay on</string>
   <!-- %1$s is a line. -->
   <string name="hvv_get_off_same_line">Without the %1$s, it would take far longer. So take its next one.</string>
-  <string name="hvv_get_off_none">There is no way on from there yet. The app keeps looking.</string>
+  <string name="hvv_get_off_none">Nothing goes on from there for now. Better stay on.</string>
+  <!-- The same for somebody who is off already. -->
+  <string name="hvv_get_off_none_here">Nothing goes on from here for now. The app keeps looking.</string>
+  <!-- After the time when they would be at the goal. -->
+  <string name="hvv_get_off_late">Better stay on.</string>
+  <!-- The title of an alert. Its text says that the trip has ended. -->
+  <string name="hvv_get_off_ended">Nothing goes on from here</string>
   <string name="hvv_problem_missed_text">The trip has ended. Plan it again to find another connection.</string>
   <string name="hvv_problem_waiting">No signal. The search for another connection starts once it is back.</string>
   <string name="hvv_step_searching">Looking for another connection</string>
@@ -433,8 +439,8 @@
   <string name="hvv_rerouted_text">Your new way:</string>
   <!-- %1$s is a line, %2$s the stop to get off at. -->
   <string name="hvv_step_stay_on">Stay on the %1$s to %2$s</string>
-  <!-- %1$d is minutes. -->
-  <string name="hvv_replan_later">%1$d min later than planned</string>
+  <!-- %1$s is how long, such as "35 min". -->
+  <string name="hvv_replan_later">%1$s later than planned</string>
   <!-- Updates of the app itself, from its repository on GitHub. The settings and a notification channel have this name. -->
   <string name="hvv_update_channel">App updates</string>
   <string name="hvv_update_automatic">Update automatically</string>

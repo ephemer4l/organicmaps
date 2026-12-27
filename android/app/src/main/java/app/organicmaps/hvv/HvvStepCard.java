@@ -126,7 +126,8 @@ final class HvvStepCard
     setText(mText, card.mText);
     UiUtils.showIf(line != null || !card.mText.isEmpty(), mAbout);
 
-    UiUtils.showIf(trip.getStay() != null, mGoOn);
+    // Once the ride after a stop has left, there is another button for somebody who is still there.
+    UiUtils.showIf(trip.getStay() != null && !trip.isOnBoard(), mGoOn);
     // Four buttons in a row would be too small to read. The list of all steps can end the trip, too.
     final boolean canMiss = trip.canMissRide(now) && !isGettingOff;
     UiUtils.showIf(!isGettingOff, mAll);

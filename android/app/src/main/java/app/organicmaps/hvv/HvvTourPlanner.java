@@ -286,8 +286,16 @@ final class HvvTourPlanner
   static GtiRoute walk(double lat, double lon, @Nullable String name, @NonNull TransitSource.Destination to,
                        long leaveMillis)
   {
+    return walk(lat, lon, name, to, leaveMillis, 0);
+  }
+
+  /** @param slackMeters how much longer than usual the walk may be. */
+  @Nullable
+  static GtiRoute walk(double lat, double lon, @Nullable String name, @NonNull TransitSource.Destination to,
+                       long leaveMillis, double slackMeters)
+  {
     final double line = HvvDepartures.distanceMeters(lat, lon, to.mLat, to.mLon);
-    if (line > MAX_WALK_M)
+    if (line > MAX_WALK_M + slackMeters)
       return null;
     final double[] streets = OfflineWalks.MAPS.find(lat, lon, to.mLat, to.mLon);
     if ((streets == null || streets.length < 4) && line > SHORT_WALK_M)

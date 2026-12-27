@@ -479,4 +479,105 @@ public class HvvTripTest
     expectUrgency(trip(connection(u3(u3Stops()), cancelled), t(0)), t(0), HvvTrip.Urgency.LATE, 4,
                   "a train later on is canceled");
   }
+
+  @Test
+  public void aPositionThatJittersDoesNotTakeThemAway()
+  {
+    // The stop of the U3 counts within 150 meters and as far as the position may be off.
+    final HvvTrip trip = trip(connection(u3(u3Stops()), u1()), t(0));
+    trip.update(t(3));
+    final double metersPerLon = 111_320 * Math.cos(Math.toRadians(LAT));
+    final int[] meters = {190, 155, 175, 158, 195, 170};
+    for (int i = 0; i < meters.length; i++)
+    {
+      final long now = t(5, 5 * i);
+      trip.onLocation(LAT, 10.00 + meters[i] / metersPerLon, 10, now);
+      trip.update(now);
+      check(trip.getPhase(now) == (i == 0 ? HvvTrip.Phase.TO_STOP : HvvTrip.Phase.AT_STOP), meters[i] + " m");
+    }
+    // Somebody who walks away again isn't there any more.
+    trip.onLocation(LAT, 10.00 + 260 / metersPerLon, 10, t(6));
+    trip.update(t(6));
+    check(trip.getPhase(t(6)) == HvvTrip.Phase.TO_STOP, "gone");
+  }
+
+  @Test
+  public void theButtonForAMissedRideDoesNotComeBack()
+  {
+    final HvvTrip trip = trip(connection(u3(u3Stops()), u1()), t(0));
+    trip.update(t(3));
+    trip.onLocation(LAT, 10.00, 10, t(8, 50));
+    trip.update(t(8, 50));
+    trip.update(t(9, 5));
+    check(trip.isOnBoard() && trip.canMissRide(t(9, 5)), "just left");
+    // The train is 330 meters away from the stop, and then a position is wrong.
+    trip.onLocation(LAT, 9.9950, 10, t(9, 40));
+    trip.update(t(9, 40));
+    check(!trip.canMissRide(t(9, 40)), "under way");
+    trip.onLocation(LAT, 9.9990, 10, t(9, 45));
+    trip.update(t(9, 45));
+    check(!trip.canMissRide(t(9, 45)), "still under way");
+  }
+
+  @Test
+  public void aLateTrainWithoutStopsIsNoticed()
+  {
+    // The timetable on the phone only knows where the train begins and ends. Its track runs up to 700 meters beside.
+    final GtiLeg fast =
+        leg("TRAIN", "RE7", t(9), t(19), new double[] {LAT, 10.00, LAT, 9.80}).withStops(new ArrayList<>());
+    final HvvTrip trip = trip(new GtiRoute(Arrays.asList(fast), -1), t(5));
+    long now = t(5);
+    for (; now < t(16); now += 10_000)
+    {
+      // They still stand on the platform.
+      trip.onLocation(LAT + (now % 20_000 == 0 ? 0.00001 : 0), 10.00, 10, now);
+      trip.update(now);
+    }
+    check(!trip.isOnBoard() && trip.getPhase(now) == HvvTrip.Phase.AT_STOP, "the train hasn't come");
+    for (int i = 1; i <= 12; i++, now += 10_000)
+    {
+      final double part = i * 0.015;
+      trip.onLocation(LAT + 0.0063 * Math.sin(Math.PI * part), 10.00 - 0.2 * part, 10, now);
+      trip.update(now);
+    }
+    check(trip.isOnBoard(), "they are on it");
+    // It has left seven minutes late, so it also gets there later.
+    final long arrival = trip.getExpectedRide(0).getArrivalMillis();
+    check(arrival > t(25) && arrival < t(28), "arrives at " + (arrival - T0) / 1000);
+  }
+
+  @Test
+  public void aVehicleThatStandsForeverIsLeft()
+  {
+    // They have got off after two stops, without telling, and sit in a café next to the line.
+    final HvvTrip trip = trip(connection(u3(u3Stops()), u1()), t(0));
+    trip.update(t(3));
+    for (int i = 0; i <= 5; i++)
+    {
+      trip.onLocation(LAT, 10.00 - 0.004 * i, 10, t(9 + i));
+      trip.update(t(9 + i));
+    }
+    check(trip.isOnBoard(), "on the train");
+    boolean isOver = false;
+    for (long now = t(15); now < t(60) && !isOver; now += 10_000)
+    {
+      trip.onLocation(LAT + (now % 20_000 == 0 ? 0.00001 : 0), 9.98, 10, now);
+      trip.update(now);
+      isOver = trip.getCurrentRide() > 0 || trip.isEnded();
+    }
+    check(isOver, "the train is over");
+  }
+
+  @Test
+  public void whatIsLeftBeginsWithTheCurrentRide()
+  {
+    final HvvTrip trip = trip(connection(u3(u3Stops()), u1()), t(0));
+    trip.update(t(3));
+    check(trip.getRest().getLegs().size() == 5, "all of it");
+    trip.update(t(12));
+    check(trip.getRest().getLegs().size() == 4 && "U3".equals(trip.getRest().getLegs().get(0).getLine()), "the U3");
+    trip.update(t(19, 30));
+    trip.update(t(22));
+    check(trip.getRest().getLegs().size() == 2 && "U1".equals(trip.getRest().getLegs().get(0).getLine()), "the U1");
+  }
 }

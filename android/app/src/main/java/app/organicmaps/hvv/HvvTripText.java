@@ -410,9 +410,7 @@ final class HvvTripText
         wish.mKind == HvvTourGuide.Wish.Kind.ADD ? context.getString(R.string.hvv_stop_added, wish.mPlace.mName) : "";
     if (goalNow == GtiLeg.UNKNOWN_TIME)
       return added;
-    final String arrive = context.getString(R.string.hvv_step_arrive_about, time(context, goalNow));
-    final long later = goalBefore == GtiLeg.UNKNOWN_TIME ? 0 : (goalNow - goalBefore) / 60_000;
-    return lines(added, later > 0 ? join(arrive, context.getString(R.string.hvv_replan_later, (int) later)) : arrive);
+    return lines(added, arrival(context, goalNow, goalBefore));
   }
 
   /** How long the user stays at a stop, as in "10 min" or "2 h". */
@@ -470,18 +468,21 @@ final class HvvTripText
     text.append('\n').append(step.mTitle);
     if (!step.mText.isEmpty())
       text.append('\n').append(step.mText);
-    final long end = next.getEndMillis();
-    if (end != GtiLeg.UNKNOWN_TIME)
-    {
-      String arrive = context.getString(R.string.hvv_step_arrive_about, time(context, end));
-      final long later = plannedEnd == GtiLeg.UNKNOWN_TIME ? 0 : (end - plannedEnd) / 60_000;
-      if (later > 0)
-        arrive = join(arrive, context.getString(R.string.hvv_replan_later, (int) later));
-      text.append('\n').append(arrive);
-    }
+    if (next.getEndMillis() != GtiLeg.UNKNOWN_TIME)
+      text.append('\n').append(arrival(context, next.getEndMillis(), plannedEnd));
     if (offline)
       text.append('\n').append(context.getString(R.string.hvv_replan_offline));
     return new Lines(problem.mTitle, text.toString());
+  }
+
+  /** When the user is there, and how much later that is than planned before. */
+  @NonNull
+  static String arrival(@NonNull Context context, long end, long plannedEnd)
+  {
+    final String arrive = context.getString(R.string.hvv_step_arrive_about, time(context, end));
+    final long later = plannedEnd == GtiLeg.UNKNOWN_TIME ? 0 : (end - plannedEnd) / 60_000;
+    return later > 0 ? join(arrive, context.getString(R.string.hvv_replan_later, minutesText(context, (int) later)))
+                     : arrive;
   }
 
   /** Staying on the vehicle the user is on: up to which stop, and what to do there. */
