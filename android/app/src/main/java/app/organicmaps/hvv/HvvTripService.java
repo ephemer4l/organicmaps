@@ -717,7 +717,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     final float accuracy = location.hasAccuracy() ? location.getAccuracy() : Float.MAX_VALUE;
     trip.onLocation(location.getLatitude(), location.getLongitude(), accuracy, now - ageMs);
     if (trip.isWalking(now) && !trip.isByBike())
-      HvvPace.onWalking(location.getLatitude(), location.getLongitude(), accuracy, now - ageMs);
+      HvvPace.onWalking(location.getLatitude(), location.getLongitude(), accuracy, now - ageMs, trip.isInHurry(now));
     else
       HvvPace.onWalkEnded(this);
     trip.setPace(HvvPace.get(), HvvPace.getPresent(now));

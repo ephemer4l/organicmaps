@@ -18,6 +18,8 @@ final class HvvPlan
   final TransitSource mSource;
   /** Whether it begins with the vehicle that the user is on. */
   final boolean mIsOnBoard;
+  /** Whether the user only catches it in a hurry. */
+  final boolean mNeedsHurry;
   /** All legs as far as the way is known. After a stop that the user stays at for an unknown time, it isn't. */
   @NonNull
   private final GtiRoute mWhole;
@@ -34,8 +36,9 @@ final class HvvPlan
     mTour = tour;
     mSource = source;
     mIsOnBoard = isOnBoard && !first.getRides().isEmpty();
+    mNeedsHurry = !mIsOnBoard && first.needsHurry();
     final List<GtiLeg> legs = new ArrayList<>(first.getLegs());
-    long cost = first.getCost();
+    long cost = first.getCost() + (mNeedsHurry ? GtiRoute.HURRY_COST_MS : 0);
     for (HvvTour.Stop stop : tour.getStops())
     {
       if (stop.mOnward == null)

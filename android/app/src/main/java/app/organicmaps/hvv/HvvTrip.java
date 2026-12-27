@@ -684,6 +684,18 @@ final class HvvTrip
     mPresentPace = present;
   }
 
+  /** Whether the user would miss the next ride at their usual pace. */
+  boolean isInHurry(long now)
+  {
+    final Phase phase = getPhase(now);
+    if ((phase != Phase.TO_STOP && phase != Phase.CHANGE) || !hasFix(now, GOOD_ACCURACY_M))
+      return false;
+    final long departure = rideLeg(mRide).getDepartureMillis();
+    final double meters = getWalkLeftMeters(now);
+    return departure != GtiLeg.UNKNOWN_TIME && !Double.isNaN(meters)
+ && mFixTime + Math.round(meters / mPace * 1000) > departure;
+  }
+
   /** Whether the user should be walking now: to the first stop, from one ride to the next or to the destination. */
   boolean isWalking(long now)
   {

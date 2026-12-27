@@ -171,7 +171,7 @@ public final class WayNavigation implements LocationListener
       mLights.onPosition(way, location);
     }
     else if (!HvvTripService.isFollowing())
-      HvvPace.onWalking(location.getLatitude(), location.getLongitude(), accuracy, now - ageMs);
+      HvvPace.onWalking(location.getLatitude(), location.getLongitude(), accuracy, now - ageMs, false);
     HvvBlocked.onPosition(mContext, location, mMeans);
     if (mIsSearching)
       return;

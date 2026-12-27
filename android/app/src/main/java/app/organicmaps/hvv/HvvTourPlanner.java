@@ -184,6 +184,28 @@ final class HvvTourPlanner
                                     source);
   }
 
+  /**
+   * What a search for leaving now has found, as far as the user gets there in time, and a connection that they have to
+   * hurry for if that is worth it.
+   */
+  @NonNull
+  static HvvConnections.Found withHurry(@NonNull Context context, @NonNull HvvConnections.Found found,
+                                        @NonNull TransitSource.Start start, @NonNull TransitSource.Destination to,
+                                        @NonNull TransitSource.Options options, long now)
+  {
+    final TransitSource source = found.mSource;
+    if (found.mRoutes == null || source.isMadeUp())
+      return found;
+    final OfflineSource offline = new OfflineSource(context, HvvDepartures.gtiLanguage());
+    final HvvHurry.Finder timetable =
+        !OfflineSource.canPlan(context, start.mLat, start.mLon, to.mLat, to.mLon, 0) ? null : when
+        -> HvvCurbs.apply(offline.getRoutes(start, to, HvvConnections.MAX_CONNECTIONS, when), start, to, offline);
+    final HvvHurry.Finder live = source.getId().equals(OfflineSource.ID) ? null : when
+        -> HvvCurbs.apply(when.leaveOut(source.getRoutes(start, to, HvvConnections.MAX_CONNECTIONS, when)), start, to,
+                          source);
+    return new HvvConnections.Found(HvvHurry.sort(found.mRoutes, timetable, live, options, now), null, source);
+  }
+
   /** Whether a server may only know ways that take a line which the user doesn't want to take. */
   static boolean isLeftOut(@NonNull HvvConnections.Found found, @NonNull TransitSource.Options options)
   {

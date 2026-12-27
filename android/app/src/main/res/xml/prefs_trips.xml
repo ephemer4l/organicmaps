@@ -27,5 +27,11 @@
       app:singleLineTitle="false"
       app:persistent="false"
       android:order="3" />
+    <Preference
+      android:key="@string/pref_trips_pace"
+      android:title="@string/hvv_settings_pace"
+      app:singleLineTitle="false"
+      app:persistent="false"
+      android:order="4" />
   </androidx.preference.PreferenceCategory>
 </androidx.preference.PreferenceScreen>

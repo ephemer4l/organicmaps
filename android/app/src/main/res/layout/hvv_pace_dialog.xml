@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- How fast the user walks. The sliders count in tenths of a km/h. -->
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:orientation="vertical"
+  android:paddingStart="@dimen/margin_base_plus"
+  android:paddingTop="@dimen/margin_half"
+  android:paddingEnd="@dimen/margin_base_plus">
+
+  <TextView
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="@dimen/margin_base"
+    android:text="@string/hvv_pace_message"
+    android:textAppearance="@style/MwmTextAppearance.Body2" />
+
+  <TextView
+    android:id="@+id/hvv_pace_usual_text"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:textAppearance="@style/MwmTextAppearance.Body2.Primary"
+    tools:text="Usually 5.0 km/h" />
+
+  <com.google.android.material.slider.Slider
+    android:id="@+id/hvv_pace_usual"
+    style="@style/MwmWidget.Slider"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:contentDescription="@string/hvv_settings_pace"
+    android:stepSize="1"
+    android:valueFrom="25"
+    android:valueTo="72" />
+
+  <TextView
+    android:id="@+id/hvv_pace_hurry_text"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="@dimen/margin_half"
+    android:textAppearance="@style/MwmTextAppearance.Body2.Primary"
+    tools:text="In a hurry 6.5 km/h" />
+
+  <com.google.android.material.slider.Slider
+    android:id="@+id/hvv_pace_hurry"
+    style="@style/MwmWidget.Slider"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:contentDescription="@string/hvv_settings_pace"
+    android:stepSize="1"
+    android:valueFrom="25"
+    android:valueTo="72" />
+</LinearLayout>

@@ -28,6 +28,7 @@ public class HvvPaceTest
     double mX, mY, mEx, mEy;
     long mTime = 1_000_000;
     double mHeading;
+    boolean mIsHurrying;
 
     Walker(HvvPace.Meter meter, long seed, double noise)
     {
@@ -56,7 +57,7 @@ public class HvvPaceTest
         mEx = mEx * keep + mRandom.nextGaussian() * mNoise * Math.sqrt(1 - keep * keep);
         mEy = mEy * keep + mRandom.nextGaussian() * mNoise * Math.sqrt(1 - keep * keep);
         mMeter.onLocation(53.55 + (mY + mEy) * M, 10 + (mX + mEx) * M / Math.cos(Math.toRadians(53.55)), accuracy,
-                          mTime);
+                          mTime, mIsHurrying);
       }
     }
   }
@@ -157,7 +158,23 @@ public class HvvPaceTest
     meter.pause();
     check(Double.isNaN(meter.getPresent(w.mTime)), "and over when the walk is");
 
+    // Walks in a hurry count on their own.
+    meter = new HvvPace.Meter();
+    check(Math.abs(meter.getHurried() - 1.56) < 1e-6, "a good deal faster than usual at first");
+    w = new Walker(meter, 8, 3);
+    w.go(1.2, 900);
+    final double usual = meter.getPace();
+    w.mIsHurrying = true;
+    w.go(1.8, 1800);
+    check(Math.abs(meter.getPace() - usual) < 0.05, "a hurry doesn't change the usual pace: " + meter.getPace());
+    check(meter.getHurried() > 1.65 && meter.getHurried() < 1.9, "1.8 in a hurry: " + meter.getHurried());
+    w.mIsHurrying = false;
+    w.go(1.7, 3600);
+    check(meter.getHurried() >= meter.getPace() * 1.1 - 1e-6, "nobody hurries by walking as fast as always");
+
     // Saved and brought back.
+    meter = new HvvPace.Meter();
+    new Walker(meter, 7, 3).go(1.5, 600);
     final HvvPace.Meter copy = new HvvPace.Meter();
     copy.restore((float) meter.getMeters(), (float) meter.getSeconds());
     check(Math.abs(copy.getPace() - meter.getPace()) < 1e-6, "restored");

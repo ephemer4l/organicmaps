@@ -70,6 +70,8 @@
   <string name="hvv_plan_remind">Remind me</string>
   <string name="hvv_plan_too_early">You can start this trip an hour before it leaves.</string>
   <string name="hvv_connections_leave_in">in %1$d min</string>
+  <!-- The same for a connection that the user only catches if they set off now and walk faster than usual. -->
+  <string name="hvv_connections_hurry">if you hurry</string>
   <!-- The same for a connection that begins with the vehicle that the user is on: when they get off it. -->
   <string name="hvv_connections_off_in">off in %1$d min</string>
   <string name="hvv_connections_off_now">off now</string>
@@ -171,7 +173,7 @@
   <string name="hvv_regional_only_text">Leaves out ICE, IC and other trains that the ticket doesn\'t cover.</string>
   <!-- The page of the settings with everything that helps to get around. -->
   <string name="hvv_settings">Trips</string>
-  <string name="hvv_settings_text">HVV login, Deutschlandticket, timetable, traffic lights and blocked ways</string>
+  <string name="hvv_settings_text">HVV login, Deutschlandticket, timetable, your walking pace, traffic lights and blocked ways</string>
   <string name="hvv_settings_transit">Public transport</string>
   <!-- %1$s is a user name. -->
   <string name="hvv_settings_login">Logged in as %1$s. Live times come straight from HVV.</string>
@@ -184,6 +186,14 @@
   <string name="hvv_settings_timetable_looking">Looking for a newer one…</string>
   <string name="hvv_settings_timetable_latest">This is the latest one.</string>
   <string name="hvv_settings_timetable_failed">The app couldn\'t look for a newer one.</string>
+  <string name="hvv_settings_pace">How fast you walk</string>
+  <!-- %1$s and %2$s are speeds such as "5.0 km/h". -->
+  <string name="hvv_settings_pace_text">%1$s, and %2$s in a hurry. The app learns this on your walks, red lights included.</string>
+  <string name="hvv_pace_message">Connections, changes and the time to leave go by this. The app learns on from there.</string>
+  <!-- %1$s is a speed. -->
+  <string name="hvv_pace_usual">Usually %1$s</string>
+  <string name="hvv_pace_hurry">In a hurry %1$s</string>
+  <string name="hvv_pace_kmh">%1$s km/h</string>
   <!-- How long a trip takes, with little room. %1$d is hours, %2$02d minutes. -->
   <string name="hvv_mode_hours">%1$d:%2$02d h</string>
   <!-- What the user does with their bicycle on the way. "It" is the bicycle. -->

@@ -14,7 +14,7 @@ import app.organicmaps.cities.Cities;
 import app.organicmaps.cities.City;
 import java.util.Objects;
 
-/** The part of the settings about public transport: the logins, the ticket and the timetable on the phone. */
+/** The part of the settings about public transport: the logins, the ticket, the timetable and the user's own pace. */
 @MainThread
 public final class TransitPrefs
 {
@@ -51,6 +51,20 @@ public final class TransitPrefs
       updateTimetable(context.getApplicationContext(), timetable);
       return true;
     });
+
+    final Preference pace = find(fragment, R.string.pref_trips_pace);
+    showPace(context, pace);
+    pace.setOnPreferenceClickListener(preference -> {
+      HvvPaceDialog.show(context, () -> showPace(context, pace));
+      return true;
+    });
+  }
+
+  private static void showPace(@NonNull Context context, @NonNull Preference pace)
+  {
+    HvvPace.load(context);
+    pace.setSummary(context.getString(R.string.hvv_settings_pace_text, HvvPaceDialog.format(context, HvvPace.get()),
+                                      HvvPaceDialog.format(context, HvvPace.getHurried())));
   }
 
   @NonNull

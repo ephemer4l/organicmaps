@@ -106,6 +106,11 @@ final class HvvRows
       leave.setText(R.string.hvv_departures_cancelled);
       leave.setTextColor(ContextCompat.getColor(context, R.color.base_red));
     }
+    else if (plan.mNeedsHurry)
+    {
+      leave.setText(R.string.hvv_connections_hurry);
+      leave.setTextColor(ContextCompat.getColor(context, R.color.hvv_tight_text));
+    }
     else if (plan.mIsOnBoard)
       UiUtils.setTextAndHideIfEmpty(leave, getOffText(context, plan.getLastChanceMillis()));
     else

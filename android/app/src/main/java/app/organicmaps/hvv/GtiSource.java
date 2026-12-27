@@ -4,6 +4,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -90,12 +91,27 @@ final class GtiSource implements TransitSource
           to.mIsStop ? HvvDepartures.findStation(this, to.mKey, to.mLat, to.mLon, to.mName) : null;
       final GtiPlace dest = station != null ? GtiPlace.fromStation(station) : placeAt(to.mLat, to.mLon);
       final List<GtiRoute> routes = mClient.getRoutesToTaste(start, dest, count, options);
-      return mClient.isMock() ? routes : HvvTracks.onStreets(routes);
+      return mClient.isMock() ? routes : atOwnPace(HvvTracks.onStreets(routes));
     }
     catch (JSONException e)
     {
       throw new GtiException(GtiException.Kind.SERVER, "Could not describe a place to GTI", e);
     }
+  }
+
+  /** GTI only knows a few paces. The walks take as long as the user needs for them, and not as somebody else does. */
+  @NonNull
+  private static List<GtiRoute> atOwnPace(@NonNull List<GtiRoute> routes)
+  {
+    final double planned = HvvPace.fromGti(GtiClient.paceWord());
+    final List<GtiRoute> result = new ArrayList<>();
+    for (GtiRoute route : routes)
+    {
+      final GtiRoute own = route.atPace(planned, HvvPace.get());
+      if (own != null)
+        result.add(own);
+    }
+    return result.isEmpty() ? routes : result;
   }
 
   @Override
@@ -219,7 +235,7 @@ final class GtiSource implements TransitSource
   @Override
   public double getPlanningPace()
   {
-    return mClient.isMock() ? HvvPace.USUAL : HvvPace.fromGti(GtiClient.paceWord());
+    return mClient.isMock() ? HvvPace.USUAL : HvvPace.get();
   }
 
   /** The address that GTI knows at a point, or the bare point if it knows none. */

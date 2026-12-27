@@ -23,6 +23,10 @@ public final class GtiRoute
    * than it takes, so that nobody walks a quarter of an hour to be there a minute earlier.
    */
   static final double WALK_COST = 0.3;
+  /** Somebody would rather be there this much later than hurry to the first ride. */
+  static final long HURRY_COST_MS = 10 * 60_000;
+  /** Walking faster to make up for less than this is no hurry. */
+  static final long NO_HURRY_MS = 20_000;
   /** The way from one vehicle to the next is a part of the change up to this length, in meters. */
   private static final double CHANGE_WALK_M = 350;
 
@@ -31,12 +35,19 @@ public final class GtiRoute
   /** GTI's own figure for the travel time in minutes, or -1. */
   private final int mTimeMinutes;
   private final long mCost;
+  private final boolean mNeedsHurry;
 
   public GtiRoute(@NonNull List<GtiLeg> legs, int timeMinutes)
+  {
+    this(legs, timeMinutes, false);
+  }
+
+  private GtiRoute(@NonNull List<GtiLeg> legs, int timeMinutes, boolean needsHurry)
   {
     mLegs = Collections.unmodifiableList(new ArrayList<>(legs));
     mTimeMinutes = timeMinutes;
     mCost = costOf(mLegs);
+    mNeedsHurry = needsHurry;
   }
 
   private static long costOf(@NonNull List<GtiLeg> legs)
@@ -93,7 +104,79 @@ public final class GtiRoute
   @NonNull
   GtiRoute withLegs(@NonNull List<GtiLeg> legs)
   {
-    return new GtiRoute(legs, mTimeMinutes);
+    return new GtiRoute(legs, mTimeMinutes, mNeedsHurry);
+  }
+
+  /** The same connection with a first walk for which the user has to be faster than they usually are. */
+  @NonNull
+  GtiRoute inHurry(@NonNull List<GtiLeg> legs)
+  {
+    return new GtiRoute(legs, mTimeMinutes, true);
+  }
+
+  /** Whether the user only catches the first ride if they walk faster than they usually do. */
+  boolean needsHurry()
+  {
+    return mNeedsHurry;
+  }
+
+  /**
+   * The same connection for somebody who walks at another pace than the one that it was planned for. To be in time for
+   * the first ride, they set off earlier or later, and they get to where the other walks lead later or earlier.
+   *
+   * @return the connection, or null if they are too slow for one of its changes.
+   */
+  @Nullable
+  GtiRoute atPace(double planned, double pace)
+  {
+    final List<GtiLeg> legs = new ArrayList<>(mLegs);
+    int first = 0;
+    while (first < legs.size() && !legs.get(first).isRide())
+      first++;
+    if (first == legs.size())
+      first = 0;
+    long shift = 0;
+    for (int i = first - 1; i >= 0; i--)
+    {
+      final long more = moreMillis(legs.get(i), planned, pace);
+      legs.set(i, retimed(legs.get(i), more, false).shiftedBy(-shift));
+      shift += more;
+    }
+    shift = 0;
+    for (int i = first; i < legs.size(); i++)
+    {
+      final GtiLeg leg = legs.get(i);
+      if (leg.isRide())
+      {
+        final long there = i == 0 ? GtiLeg.UNKNOWN_TIME : legs.get(i - 1).getArrivalMillis();
+        if (shift > 0 && there != GtiLeg.UNKNOWN_TIME && leg.getDepartureMillis() != GtiLeg.UNKNOWN_TIME
+            && there > leg.getDepartureMillis() + NO_HURRY_MS)
+          return null;
+        shift = 0;
+        continue;
+      }
+      final long more = moreMillis(leg, planned, pace);
+      legs.set(i, retimed(leg, more, true).shiftedBy(shift));
+      shift += more;
+    }
+    return withLegs(legs);
+  }
+
+  /** How much longer a walk takes at another pace than planned. Stairs and the like take as long as before. */
+  private static long moreMillis(@NonNull GtiLeg walk, double planned, double pace)
+  {
+    if (walk.getDepartureMillis() == GtiLeg.UNKNOWN_TIME || walk.getArrivalMillis() == GtiLeg.UNKNOWN_TIME)
+      return 0;
+    final long millis = walk.getArrivalMillis() - walk.getDepartureMillis();
+    final double more = new HvvGeo.Path(walk.getPath()).length() * (1 / pace - 1 / planned) * 1000;
+    return Math.max(-Math.max(0, millis), Math.round(more / 1000) * 1000);
+  }
+
+  @NonNull
+  private static GtiLeg retimed(@NonNull GtiLeg walk, long more, boolean fromBegin)
+  {
+    final long millis = walk.getArrivalMillis() - walk.getDepartureMillis();
+    return more == 0 ? walk : walk.withWay(walk.getPath(), (millis + more) / 1000, fromBegin);
   }
 
   /** Writes the connection as JSON for the file that keeps a followed connection. */

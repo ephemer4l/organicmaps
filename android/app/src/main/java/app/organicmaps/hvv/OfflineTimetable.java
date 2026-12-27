@@ -397,14 +397,15 @@ final class OfflineTimetable
     return mPatternFlags[mPatternStopStart[pattern] + position];
   }
 
+  /** How long the user takes for a footpath. The timetable's times are those of somebody who walks as usual. */
   int footSeconds(int footpath)
   {
-    return mFootSecs[footpath] & 0xFFFF;
+    return HvvPace.ofChange(mFootSecs[footpath] & 0xFFFF);
   }
 
   int footInSeconds(int footpath)
   {
-    return mFootInSecs[footpath] & 0xFFFF;
+    return HvvPace.ofChange(mFootInSecs[footpath] & 0xFFFF);
   }
 
   /** Whether a service runs on a day, counted in days since 1970. */

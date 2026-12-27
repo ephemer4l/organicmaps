@@ -24,6 +24,7 @@
   <string name="pref_trips_login" translatable="false">TripsLogin</string>
   <string name="pref_trips_regional" translatable="false">TripsRegionalOnly</string>
   <string name="pref_trips_timetable" translatable="false">TripsTimetable</string>
+  <string name="pref_trips_pace" translatable="false">TripsPace</string>
   <string name="pref_tts_street_names" translatable="false">TtsStreetNames</string>
   <string name="pref_tts_language" translatable="false">TtsLanguage</string>
   <string name="pref_tts_volume" translatable="false">TtsVolume</string>
