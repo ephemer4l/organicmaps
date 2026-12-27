@@ -5,6 +5,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.WorkerThread;
 import app.organicmaps.sdk.util.log.Logger;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -38,7 +39,38 @@ final class HvvTourPlanner
     final HvvConnections.Found live = HvvConnections.find(source, start, to, options);
     if (live.mError != null)
       Logger.w(TAG, "Found no connection: " + live.mError.getMessage());
-    return isOffline(live) ? findOffline(context, live, start, to, options, ride, board, gone) : live;
+    return isOffline(live) ? findOffline(context, live, start, to, options, ride, board, gone)
+                           : withWalks(context, live, start, to, options, ride, board, gone);
+  }
+
+  /**
+   * What a live search has found, with connections on which the user walks from one station to another where those are
+   * better. The parameters are the ones of {@link #find}.
+   */
+  @NonNull
+  static HvvConnections.Found withWalks(@NonNull Context context, @NonNull HvvConnections.Found live,
+                                        @NonNull TransitSource.Start start, @NonNull TransitSource.Destination to,
+                                        @NonNull TransitSource.Options options, @Nullable GtiLeg ride,
+                                        @Nullable HvvReplan.Board board, @NonNull List<GtiLeg> gone)
+  {
+    final TransitSource source = live.mSource;
+    if (live.mRoutes == null || source.isMadeUp() || source.getId().equals(OfflineSource.ID)
+        || !OfflineSource.canPlan(context, start.mLat, start.mLon, to.mLat, to.mLon, options.mTimeMillis))
+      return live;
+    final OfflineSource offline = new OfflineSource(context, HvvDepartures.gtiLanguage());
+    final boolean isOnBoard = ride != null && board != null;
+    // The timetable has other ids for the stops than a live source.
+    final TransitSource.Start point = TransitSource.Start.atPoint(start.mLat, start.mLon);
+    final LiveWalks.Timetable timetable = isOnBoard ? ()
+        -> offline.getRoutesOn(ride, board, start, to, gone)
+        : () -> offline.getRoutes(point, to, HvvConnections.MAX_CONNECTIONS, options);
+    final List<GtiRoute> walked = LiveWalks.find(timetable, isOnBoard, live.mRoutes, source, start, to, options);
+    if (walked.isEmpty())
+      return live;
+    final List<GtiRoute> all = new ArrayList<>(live.mRoutes);
+    all.addAll(HvvCurbs.apply(walked, start, to, source));
+    return new HvvConnections.Found(GtiRoute.pickBest(all, HvvConnections.MAX_CONNECTIONS, options.mArriveBy), null,
+                                    source);
   }
 
   /** Whether a search found no network. */

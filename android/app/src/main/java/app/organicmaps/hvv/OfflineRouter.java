@@ -18,6 +18,9 @@ import java.util.List;
  * for nothing, so the same search then goes backward from that arrival and finds the latest departure that still
  * makes it. Arriving by a time goes the other way round.
  *
+ * <p>Where it makes for a better connection, the user walks from one station to another between two rides. A second
+ * search with such walks follows each one without them, and it only looks for what is better than that.
+ *
  * <p>A change costs more than the time it takes. What a round can arrive at has to make up for that, and as soon as it
  * can't anymore, the search is over.
  *
@@ -64,13 +67,16 @@ final class OfflineRouter
   {
     static final int ACCESS = 0;
     static final int RIDE = 1;
+    /** A footpath of the timetable. */
     static final int FOOT = 2;
     static final int EGRESS = 3;
+    /** A walk to another station, see {@link StationWalks}. */
+    static final int WALK = 4;
 
     final int mKind;
-    /** The stop that a ride or a footpath starts at, or the stop that the walk to the destination leaves. */
+    /** The stop that a ride or a walk starts at, or the stop that the walk to the destination leaves. */
     final int mFrom;
-    /** The stop that a ride or a footpath ends at, or the stop that the walk from the start goes to. */
+    /** The stop that a ride or a walk ends at, or the stop that the walk from the start goes to. */
     final int mTo;
     final int mPattern;
     /** The trip of a ride, as its index in the day view. */
@@ -116,10 +122,29 @@ final class OfflineRouter
       return rides;
     }
 
+    /** Whether it has a walk from one station to another. */
+    private boolean hasWalk()
+    {
+      for (Part part : mParts)
+      {
+        if (part.mKind == Part.WALK)
+          return true;
+      }
+      return false;
+    }
+
+    /** What its changes and the walks between stations cost besides their time, in seconds. */
+    private int getCost()
+    {
+      double cost = (countRides() - 1) * CHANGE_COST_S;
+      for (Part part : mParts)
+        cost += part.mKind == Part.WALK ? part.mSeconds * GtiRoute.WALK_COST : 0;
+      return (int) cost;
+    }
+
     private boolean isBeatenBy(@NonNull Journey other)
     {
-      return GtiRoute.isBeaten(mDeparture * 1000L, mArrival * 1000L, countRides(), other.mDeparture * 1000L,
-                               other.mArrival * 1000L, other.countRides());
+      return GtiRoute.isBeaten(mDeparture, mArrival, getCost(), other.mDeparture, other.mArrival, other.getCost());
     }
   }
 
@@ -150,9 +175,15 @@ final class OfflineRouter
   private final boolean[] mMarkedNext;
   private final int[] mFirstPosition;
   private final int[] mPatternQueue;
+  /** The walks from one station to another, or null if nobody walks that far between two rides. */
+  @Nullable
+  private StationWalks mWalks;
   /** The trips of the day view that can't be taken, or null if all can. */
   @Nullable
   private BitSet mSkipped;
+  /** The patterns of the lines that the user doesn't want to take, or null if they take any. */
+  @Nullable
+  private BitSet mUnwanted;
   /** For each pattern whether it takes bicycles, or null if the user has none with them. */
   @Nullable
   private byte[] mBikes;
@@ -187,6 +218,30 @@ final class OfflineRouter
     if (mSkipped == null)
       mSkipped = new BitSet();
     mSkipped.set(instance);
+  }
+
+  /** Leaves out a whole line. */
+  void skipLine(@NonNull String line)
+  {
+    if (mUnwanted == null)
+      mUnwanted = new BitSet();
+    for (int p = 0; p < mTable.patternCount(); p++)
+    {
+      if (OfflineRide.isSameLine(line, OfflineSource.lineName(mTable, mTable.mPatternRoute[p])))
+        mUnwanted.set(p);
+    }
+  }
+
+  /** Whether the user can't take any trip of a pattern. */
+  private boolean isOut(int pattern)
+  {
+    return (mBikes != null && mBikes[pattern] == NO_BIKES) || (mUnwanted != null && mUnwanted.get(pattern));
+  }
+
+  /** The user may walk to another station between two rides where that makes for a better connection. */
+  void walkBetweenStations(@NonNull StationWalks walks)
+  {
+    mWalks = walks;
   }
 
   /** The user has their bicycle with them, so that only what takes it along counts. See {@link BikeRules}. */
@@ -272,10 +327,10 @@ final class OfflineRouter
     {
       // The next search begins after the first of these that leaves, so that it doesn't miss any.
       int next = INF;
-      for (Journey first : forward(start, destination, cursor, cursor + HORIZON_S, MAX_RIDES, WORSE_S))
+      for (Journey first : firstAfter(start, destination, cursor))
       {
         final List<Journey> later =
-            backward(start, destination, first.mArrival, first.mDeparture, first.countRides(), 0);
+            backward(start, destination, first.mArrival, first.mDeparture, first.countRides(), 0, NEG, first.hasWalk());
         final Journey journey = later.isEmpty() ? first : later.get(0);
         if (journey.mArrival - journey.mDeparture <= maxSeconds)
           journeys.add(journey);
@@ -301,9 +356,10 @@ final class OfflineRouter
     for (int i = 0; cursor != NEG && isGoingOn(i, count, journeys); i++)
     {
       int next = NEG;
-      for (Journey last : backward(start, destination, cursor, cursor - HORIZON_S, MAX_RIDES, WORSE_S))
+      for (Journey last : lastBefore(start, destination, cursor))
       {
-        final List<Journey> earlier = forward(start, destination, last.mDeparture, last.mArrival, last.countRides(), 0);
+        final List<Journey> earlier =
+            forward(start, destination, last.mDeparture, last.mArrival, last.countRides(), 0, INF, last.hasWalk());
         final Journey journey = earlier.isEmpty() ? last : earlier.get(0);
         if (journey.mArrival - journey.mDeparture <= maxSeconds)
           journeys.add(journey);
@@ -313,6 +369,47 @@ final class OfflineRouter
       cursor = next;
     }
     return pickBest(journeys, count, (a, b) -> Integer.compare(weighedDeparture(b), weighedDeparture(a)));
+  }
+
+  /**
+   * The connections for leaving at a time. One with a walk from one station to another counts only if it is better than
+   * all the others.
+   */
+  @NonNull
+  private List<Journey> firstAfter(@NonNull Ends start, @NonNull Ends destination, int time)
+  {
+    final int limit = time + HORIZON_S;
+    final List<Journey> found = forward(start, destination, time, limit, MAX_RIDES, WORSE_S, INF, false);
+    if (mWalks == null)
+      return found;
+    int least = INF;
+    for (Journey journey : found)
+      least = Math.min(least, weighedArrival(journey));
+    for (Journey journey : forward(start, destination, time, limit, MAX_RIDES, 0, least, true))
+    {
+      if (journey.hasWalk() && weighedArrival(journey) < least)
+        found.add(journey);
+    }
+    return found;
+  }
+
+  /** The same for arriving by a time. */
+  @NonNull
+  private List<Journey> lastBefore(@NonNull Ends start, @NonNull Ends destination, int time)
+  {
+    final int limit = time - HORIZON_S;
+    final List<Journey> found = backward(start, destination, time, limit, MAX_RIDES, WORSE_S, NEG, false);
+    if (mWalks == null)
+      return found;
+    int most = NEG;
+    for (Journey journey : found)
+      most = Math.max(most, weighedDeparture(journey));
+    for (Journey journey : backward(start, destination, time, limit, MAX_RIDES, 0, most, true))
+    {
+      if (journey.hasWalk() && weighedDeparture(journey) > most)
+        found.add(journey);
+    }
+    return found;
   }
 
   /** Whether another search is worth it after some. Not each of them finds a connection that somebody would take. */
@@ -332,12 +429,12 @@ final class OfflineRouter
 
   private static int weighedArrival(@NonNull Journey journey)
   {
-    return journey.mArrival + (journey.countRides() - 1) * CHANGE_COST_S;
+    return journey.mArrival + journey.getCost();
   }
 
   private static int weighedDeparture(@NonNull Journey journey)
   {
-    return journey.mDeparture - (journey.countRides() - 1) * CHANGE_COST_S;
+    return journey.mDeparture - journey.getCost();
   }
 
   /**
@@ -349,7 +446,15 @@ final class OfflineRouter
   @Nullable
   Journey forward(@NonNull Ends start, @NonNull Ends destination, int time, int limit)
   {
-    final List<Journey> found = forward(start, destination, time, limit, MAX_RIDES, 0);
+    final List<Journey> found = forward(start, destination, time, limit, MAX_RIDES, 0, INF, false);
+    return found.isEmpty() ? null : found.get(0);
+  }
+
+  /** The same with walks from one station to another. */
+  @Nullable
+  Journey forwardWalking(@NonNull Ends start, @NonNull Ends destination, int time, int limit)
+  {
+    final List<Journey> found = forward(start, destination, time, limit, MAX_RIDES, 0, INF, true);
     return found.isEmpty() ? null : found.get(0);
   }
 
@@ -360,11 +465,13 @@ final class OfflineRouter
    * @param limit the latest arrival that counts.
    * @param maxRides how many rides a connection has at most.
    * @param worse how much worse than the best one a connection may be, with the cost of its changes.
+   * @param known the arrival of the best one that is known already, with the cost of its changes.
+   * @param walks whether the user may walk from one station to another.
    * @return the connections, the best one first.
    */
   @NonNull
   private List<Journey> forward(@NonNull Ends start, @NonNull Ends destination, int time, int limit, int maxRides,
-                                int worse)
+                                int worse, int known, boolean walks)
   {
     reset(INF);
     final int[] egress = new int[mStops];
@@ -394,7 +501,7 @@ final class OfflineRouter
     Arrays.fill(roundArrival, INF);
     // The least that an arrival comes to with the cost of its changes. The more of them there are, the earlier a
     // connection has to arrive to count.
-    int least = INF;
+    int least = known;
     for (int k = 1; k <= maxRides; k++)
     {
       final int cost = (k - 1) * CHANGE_COST_S;
@@ -407,7 +514,7 @@ final class OfflineRouter
       for (int q = 0; q < queued; q++)
       {
         final int p = mPatternQueue[q];
-        if (mBikes != null && mBikes[p] == NO_BIKES)
+        if (isOut(p))
           continue;
         final int length = mTable.patternLength(p);
         final int first = mView.mPatternStart[p];
@@ -486,6 +593,25 @@ final class OfflineRouter
             mMarkedNext[to] = true;
           }
         }
+        if (mWalks == null || !walks)
+          continue;
+        final StopGrid.Around around = mWalks.around(s);
+        for (int i = 0; i < around.mStops.length; i++)
+        {
+          final int to = around.mStops[i];
+          final int walk = mWalks.secondsBetween(s, to, around.mMeters[i]);
+          if (walk == StationWalks.NO_WAY)
+            continue;
+          final int t = mRide[k][s] + walk;
+          final int afterRide = mBestRide[to] == INF ? INF : mBestRide[to] + CHANGE_S;
+          if (t < mBestFoot[to] && t < afterRide && t < target)
+          {
+            mFoot[k][to] = t;
+            mFootOther[k][to] = ~s;
+            mBestFoot[to] = t;
+            mMarkedNext[to] = true;
+          }
+        }
       }
       System.arraycopy(mMarkedNext, 0, mMarked, 0, mStops);
     }
@@ -511,7 +637,7 @@ final class OfflineRouter
   @Nullable
   Journey backward(@NonNull Ends start, @NonNull Ends destination, int time, int limit)
   {
-    final List<Journey> found = backward(start, destination, time, limit, MAX_RIDES, 0);
+    final List<Journey> found = backward(start, destination, time, limit, MAX_RIDES, 0, NEG, false);
     return found.isEmpty() ? null : found.get(0);
   }
 
@@ -522,11 +648,13 @@ final class OfflineRouter
    * @param limit the earliest departure that counts.
    * @param maxRides how many rides a connection has at most.
    * @param worse how much worse than the best one a connection may be, with the cost of its changes.
+   * @param known the departure of the best one that is known already, with the cost of its changes.
+   * @param walks whether the user may walk from one station to another.
    * @return the connections, the best one first.
    */
   @NonNull
   private List<Journey> backward(@NonNull Ends start, @NonNull Ends destination, int time, int limit, int maxRides,
-                                 int worse)
+                                 int worse, int known, boolean walks)
   {
     reset(NEG);
     final int[] access = new int[mStops];
@@ -554,7 +682,7 @@ final class OfflineRouter
     final int[] roundStop = new int[MAX_RIDES + 1];
     Arrays.fill(roundDeparture, NEG);
     // The most that a departure comes to with the cost of its changes.
-    int most = NEG;
+    int most = known;
     for (int k = 1; k <= maxRides; k++)
     {
       final int cost = (k - 1) * CHANGE_COST_S;
@@ -567,7 +695,7 @@ final class OfflineRouter
       for (int q = 0; q < queued; q++)
       {
         final int p = mPatternQueue[q];
-        if (mBikes != null && mBikes[p] == NO_BIKES)
+        if (isOut(p))
           continue;
         final int first = mView.mPatternStart[p];
         final int end = mView.mPatternStart[p + 1];
@@ -641,6 +769,25 @@ final class OfflineRouter
           {
             mFoot[k][from] = t;
             mFootOther[k][from] = s;
+            mBestFoot[from] = t;
+            mMarkedNext[from] = true;
+          }
+        }
+        if (mWalks == null || !walks)
+          continue;
+        final StopGrid.Around around = mWalks.around(s);
+        for (int i = 0; i < around.mStops.length; i++)
+        {
+          final int from = around.mStops[i];
+          final int walk = mWalks.secondsBetween(s, from, around.mMeters[i]);
+          if (walk == StationWalks.NO_WAY)
+            continue;
+          final int t = mRide[k][s] - walk;
+          final int beforeRide = mBestRide[from] == NEG ? NEG : mBestRide[from] - CHANGE_S;
+          if (t > mBestFoot[from] && t > beforeRide && t > bound)
+          {
+            mFoot[k][from] = t;
+            mFootOther[k][from] = ~s;
             mBestFoot[from] = t;
             mMarkedNext[from] = true;
           }
@@ -761,8 +908,9 @@ final class OfflineRouter
       }
       if (viaFoot)
       {
-        final int from = mFootOther[k][s];
-        parts.add(new Part(Part.FOOT, from, s, -1, -1, -1, -1, mFoot[k][s] - mRide[k][from]));
+        final int other = mFootOther[k][s];
+        final int from = other < 0 ? ~other : other;
+        parts.add(footPart(other < 0, from, s, mFoot[k][s] - mRide[k][from]));
         s = from;
         viaFoot = false;
         continue;
@@ -797,8 +945,9 @@ final class OfflineRouter
       }
       if (viaFoot)
       {
-        final int to = mFootOther[k][s];
-        parts.add(new Part(Part.FOOT, s, to, -1, -1, -1, -1, mRide[k][to] - mFoot[k][s]));
+        final int other = mFootOther[k][s];
+        final int to = other < 0 ? ~other : other;
+        parts.add(footPart(other < 0, s, to, mRide[k][to] - mFoot[k][s]));
         s = to;
         viaFoot = false;
         continue;
@@ -812,6 +961,12 @@ final class OfflineRouter
       k--;
     }
     return timed(parts);
+  }
+
+  @NonNull
+  private static Part footPart(boolean isWalk, int from, int to, int seconds)
+  {
+    return new Part(isWalk ? Part.WALK : Part.FOOT, from, to, -1, -1, -1, -1, seconds);
   }
 
   /**

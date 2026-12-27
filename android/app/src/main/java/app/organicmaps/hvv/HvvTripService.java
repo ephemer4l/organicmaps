@@ -1215,7 +1215,9 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
       {
         final HvvConnections.Found any =
             HvvConnections.find(search.mSource, search.mStart, destination, search.mOptions);
-        answer = isWithBike ? BikePlanner.findTrains(this, any, search.mStart, destination, search.mOptions) : any;
+        answer = isWithBike ? BikePlanner.findTrains(this, any, search.mStart, destination, search.mOptions)
+                            : HvvTourPlanner.withWalks(this, any, search.mStart, destination, search.mOptions,
+                                                       search.mRide, search.mBoard, gone);
         if (answer.mError != null)
           Logger.w(TAG, "Found no other connection: " + answer.mError.getMessage());
         isOffline = HvvTourPlanner.isOffline(answer);

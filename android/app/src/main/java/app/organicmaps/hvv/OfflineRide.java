@@ -83,13 +83,98 @@ final class OfflineRide
     }
   }
 
+  /** When the user can be at each stop to board another vehicle, and which stop of the ride they come from. */
+  private static final class Ready
+  {
+    @NonNull
+    private final OfflineTimetable mTable;
+    @NonNull
+    private final List<Call> mCalls;
+    /** The walks from one station to another, or null if the user takes none. */
+    @Nullable
+    private final StationWalks mWalks;
+    final int[] mTimes;
+    final int[] mCall;
+    /** The platform where a walk to another station begins, or -1 where it is none. */
+    final int[] mPlatform;
+
+    Ready(@NonNull OfflineTimetable table, @NonNull List<Call> calls, @Nullable StationWalks walks)
+    {
+      mTable = table;
+      mCalls = calls;
+      mWalks = walks;
+      mTimes = new int[table.stopCount()];
+      mCall = new int[table.stopCount()];
+      mPlatform = new int[table.stopCount()];
+    }
+
+    /** Works the times out, once more after a walk was looked up. */
+    void set()
+    {
+      Arrays.fill(mTimes, Integer.MAX_VALUE);
+      for (int c = 0; c < mCalls.size(); c++)
+      {
+        final Call call = mCalls.get(c);
+        for (int i = 0; i < call.mStops.length; i++)
+        {
+          final int stop = call.mStops[i];
+          final int there = call.mTime + call.mSeconds[i];
+          keepFirst(stop, there + OfflineRouter.CHANGE_S, c, -1);
+          for (int f = mTable.mFootStart[stop]; f < mTable.mFootStart[stop + 1]; f++)
+            keepFirst(mTable.mFootTo[f], there + mTable.footSeconds(f), c, -1);
+          if (mWalks == null)
+            continue;
+          final StopGrid.Around around = mWalks.around(stop);
+          for (int n = 0; n < around.mStops.length; n++)
+          {
+            final int walk = mWalks.secondsBetween(stop, around.mStops[n], around.mMeters[n]);
+            if (walk != StationWalks.NO_WAY)
+              keepFirst(around.mStops[n], there + walk, c, stop);
+          }
+        }
+      }
+    }
+
+    private void keepFirst(int stop, int time, int call, int platform)
+    {
+      if (time >= mTimes[stop])
+        return;
+      mTimes[stop] = time;
+      mCall[stop] = call;
+      mPlatform[stop] = platform;
+    }
+
+    /** Looks up the walk to a stop if it comes from another station. @return whether that changes the times. */
+    boolean look(int stop)
+    {
+      return mWalks != null && mPlatform[stop] >= 0 && mWalks.look(mPlatform[stop], stop);
+    }
+
+    @NonNull
+    OfflineRouter.Ends ends(int time)
+    {
+      int count = 0;
+      final int[] stops = new int[mTimes.length];
+      final int[] seconds = new int[mTimes.length];
+      for (int stop = 0; stop < mTimes.length; stop++)
+      {
+        if (mTimes[stop] == Integer.MAX_VALUE)
+          continue;
+        stops[count] = stop;
+        seconds[count++] = mTimes[stop] - time;
+      }
+      return new OfflineRouter.Ends(Arrays.copyOf(stops, count), Arrays.copyOf(seconds, count));
+    }
+  }
+
   private OfflineRide() {}
 
   /**
-   * The connection that arrives first from the stop where the search begins, and the one that needs no other vehicle
-   * if the vehicle gets close enough to the destination.
+   * The best connections from the stop where the search begins or from a later one of the ride: the one that arrives
+   * first with the cost of its changes, one with a walk from one station to another if that is better, and the one that
+   * needs no other vehicle if this one gets close enough to the destination.
    *
-   * @param finder finds the ways to the destination.
+   * @param finder finds the ways on foot.
    * @param gone the rides that are canceled or out of reach.
    */
   @NonNull
@@ -105,24 +190,9 @@ final class OfflineRide
     final Match own = find(table, view, ride);
     final List<Call> calls = calls(table, view, ride, own, board, time);
 
-    // When the user can be at each stop to board another vehicle, and which stop of the ride they come from.
-    final int[] ready = new int[table.stopCount()];
-    final int[] from = new int[table.stopCount()];
-    Arrays.fill(ready, Integer.MAX_VALUE);
-    for (int c = 0; c < calls.size(); c++)
-    {
-      final Call call = calls.get(c);
-      for (int i = 0; i < call.mStops.length; i++)
-      {
-        final int stop = call.mStops[i];
-        final int there = call.mTime + call.mSeconds[i];
-        keepFirst(ready, from, stop, there + OfflineRouter.CHANGE_S, c);
-        for (int f = table.mFootStart[stop]; f < table.mFootStart[stop + 1]; f++)
-          keepFirst(ready, from, table.mFootTo[f], there + table.footSeconds(f), c);
-      }
-    }
-
     final OfflineRouter router = new OfflineRouter(table, view);
+    final StationWalks walks = new StationWalks(table, finder);
+    router.walkBetweenStations(walks);
     // The user is on this one. Its stops are where the search begins.
     if (own != null)
       router.skip(own.mInstance);
@@ -132,47 +202,62 @@ final class OfflineRide
       if (match != null)
         router.skip(match.mInstance);
     }
-    final OfflineRouter.Ends start = ends(ready, time);
     final OfflineWalks egress =
         new OfflineWalks(table, finder, to.mLat, to.mLon,
                          OfflineSource.destinationEnds(table, to.mLat, to.mLon, OfflineSource.REACH_M), false);
-    OfflineRouter.Journey journey;
-    do
+    for (boolean isWalking : new boolean[] {false, true})
     {
-      final OfflineRouter.Ends end = egress.ends();
-      journey = start.mStops.length > 0 && end.mStops.length > 0
-                  ? router.forward(start, end, time, time + OfflineRouter.HORIZON_S)
-                  : null;
-      // Each stop is looked up once, and only so many of them.
-    }
-    while (journey != null && egress.look(journey.mParts.get(journey.mParts.size() - 1).mFrom));
-    if (journey != null)
-    {
+      final Ready ready = new Ready(table, calls, isWalking ? walks : null);
+      OfflineRouter.Journey journey;
+      do
+      {
+        ready.set();
+        final OfflineRouter.Ends start = ready.ends(time);
+        final OfflineRouter.Ends end = egress.ends();
+        if (start.mStops.length == 0 || end.mStops.length == 0)
+          journey = null;
+        else if (isWalking)
+          journey = router.forwardWalking(start, end, time, time + OfflineRouter.HORIZON_S);
+        else
+          journey = router.forward(start, end, time, time + OfflineRouter.HORIZON_S);
+        // Each way is looked up once, and only so many of them.
+      }
+      while (journey != null
+             && (egress.look(journey.mParts.get(journey.mParts.size() - 1).mFrom) | walks.look(journey.mParts)
+                 | ready.look(journey.mParts.get(0).mTo)));
+      if (journey == null)
+        continue;
       final int stop = journey.mParts.get(0).mTo;
-      final Call call = calls.get(from[stop]);
+      final Call call = calls.get(ready.mCall[stop]);
       final List<GtiLeg> legs = upTo(view, ride, board, calls, call);
       final boolean samePlatform = call.isPlatform(stop);
-      if (!samePlatform)
+      final int platform = ready.mPlatform[stop];
+      if (platform >= 0)
+        legs.add(OfflineSource.walkLeg("FOOTPATH", call.mName, table.string(table.mStopName[stop]), view, call.mTime,
+                                       walks.walkSeconds(platform, stop), walks.way(platform, stop)));
+      else if (!samePlatform)
         legs.add(OfflineSource.walkLeg("CHANGE", call.mName, table.string(table.mStopName[stop]), view, call.mTime,
-                                       ready[stop] - call.mTime,
+                                       ready.mTimes[stop] - call.mTime,
                                        new double[] {call.mLat, call.mLon, table.stopLat(stop), table.stopLon(stop)}));
       OfflineSource.addLegs(legs, table, view, journey.mParts.subList(1, journey.mParts.size()), call.mTime,
-                            samePlatform && !call.mIsFirst ? stop : -1, egress, to, language);
-      routes.add(new GtiRoute(legs, -1));
+                            samePlatform && !call.mIsFirst ? stop : -1, egress, walks, to, language);
+      final GtiRoute route = new GtiRoute(legs, -1);
+      if (routes.isEmpty() || route.getWeighedEnd() < routes.get(0).getWeighedEnd())
+        routes.add(0, route);
     }
 
     // The vehicle may get close enough to walk. The walks are looked up from the best one by the straight line on,
     // until the best one is a real one.
-    final OfflineWalks.Walk[] walks = new OfflineWalks.Walk[calls.size()];
-    for (int c = 0; c < walks.length; c++)
-      walks[c] = OfflineWalks.between(OfflineWalks.NONE, calls.get(c).mLat, calls.get(c).mLon, to.mLat, to.mLon);
-    int best = firstThere(calls, walks);
+    final OfflineWalks.Walk[] last = new OfflineWalks.Walk[calls.size()];
+    for (int c = 0; c < last.length; c++)
+      last[c] = OfflineWalks.between(OfflineWalks.NONE, calls.get(c).mLat, calls.get(c).mLon, to.mLat, to.mLon);
+    int best = firstThere(calls, last);
     for (int lookups = 0; best >= 0 && lookups < MAX_WALK_LOOKUPS; lookups++)
     {
       final Call call = calls.get(best);
-      walks[best] = OfflineWalks.between(finder, call.mLat, call.mLon, to.mLat, to.mLon);
+      last[best] = OfflineWalks.between(finder, call.mLat, call.mLon, to.mLat, to.mLon);
       final int before = best;
-      best = firstThere(calls, walks);
+      best = firstThere(calls, last);
       if (best == before)
         break;
     }
@@ -180,8 +265,8 @@ final class OfflineRide
     {
       final Call call = calls.get(best);
       final List<GtiLeg> legs = upTo(view, ride, board, calls, call);
-      legs.add(OfflineSource.walkLeg("FOOTPATH", call.mName, to.mName, view, call.mTime, walks[best].mSeconds,
-                                     walks[best].mWay));
+      legs.add(OfflineSource.walkLeg("FOOTPATH", call.mName, to.mName, view, call.mTime, last[best].mSeconds,
+                                     last[best].mWay));
       routes.add(new GtiRoute(legs, -1));
     }
     return routes;
@@ -387,32 +472,6 @@ final class OfflineRide
                  .withStops(between)
                  .withTrip(ride.getTripId(), board.mPlace.getId(), last.mId));
     return legs;
-  }
-
-  private static void keepFirst(@NonNull int[] ready, @NonNull int[] from, int stop, int time, int call)
-  {
-    if (time < ready[stop])
-    {
-      ready[stop] = time;
-      from[stop] = call;
-    }
-  }
-
-  @NonNull
-  private static OfflineRouter.Ends ends(@NonNull int[] ready, int time)
-  {
-    int count = 0;
-    final int[] stops = new int[ready.length];
-    final int[] seconds = new int[ready.length];
-    for (int stop = 0; stop < ready.length; stop++)
-    {
-      if (ready[stop] != Integer.MAX_VALUE)
-      {
-        stops[count] = stop;
-        seconds[count++] = ready[stop] - time;
-      }
-    }
-    return new OfflineRouter.Ends(Arrays.copyOf(stops, count), Arrays.copyOf(seconds, count));
   }
 
   /** The position of a pattern nearest to a point among the ones from first to last, or -1 if there are none. */

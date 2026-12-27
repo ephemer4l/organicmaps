@@ -390,6 +390,8 @@ final class OfflineSource implements TransitSource
     final OfflineWalks egress =
         new OfflineWalks(table, finder, to.mLat, to.mLon, destinationEnds(table, to.mLat, to.mLon, reach), false);
     final OfflineRouter router = new OfflineRouter(table, view);
+    final StationWalks walks = new StationWalks(table, finder);
+    router.walkBetweenStations(walks);
     for (GtiLeg ride : gone)
     {
       final OfflineRide.Match match = OfflineRide.find(table, view, ride);
@@ -401,14 +403,14 @@ final class OfflineSource implements TransitSource
                                        : null;
     final int walk = onFoot == null ? OfflineWalks.NO_WAY : onFoot.mSeconds;
     final List<OfflineRouter.Journey> journeys =
-        search(router, access, egress, time, count, walk - 1, options.mArriveBy);
+        search(router, access, egress, walks, time, count, walk - 1, options.mArriveBy);
     final List<GtiRoute> routes = new ArrayList<>();
     // With the cost of the changes on the way, since a walk has none.
     long earliestEnd = Long.MAX_VALUE;
     long latestStart = Long.MIN_VALUE;
     for (OfflineRouter.Journey journey : journeys)
     {
-      final GtiRoute route = toRoute(table, view, journey, access, egress, from, to, language);
+      final GtiRoute route = toRoute(table, view, journey, access, egress, walks, from, to, language);
       routes.add(route);
       earliestEnd = Math.min(earliestEnd, route.getWeighedEnd());
       latestStart = Math.max(latestStart, route.getWeighedStart());
@@ -435,12 +437,13 @@ final class OfflineSource implements TransitSource
    * Searches with the walks as far as they are known, looks up the ones of what it finds, and does it again as long as
    * one of them takes another time than thought.
    *
+   * @param walks the walks from one station to another that the router may take, or null if it takes none.
    * @param maxSeconds how long a connection takes at most.
    */
   @NonNull
   static List<OfflineRouter.Journey> search(@NonNull OfflineRouter router, @NonNull OfflineWalks access,
-                                            @NonNull OfflineWalks egress, int time, int count, int maxSeconds,
-                                            boolean arriveBy)
+                                            @NonNull OfflineWalks egress, @Nullable StationWalks walks, int time,
+                                            int count, int maxSeconds, boolean arriveBy)
   {
     for (int round = 0;; round++)
     {
@@ -457,6 +460,7 @@ final class OfflineSource implements TransitSource
       {
         again |= access.look(journey.mParts.get(0).mTo);
         again |= egress.look(journey.mParts.get(journey.mParts.size() - 1).mFrom);
+        again |= walks != null && walks.look(journey.mParts);
       }
       if (!again)
         return journeys;
@@ -640,8 +644,8 @@ final class OfflineSource implements TransitSource
   @NonNull
   static GtiRoute toRoute(@NonNull OfflineTimetable table, @NonNull OfflineTimetable.DayView view,
                           @NonNull OfflineRouter.Journey journey, @NonNull OfflineWalks access,
-                          @NonNull OfflineWalks egress, @NonNull Start from, @NonNull Destination to,
-                          @NonNull String language)
+                          @NonNull OfflineWalks egress, @Nullable StationWalks walks, @NonNull Start from,
+                          @NonNull Destination to, @NonNull String language)
   {
     final List<GtiLeg> legs = new ArrayList<>();
     final OfflineRouter.Part first = journey.mParts.get(0);
@@ -649,8 +653,8 @@ final class OfflineSource implements TransitSource
     if (first.mSeconds > 0)
       legs.add(walkLeg("FOOTPATH", from.mStopName, table.string(table.mStopName[first.mTo]), view, journey.mDeparture,
                        first.mSeconds, access.way(first.mTo)));
-    addLegs(legs, table, view, journey.mParts.subList(1, journey.mParts.size()), journey.mDeparture, -1, egress, to,
-            language);
+    addLegs(legs, table, view, journey.mParts.subList(1, journey.mParts.size()), journey.mDeparture, -1, egress, walks,
+            to, language);
     return new GtiRoute(legs, (journey.mArrival - journey.mDeparture) / 60);
   }
 
@@ -660,10 +664,12 @@ final class OfflineSource implements TransitSource
    * @param start when the user gets to where the steps begin.
    * @param startStop the stop where a ride before the steps ends, or -1 if there is none.
    * @param egress the walks to the destination.
+   * @param walks the walks from one station to another, or null if the steps have none.
    */
   static void addLegs(@NonNull List<GtiLeg> legs, @NonNull OfflineTimetable table,
                       @NonNull OfflineTimetable.DayView view, @NonNull List<OfflineRouter.Part> parts, int start,
-                      int startStop, @NonNull OfflineWalks egress, @NonNull Destination to, @NonNull String language)
+                      int startStop, @NonNull OfflineWalks egress, @Nullable StationWalks walks,
+                      @NonNull Destination to, @NonNull String language)
   {
     // When the step before ends. A change begins then.
     int lastArrival = start;
@@ -683,7 +689,7 @@ final class OfflineSource implements TransitSource
           legs.add(
               walkLeg("CHANGE_SAME_PLATFORM", name, name, view, lastArrival, 0, new double[] {lat, lon, lat, lon}));
         }
-        legs.add(rideLeg(table, view, part, language));
+        legs.add(rideOf(table, view, part.mPattern, part.mInstance, part.mBoard, part.mAlight, language));
         lastArrival = table.arrival(view, part.mInstance, part.mAlight);
         lastStop = part.mTo;
         break;
@@ -695,6 +701,17 @@ final class OfflineSource implements TransitSource
                          view, lastArrival, part.mSeconds,
                          new double[] {table.stopLat(part.mFrom), table.stopLon(part.mFrom), table.stopLat(part.mTo),
                                        table.stopLon(part.mTo)}));
+        lastArrival += part.mSeconds;
+        lastStop = -1;
+        break;
+      }
+      case OfflineRouter.Part.WALK:
+      {
+        if (walks == null)
+          break;
+        // The router leaves some time to spare after such a walk, and the user sees that there is.
+        legs.add(walkLeg("FOOTPATH", table.string(table.mStopName[part.mFrom]), table.string(table.mStopName[part.mTo]),
+                         view, lastArrival, walks.walkSeconds(part.mFrom, part.mTo), walks.way(part.mFrom, part.mTo)));
         lastArrival += part.mSeconds;
         lastStop = -1;
         break;
@@ -722,43 +739,51 @@ final class OfflineSource implements TransitSource
                       0, false, way, 0);
   }
 
+  /**
+   * A ride on one of the timetable's vehicles.
+   *
+   * @param instance the vehicle's trip in the day view.
+   * @param board the position in the pattern of the stop where the ride begins.
+   * @param alight the same for the stop where it ends.
+   */
   @NonNull
-  private static GtiLeg rideLeg(@NonNull OfflineTimetable table, @NonNull OfflineTimetable.DayView view,
-                                @NonNull OfflineRouter.Part part, @NonNull String language)
+  static GtiLeg rideOf(@NonNull OfflineTimetable table, @NonNull OfflineTimetable.DayView view, int pattern,
+                       int instance, int board, int alight, @NonNull String language)
   {
-    final int pattern = part.mPattern;
-    final int trip = view.mTrip[part.mInstance];
+    final int from = table.patternStop(pattern, board);
+    final int to = table.patternStop(pattern, alight);
+    final int trip = view.mTrip[instance];
     final int route = table.mPatternRoute[pattern];
     final String type = simpleType(table.mRouteType[route]);
 
-    final int stops = part.mAlight - part.mBoard + 1;
+    final int stops = alight - board + 1;
     final double[] path = new double[stops * 2];
     final List<GtiLeg.Stop> between = new ArrayList<>();
     for (int i = 0; i < stops; i++)
     {
-      final int position = part.mBoard + i;
+      final int position = board + i;
       final int stop = table.patternStop(pattern, position);
       path[2 * i] = table.stopLat(stop);
       path[2 * i + 1] = table.stopLon(stop);
       if (i > 0 && i < stops - 1)
       {
         between.add(new GtiLeg.Stop(table.string(table.mStopName[stop]), STOP_PREFIX + stop, table.stopLat(stop),
-                                    table.stopLon(stop), millis(view, table.arrival(view, part.mInstance, position)),
-                                    millis(view, table.departure(view, part.mInstance, position))));
+                                    table.stopLon(stop), millis(view, table.arrival(view, instance, position)),
+                                    millis(view, table.departure(view, instance, position))));
       }
     }
     final int color = table.mRouteColor[route];
     // In this timetable, the trip's number and the moment it sets off tell this vehicle apart from all others.
     final String tripId = TRIP_PREFIX + Long.toString(table.mHeader.mPackedAtMillis / 1000, 36) + ':' + trip + ':'
-                        + (view.mBase + view.mStart[part.mInstance]);
+                        + (view.mBase + view.mStart[instance]);
     return new GtiLeg(type, lineName(table, route), direction(table, pattern, trip),
-                      table.string(table.mStopName[part.mFrom]), table.string(table.mStopName[part.mTo]),
-                      TransitousSource.platform(table.string(table.mStopPlatform[part.mFrom]), type, language),
-                      millis(view, table.departure(view, part.mInstance, part.mBoard)),
-                      millis(view, table.arrival(view, part.mInstance, part.mAlight)), 0, 0, false, path,
+                      table.string(table.mStopName[from]), table.string(table.mStopName[to]),
+                      TransitousSource.platform(table.string(table.mStopPlatform[from]), type, language),
+                      millis(view, table.departure(view, instance, board)),
+                      millis(view, table.arrival(view, instance, alight)), 0, 0, false, path,
                       color < 0 ? 0 : 0xFF000000 | color)
         .withStops(between)
-        .withTrip(tripId, STOP_PREFIX + part.mFrom, STOP_PREFIX + part.mTo);
+        .withTrip(tripId, STOP_PREFIX + from, STOP_PREFIX + to);
   }
 
   /** The line's short name as HVV writes it on the vehicles, or its long name for a line without one. */
@@ -773,7 +798,7 @@ final class OfflineSource implements TransitSource
 
   /** Where a trip goes: its headsign, or else the last stop of its pattern. */
   @Nullable
-  private static String direction(@NonNull OfflineTimetable table, int pattern, int trip)
+  static String direction(@NonNull OfflineTimetable table, int pattern, int trip)
   {
     final String headsign = table.string(table.mTripHeadsign[trip]);
     if (headsign != null)

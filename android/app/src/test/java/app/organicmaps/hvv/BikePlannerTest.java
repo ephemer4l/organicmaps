@@ -126,7 +126,7 @@ public class BikePlannerTest
     check(first.mFirst.getEndMillis() + BikePlanner.LOCK_MIN * MIN == station.mOnward.getStartMillis(),
           "just in time to lock it: " + describe(plans));
     check(first.mTour.isPlanned() && first.mTour.getGoal() == HARBOR, "all the way");
-    check(first.getChanges() == 0, "locking a bicycle is no change");
+    check(first.getCost() == 0, "locking a bicycle is no change");
     final HvvConnections.Drawing drawing = new HvvConnections.Drawing(first.getWhole());
     check(HvvRouteLayer.BICYCLE.equals(drawing.mColors[0]) && drawing.mColors[1].startsWith("#"),
           "the ride and the train look different on the map: " + Arrays.toString(drawing.mColors));

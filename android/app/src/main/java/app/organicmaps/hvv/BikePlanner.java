@@ -158,10 +158,15 @@ final class BikePlanner
                                  OfflineSource.destinationEnds(table, next.mLat, next.mLon, OfflineSource.REACH_M),
                                  false);
     final OfflineRouter router = new OfflineRouter(table, view);
-    if (takes)
+    // Whoever has locked their bicycle walks from one station to another as everybody does.
+    final StationWalks walks = takes ? null : new StationWalks(table, tools.mWalks);
+    if (walks == null)
       router.takeBike();
-    final List<OfflineRouter.Journey> journeys = OfflineSource.search(
-        router, access, egress, OfflineSource.seconds(view, time), JOURNEYS, Integer.MAX_VALUE, options.mArriveBy);
+    else
+      router.walkBetweenStations(walks);
+    final List<OfflineRouter.Journey> journeys =
+        OfflineSource.search(router, access, egress, walks, OfflineSource.seconds(view, time), JOURNEYS,
+                             Integer.MAX_VALUE, options.mArriveBy);
 
     final List<HvvPlan> plans = new ArrayList<>();
     final List<TransitSource> sources = new ArrayList<>();
@@ -364,7 +369,7 @@ final class BikePlanner
     OfflineSource.addLegs(legs, table, view, parts, 0, -1,
                           new OfflineWalks(table, OfflineWalks.NONE, end.mLat, end.mLon,
                                            new OfflineRouter.Ends(new int[0], new int[0]), false),
-                          end, tools.mLanguage);
+                          null, end, tools.mLanguage);
     return legs.isEmpty() ? null : withRides(station, new GtiRoute(legs, -1), end, timetable, tools, tour);
   }
 
@@ -579,9 +584,10 @@ final class BikePlanner
     final OfflineRouter router = new OfflineRouter(table, view);
     router.takeBike();
     final List<GtiRoute> routes = new ArrayList<>();
-    for (OfflineRouter.Journey journey : OfflineSource.search(router, access, egress, OfflineSource.seconds(view, time),
-                                                              JOURNEYS, Integer.MAX_VALUE, options.mArriveBy))
-      routes.add(OfflineSource.toRoute(table, view, journey, access, egress, start, to, language));
+    for (OfflineRouter.Journey journey :
+         OfflineSource.search(router, access, egress, null, OfflineSource.seconds(view, time), JOURNEYS,
+                              Integer.MAX_VALUE, options.mArriveBy))
+      routes.add(OfflineSource.toRoute(table, view, journey, access, egress, null, start, to, language));
     return routes;
   }
 

@@ -446,7 +446,11 @@ public final class HvvConnections
     final HvvPlanner.Finder transit = (from, to, when) ->
     {
       final TransitSource asked = sourceFor(context, offline, from.mLat, from.mLon, to.mLat, to.mLon);
-      final Found found = find(asked, from, to, when);
+      final Found any = find(asked, from, to, when);
+      // Nobody walks from one station to another with a bicycle that they could ride.
+      final Found found = use == BikeUse.TAKE
+                            ? any
+                            : HvvTourPlanner.withWalks(context, any, from, to, when, null, null, new ArrayList<>());
       return tour.hasStops() || use == BikeUse.PICK_UP ? orOnFoot(found, from, to, when) : found;
     };
     if (use == BikeUse.LOCK || use == BikeUse.TAKE)

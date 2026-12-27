@@ -198,7 +198,30 @@ def bike():
     return lines.feed(stops, routes)
 
 
-FEEDS = {"small": small, "ends": ends, "ride": ride, "river": river, "bike": bike}
+def walk():
+    """A train that stops a walk away from where bus 10 leaves. The U1 and bus 31 get there too, but with one more
+    change."""
+    stops = [["stop_id", "stop_name", "stop_lat", "stop_lon", "platform_code"],
+             ["A", "Anfang", 53.5500, 9.9600, "1"],
+             ["B", "Bahnhof", 53.5500, 10.0000, "1"],
+             ["C", "Chaussee", 53.5600, 10.0500, "1"],
+             ["CB", "Chaussee", 53.5602, 10.0503, ""],
+             ["K", "Kirche", 53.5700, 10.0800, "1"],
+             ["M", "Markt", 53.5600, 10.0610, ""],
+             ["MU", "Markt", 53.5603, 10.0615, "1"],
+             ["G", "Garten", 53.5600, 10.1200, ""]]
+    routes = [["route_id", "route_short_name", "route_type"],
+              ["S1", "S1", 109], ["U1", "U1", 402], ["B31", "31", 3], ["B10", "10", 3]]
+    lines = Lines()
+    for start in range(5 * 3600, 23 * 3600, 600):
+        lines.add("S1", start, [("A", 0), ("B", 600), ("C", 1080), ("K", 1500)], "Kirche", 30)
+        lines.add("U1", start + 240, [("B", 0), ("MU", 720)], "Markt")
+        lines.add("B31", start + 60, [("CB", 0), ("M", 240)], "Markt")
+        lines.add("B10", start + 240, [("M", 0), ("G", 840)], "Garten")
+    return lines.feed(stops, routes)
+
+
+FEEDS = {"small": small, "ends": ends, "ride": ride, "river": river, "bike": bike, "walk": walk}
 
 
 def pack(name):

@@ -360,7 +360,7 @@ final class HvvPlanner
   {
     final List<HvvPlan> sorted = new ArrayList<>(plans);
     Collections.sort(sorted, (a, b) -> Long.compare(a.getWhole().getStartMillis(), b.getWhole().getStartMillis()));
-    return GtiRoute.withoutBeaten(
-        sorted, (a, b) -> GtiRoute.isBeaten(a.getWhole(), a.getChanges(), b.getWhole(), b.getChanges()));
+    return GtiRoute.withoutBeaten(sorted,
+                                  (a, b) -> GtiRoute.isBeaten(a.getWhole(), a.getCost(), b.getWhole(), b.getCost()));
   }
 }

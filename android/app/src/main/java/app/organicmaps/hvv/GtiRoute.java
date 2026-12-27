@@ -18,16 +18,51 @@ public final class GtiRoute
    * that they are on already, and a connection with more changes has to be a good deal faster to be the better one.
    */
   static final long CHANGE_COST_MS = 12 * 60_000;
+  /**
+   * A walk from one station to another bothers less than a change, but it does bother. It counts as this much longer
+   * than it takes, so that nobody walks a quarter of an hour to be there a minute earlier.
+   */
+  static final double WALK_COST = 0.3;
+  /** The way from one vehicle to the next is a part of the change up to this length, in meters. */
+  private static final double CHANGE_WALK_M = 350;
 
   @NonNull
   private final List<GtiLeg> mLegs;
   /** GTI's own figure for the travel time in minutes, or -1. */
   private final int mTimeMinutes;
+  private final long mCost;
 
   public GtiRoute(@NonNull List<GtiLeg> legs, int timeMinutes)
   {
     mLegs = Collections.unmodifiableList(new ArrayList<>(legs));
     mTimeMinutes = timeMinutes;
+    mCost = costOf(mLegs);
+  }
+
+  private static long costOf(@NonNull List<GtiLeg> legs)
+  {
+    double cost = 0;
+    double walk = 0;
+    boolean hasRidden = false;
+    for (GtiLeg leg : legs)
+    {
+      if (!leg.isRide())
+      {
+        walk += hasRidden ? new HvvGeo.Path(leg.getPath()).length() : 0;
+        continue;
+      }
+      if (hasRidden)
+        cost += CHANGE_COST_MS + walkCost(walk);
+      hasRidden = true;
+      walk = 0;
+    }
+    return Math.round(cost);
+  }
+
+  /** What a walk between two rides costs besides its time, in milliseconds. */
+  static double walkCost(double meters)
+  {
+    return meters <= CHANGE_WALK_M ? 0 : meters / HvvPace.get() * 1000 * WALK_COST;
   }
 
   /**
@@ -143,29 +178,35 @@ public final class GtiRoute
     return Math.max(0, getRides().size() - 1);
   }
 
-  /** When the user is there, later by the cost of each change. The best connection has the earliest of these times. */
-  long getWeighedEnd()
+  /** How much later the user would rather be there than change as often and walk as far between the rides. */
+  long getCost()
   {
-    return weighedEnd(this, getChanges());
+    return mCost;
   }
 
-  /** When the user sets off, earlier by the cost of each change. To be there by a time, the latest one is the best. */
+  /** When the user is there, later by the cost of the changes. The best connection has the earliest of these times. */
+  long getWeighedEnd()
+  {
+    return weighedEnd(this, mCost);
+  }
+
+  /** When the user sets off, earlier by the cost of the changes. To be there by a time, the latest one is the best. */
   long getWeighedStart()
   {
-    return weighedStart(this, getChanges());
+    return weighedStart(this, mCost);
   }
 
   /** A connection without times is the worst. */
-  static long weighedEnd(@NonNull GtiRoute route, int changes)
+  static long weighedEnd(@NonNull GtiRoute route, long cost)
   {
     final long end = route.getEndMillis();
-    return end == GtiLeg.UNKNOWN_TIME ? Long.MAX_VALUE : end + changes * CHANGE_COST_MS;
+    return end == GtiLeg.UNKNOWN_TIME ? Long.MAX_VALUE : end + cost;
   }
 
-  static long weighedStart(@NonNull GtiRoute route, int changes)
+  static long weighedStart(@NonNull GtiRoute route, long cost)
   {
     final long start = route.getStartMillis();
-    return start == GtiLeg.UNKNOWN_TIME ? Long.MIN_VALUE : start - changes * CHANGE_COST_MS;
+    return start == GtiLeg.UNKNOWN_TIME ? Long.MIN_VALUE : start - cost;
   }
 
   /**
@@ -184,17 +225,17 @@ public final class GtiRoute
 
   /**
    * Whether nobody would take a connection because of another one, which leaves no earlier, gets there no later, and
-   * saves enough time in total to be worth the changes that it has more.
+   * saves enough time in total to be worth what it costs more.
    */
-  static boolean isBeaten(long start, long end, int changes, long otherStart, long otherEnd, int otherChanges)
+  static boolean isBeaten(long start, long end, long cost, long otherStart, long otherEnd, long otherCost)
   {
     if (otherStart < start || otherEnd > end)
       return false;
-    return otherStart - start + end - otherEnd >= (otherChanges - changes) * CHANGE_COST_MS;
+    return otherStart - start + end - otherEnd >= otherCost - cost;
   }
 
   /** The same for two connections. One that is canceled or has no times beats none and isn't beaten. */
-  static boolean isBeaten(@NonNull GtiRoute route, int changes, @NonNull GtiRoute other, int otherChanges)
+  static boolean isBeaten(@NonNull GtiRoute route, long cost, @NonNull GtiRoute other, long otherCost)
   {
     for (GtiRoute each : new GtiRoute[] {route, other})
     {
@@ -202,8 +243,8 @@ public final class GtiRoute
           || each.getEndMillis() == GtiLeg.UNKNOWN_TIME)
         return false;
     }
-    return isBeaten(route.getStartMillis(), route.getEndMillis(), changes, other.getStartMillis(), other.getEndMillis(),
-                    otherChanges);
+    return isBeaten(route.getStartMillis(), route.getEndMillis(), cost, other.getStartMillis(), other.getEndMillis(),
+                    otherCost);
   }
 
   /**
@@ -230,7 +271,7 @@ public final class GtiRoute
   @NonNull
   static List<GtiRoute> pickBest(@NonNull List<GtiRoute> routes, int count, boolean arriveBy)
   {
-    List<GtiRoute> best = withoutBeaten(routes, (a, b) -> isBeaten(a, a.getChanges(), b, b.getChanges()));
+    List<GtiRoute> best = withoutBeaten(routes, (a, b) -> isBeaten(a, a.mCost, b, b.mCost));
     Collections.sort(best, (a, b) -> compare(a, b, arriveBy));
     if (best.size() > count)
       best = new ArrayList<>(best.subList(0, count));

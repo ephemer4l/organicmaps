@@ -145,6 +145,8 @@ final class OfflineTimetable
 
   @Nullable
   private DayView mDayView;
+  @Nullable
+  private volatile StopGrid mGrid;
 
   /** Reads a whole timetable. */
   @WorkerThread
@@ -330,6 +332,19 @@ final class OfflineTimetable
   String string(int index)
   {
     return index < 0 ? null : mStrings[index];
+  }
+
+  /** The stops sorted by where they lie, for the walks from one station to another. */
+  @NonNull
+  StopGrid grid()
+  {
+    StopGrid grid = mGrid;
+    if (grid == null)
+    {
+      grid = new StopGrid(this, StationWalks.NEAR_M, StationWalks.REACH_M);
+      mGrid = grid;
+    }
+    return grid;
   }
 
   int stopCount()

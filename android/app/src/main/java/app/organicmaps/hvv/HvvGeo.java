@@ -11,7 +11,7 @@ import java.util.Arrays;
  */
 final class HvvGeo
 {
-  private static final double M_PER_DEGREE = 111_320;
+  static final double M_PER_DEGREE = 111_320;
   /** Two points closer than this, in degrees, are the same point. */
   private static final double SAME_POINT_DEG = 1e-6;
 

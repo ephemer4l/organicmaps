@@ -142,7 +142,8 @@ public final class RegularTripWork extends Worker
               final TransitSource source =
                   isOffline ? TransitSource.offline(context)
                             : TransitSource.forTrip(context, start.mLat, start.mLon, goal.mLat, goal.mLon);
-              return HvvConnections.find(source, start, goal, when);
+              return HvvTourPlanner.withWalks(context, HvvConnections.find(source, start, goal, when), start, goal,
+                                              when, null, null, new ArrayList<>());
             },
             null, from.mLat, from.mLon, tour, options, System.currentTimeMillis())
         .mPlans;

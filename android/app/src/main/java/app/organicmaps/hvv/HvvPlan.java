@@ -19,7 +19,7 @@ final class HvvPlan
   /** All legs as far as the way is known. After a stop that the user stays at for an unknown time, it isn't. */
   @NonNull
   private final GtiRoute mWhole;
-  private final int mChanges;
+  private final long mCost;
 
   HvvPlan(@NonNull GtiRoute first, @NonNull HvvTour tour, @NonNull TransitSource source)
   {
@@ -27,16 +27,16 @@ final class HvvPlan
     mTour = tour;
     mSource = source;
     final List<GtiLeg> legs = new ArrayList<>(first.getLegs());
-    int changes = first.getChanges();
+    long cost = first.getCost();
     for (HvvTour.Stop stop : tour.getStops())
     {
       if (stop.mOnward == null)
         break;
       legs.addAll(stop.mOnward.getLegs());
-      changes += stop.mOnward.getChanges();
+      cost += stop.mOnward.getCost();
     }
     mWhole = tour.hasStops() ? new GtiRoute(legs, -1) : first;
-    mChanges = changes;
+    mCost = cost;
   }
 
   @NonNull
@@ -45,22 +45,22 @@ final class HvvPlan
     return mWhole;
   }
 
-  /** How often the user changes on the way. Going on from a stop is no change. */
-  int getChanges()
+  /** See {@link GtiRoute#getCost}. Going on from a stop is no change. */
+  long getCost()
   {
-    return mChanges;
+    return mCost;
   }
 
   /** See {@link GtiRoute#getWeighedEnd}. */
   long getWeighedEnd()
   {
-    return GtiRoute.weighedEnd(mWhole, mChanges);
+    return GtiRoute.weighedEnd(mWhole, mCost);
   }
 
   /** See {@link GtiRoute#getWeighedStart}. */
   long getWeighedStart()
   {
-    return GtiRoute.weighedStart(mWhole, mChanges);
+    return GtiRoute.weighedStart(mWhole, mCost);
   }
 
   /** The stop that the known way ends at, or null if it leads to the goal. */
