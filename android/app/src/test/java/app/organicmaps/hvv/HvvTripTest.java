@@ -309,7 +309,10 @@ public class HvvTripTest
     trip = new HvvTrip(new GtiRoute(atStop, 20), LAT + 0.0004, 9.95, "Dest", t(0), true);
     trip.update(t(3));
     trip.update(t(9));
-    expect(trip, t(19), "GET_OFF@0 ARRIVED", HvvTrip.Phase.ARRIVED, "get off and arrived at once");
+    // Nothing shows whether the train is there already, and it may be a minute late.
+    expect(trip, t(19), "GET_OFF@0", HvvTrip.Phase.GET_OFF, "get off, and there soon");
+    check(trip.getNextAlertMillis(t(19)) == t(20, 15), "the next moment is when it is there for sure");
+    expect(trip, t(20, 15), "ARRIVED", HvvTrip.Phase.ARRIVED, "there without another step");
 
     // Not arriving anywhere: following gives up quietly.
     trip = trip(connection(u3(u3Stops()), u1()), t(0));

@@ -214,8 +214,9 @@ final class HvvTrip
   static final long SEARCH_FIX_MS = 120_000;
   /** Being told to get off at a stop gives the user at least this long before the vehicle is there. */
   static final long REACT_MS = 60_000;
-  /** Somebody who wants to get off as soon as they can is at the door already. */
+  /** Somebody who wants to get off as soon as they can is at the door already. In that time, a bus gets this far. */
   static final long EXIT_MS = 15_000;
+  static final double EXIT_M = 100;
   /** The times are whole minutes, so a vehicle that is up to this much later or earlier than them is in time. */
   static final long MAX_LATE_IN_TIME_MS = 75_000;
   static final long MAX_EARLY_IN_TIME_MS = 60_000;
@@ -290,6 +291,8 @@ final class HvvTrip
   private boolean mLeftForSure;
   /** Whether the user has said that they are on it. They know that better than any position. */
   private boolean mIsSaid;
+  /** Until when they are on it for sure, because they have only just been told to get off at the next stop. */
+  private long mOnUntil;
   /** Whether the user has got to the stop of the ride, and whether a position has shown them riding away from it. */
   private boolean mIsThere;
   private boolean mHasPulledAway;
@@ -739,12 +742,20 @@ final class HvvTrip
       onLocation(other.mFixLat, other.mFixLon, other.mFixAccuracy, other.mFixTime);
     // It goes on from the same ride then.
     mIsSaid = other.mIsSaid && other.mOnBoard;
+    mOnUntil = other.mOnBoard ? other.mOnUntil : 0;
   }
 
   /** The user has said that they are on the current ride. */
   void sayOnBoard()
   {
     mIsSaid = true;
+  }
+
+  /** The user wants to get off at the next stop. However close it is, they aren't off before they have read which. */
+  void sayGettingOff(long now)
+  {
+    mIsSaid = true;
+    mOnUntil = now + EXIT_MS;
   }
 
   /**
@@ -809,7 +820,7 @@ final class HvvTrip
           path != null && stop.hasPosition() ? path.project(stop.getLat(), stop.getLon(), along) : null;
       if (place != null)
         along = place.mAlong;
-      final boolean isAhead = seen != null && place != null ? place.mAlong > seen.mAlong + STOP_SLACK_M
+      final boolean isAhead = seen != null && place != null ? place.mAlong > seen.mAlong + EXIT_M
                             : time == GtiLeg.UNKNOWN_TIME   ? !isStopPassed(mRide, i, now)
                                                             : time >= now + EXIT_MS;
       if (isAhead)
@@ -889,6 +900,8 @@ final class HvvTrip
 
     checkProblems(events);
 
+    // Whoever is on it has left.
+    mLeaveGiven |= mIsSaid;
     if (!mLeaveGiven && (mRides.length > 0 || mStay != null || isByBike()) && !mOnBoard)
     {
       final long leaveAt = getLeaveMillis();
@@ -917,7 +930,7 @@ final class HvvTrip
     {
       final long departure = rideLeg(mRide).getDepartureMillis();
       // A late vehicle gets later and later, so new live times can put off a departure that seemed to be past.
-      if ((mOnBoard || mLeftBehind) && now < departure && !isUnderWay(now))
+      if ((mOnBoard || mLeftBehind) && now < departure && !mIsSaid && !isUnderWay(now))
       {
         mOnBoard = false;
         forgetBoarding();
@@ -955,6 +968,7 @@ final class HvvTrip
         mRide++;
         mOnBoard = false;
         mIsSaid = false;
+        mOnUntil = 0;
         forgetBoarding();
         if (mRide < mRides.length)
         {
@@ -1348,7 +1362,10 @@ final class HvvTrip
         next = earliest(next, ride.getDepartureMillis(), now);
       if (!mGetOffGiven[mRide])
         next = earliest(next, getGetOffMillis(mRide), now);
-      next = earliest(next, getExpectedRide(mRide).getArrivalMillis(), now);
+      final long arrival = getExpectedRide(mRide).getArrivalMillis();
+      next = earliest(next, arrival, now);
+      if (arrival != GtiLeg.UNKNOWN_TIME)
+        next = earliest(next, arrival + MAX_LATE_IN_TIME_MS, now);
     }
     else if (!mUsesPosition)
       next = earliest(next, getEndMillis(), now);
@@ -1532,7 +1549,8 @@ final class HvvTrip
   {
     if (ride + 1 >= mRides.length)
       return Long.MAX_VALUE;
-    final long arrival = rideLeg(ride).getArrivalMillis();
+    // Where the positions show a vehicle to be earlier than its live times, they may be the ones of another vehicle.
+    final long arrival = (mLag < 0 ? getExpectedRide(ride) : rideLeg(ride)).getArrivalMillis();
     final long departure = rideLeg(ride + 1).getDepartureMillis();
     if (arrival == GtiLeg.UNKNOWN_TIME || departure == GtiLeg.UNKNOWN_TIME)
       return Long.MAX_VALUE;
@@ -1696,11 +1714,18 @@ final class HvvTrip
   }
 
   /**
-   * Gets the user on board the current ride when it leaves. If the positions show them on another vehicle of its line,
-   * an earlier one or a late one, that one becomes the ride.
+   * Gets the user on board the current ride when it leaves, or as soon as they have said that they are on it. If the
+   * positions show them on another vehicle of its line, an earlier one or a late one, that one becomes the ride.
    */
   private boolean hasBoarded(long departure, long now)
   {
+    if (mIsSaid)
+    {
+      mOnBoard = true;
+      mLeftBehind = false;
+      mOffPathSince = 0;
+      return true;
+    }
     if (departure == GtiLeg.UNKNOWN_TIME)
       return false;
     if (isRiding(now))
@@ -1843,22 +1868,27 @@ final class HvvTrip
 
   private boolean hasLeft(int ride, @Nullable Projection seen, long now)
   {
+    if (now < mOnUntil)
+      return false;
     final HvvGeo.Path path = mRidePaths[ride];
     final long arrival = getExpectedRide(ride).getArrivalMillis();
     // Arriving at the stop to get off at, once the alert has come, counts as having left the ride.
     if (mGetOffGiven[ride] && mReached[ride] >= pointsOf(ride).length - 1)
       return true;
+    // Where the ride ends at the goal, nobody should read that they are there while the doors are still closed.
+    final boolean isTheEnd = ride == mRides.length - 1 && !hasFinalWalk();
     final boolean late = arrival != GtiLeg.UNKNOWN_TIME && now - arrival >= MAX_LATE_ARRIVAL_MS;
     if (seen != null && path != null)
     {
       if (mGetOffGiven[ride] && seen.mAlong >= path.length() - STOP_SLACK_M)
         return true;
-      // Where the ride ends at the goal, nobody should read that they are there while the doors are still closed.
-      final double behind = ride == mRides.length - 1 && !hasFinalWalk() ? STOP_NEAR_M : BEHIND_M;
+      final double behind = isTheEnd ? STOP_NEAR_M : BEHIND_M;
       if (seen.mGood && seen.mAlong < path.length() - behind && !late)
         return false;
     }
-    return arrival != GtiLeg.UNKNOWN_TIME && now >= arrival;
+    // In a tunnel, a train that is a minute late seems to be there already.
+    final boolean isUnseen = mUsesPosition && !hasFix(now, USABLE_ACCURACY_M);
+    return arrival != GtiLeg.UNKNOWN_TIME && now >= arrival + (isTheEnd && isUnseen ? MAX_LATE_IN_TIME_MS : 0);
   }
 
   private boolean hasMissed(int ride, long now)
@@ -1912,7 +1942,7 @@ final class HvvTrip
    */
   private boolean isTooLate(long now)
   {
-    if (mTooLateGiven || mRide != 0 || mOnBoard || mLeftBehind || mRides.length == 0)
+    if (mTooLateGiven || mRide != 0 || mOnBoard || mIsSaid || mLeftBehind || mRides.length == 0)
       return false;
     final long departure = rideLeg(0).getDepartureMillis();
     final double[] stop = boardingPoint(0);

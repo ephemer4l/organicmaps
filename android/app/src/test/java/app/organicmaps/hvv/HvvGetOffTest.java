@@ -117,6 +117,55 @@ public class HvvGetOffTest
   }
 
   @Test
+  public void nobodyIsOffBeforeTheyHaveReadWhere() throws Exception
+  {
+    // The train is 130 meters away from Berta, and it would count as there from 150 meters on.
+    final HvvTrip trip = board(at(1, 0));
+    final long now = at(1, 50);
+    trip.onLocation(LAT, 9.98 + 130 / 66_150.0, 10, now);
+    trip.update(now);
+    final HvvReplan.Board exit = trip.findExit(now);
+    assertEquals("Berta", exit.mPlace.getName());
+    final GtiLeg ride = trip.rideTo(exit, now);
+    trip.sayGettingOff(now);
+    final HvvTrip open = new HvvTrip(new GtiRoute(List.of(ride), -1), HOME.mLat, HOME.mLon, HOME.mName, now, true);
+    open.setOpen();
+    open.copyPositionFrom(trip);
+    open.update(now);
+    open.update(now + 10_000);
+    assertTrue(open.isOnBoard());
+    assertEquals(HvvTrip.Phase.GET_OFF, open.getPhase(now + 10_000));
+    // The same goes for the trip that takes its place once the way on is found.
+    final HvvTrip next = new HvvTrip(new GtiRoute(List.of(ride), -1), HOME.mLat, HOME.mLon, HOME.mName, now, true);
+    next.copyPositionFrom(open);
+    next.update(now + 12_000);
+    assertTrue(next.isOnBoard());
+    next.onLocation(LAT, 9.98, 10, now + 16_000);
+    next.update(now + 16_000);
+    assertFalse(next.isOnBoard());
+    // Closer than that, it is the next stop.
+    trip.onLocation(LAT, 9.98 + 80 / 66_150.0, 10, now + 2_000);
+    trip.update(now + 2_000);
+    assertEquals("Caesar", trip.findExit(now + 2_000).mPlace.getName());
+  }
+
+  @Test
+  public void whoeverSaysThatTheyAreOnItIsOnIt() throws Exception
+  {
+    final GtiLeg train = planned().getRides().get(0);
+    final HvvTrip trip =
+        new HvvTrip(new GtiRoute(List.of(train), -1), HOME.mLat, HOME.mLon, HOME.mName, LEFT - 60_000, true);
+    trip.sayOnBoard();
+    assertTrue(trip.update(LEFT - 60_000).isEmpty());
+    assertTrue(trip.isOnBoard());
+    // The server only finds out now that the train leaves ten minutes later, and there is no position in the tunnel.
+    trip.setLeg(trip.legIndexOf(0), train.shiftedBy(10 * 60_000));
+    assertTrue(trip.update(at(1, 0)).isEmpty());
+    assertTrue(trip.isOnBoard());
+    assertEquals(HvvTrip.Phase.RIDE, trip.getPhase(at(1, 0)));
+  }
+
+  @Test
   public void theWayOnLeavesOutTheLine() throws Exception
   {
     final long now = at(2, 30);
