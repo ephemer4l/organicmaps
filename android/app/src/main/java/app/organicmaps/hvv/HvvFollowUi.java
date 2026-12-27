@@ -91,6 +91,7 @@ public final class HvvFollowUi implements DefaultLifecycleObserver, HvvTripServi
       return insets;
     });
     HvvTransitProvider.install(activity);
+    RecentTrack.keep(activity);
     activity.getLifecycle().addObserver(this);
   }
 

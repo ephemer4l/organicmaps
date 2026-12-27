@@ -194,6 +194,9 @@ final class HvvPlanner
     }
   }
 
+  /** Finds the connections that begin with the vehicle that the user is on, or null if they are on none. */
+  @Nullable
+  private final Finder mOnBoard;
   @NonNull
   private final Finder mTransit;
   /** Finds the ways by bicycle, for a tour on which the user gets theirs. */
@@ -214,9 +217,10 @@ final class HvvPlanner
   private boolean mIsTooLate;
   private final long mNow;
 
-  private HvvPlanner(@NonNull Finder transit, @Nullable Finder byBike, double lat, double lon, @NonNull HvvTour tour,
-                     @NonNull TransitSource.Options options, long now)
+  private HvvPlanner(@Nullable Finder onBoard, @NonNull Finder transit, @Nullable Finder byBike, double lat, double lon,
+                     @NonNull HvvTour tour, @NonNull TransitSource.Options options, long now)
   {
+    mOnBoard = onBoard;
     mTransit = transit;
     mByBike = byBike;
     mLat = lat;
@@ -236,7 +240,17 @@ final class HvvPlanner
   static Result plan(@NonNull Finder transit, @Nullable Finder byBike, double lat, double lon, @NonNull HvvTour tour,
                      @NonNull TransitSource.Options options, long now)
   {
-    final HvvPlanner planner = new HvvPlanner(transit, byBike, lat, lon, tour, options, now);
+    return plan(null, transit, byBike, lat, lon, tour, options, now);
+  }
+
+  /**
+   * @param onBoard finds the connections that begin with the vehicle that the user is on, or null if they are on none.
+   */
+  @NonNull
+  static Result plan(@Nullable Finder onBoard, @NonNull Finder transit, @Nullable Finder byBike, double lat, double lon,
+                     @NonNull HvvTour tour, @NonNull TransitSource.Options options, long now)
+  {
+    final HvvPlanner planner = new HvvPlanner(onBoard, transit, byBike, lat, lon, tour, options, now);
     try
     {
       return planner.plan();
@@ -269,7 +283,7 @@ final class HvvPlanner
     final Section only = sectionTo(0);
     only.search(mOptions);
     for (Option option : only.mFound)
-      plans.add(new HvvPlan(option.mRoute, mTour, option.mSource));
+      plans.add(new HvvPlan(option.mRoute, mTour, option.mSource, mOnBoard != null));
     return plans;
   }
 
@@ -284,8 +298,9 @@ final class HvvPlanner
       final TransitSource.Destination to = place < stops.size() ? stops.get(place).mPlace : mTour.getGoal();
       final TransitSource.Destination from = place == 0 ? null : stops.get(place - 1).mPlace;
       final boolean isByBike = place > 0 && stops.get(place - 1).mKind.mOnward == HvvTour.Way.BY_BIKE;
+      final Finder finder = isByBike && mByBike != null ? mByBike : mTransit;
       section = new Section(from == null ? mLat : from.mLat, from == null ? mLon : from.mLon, to,
-                            isByBike && mByBike != null ? mByBike : mTransit);
+                            place == 0 && mOnBoard != null ? mOnBoard : finder);
       mSections.put(place, section);
     }
     return section;
@@ -313,7 +328,7 @@ final class HvvPlanner
       if (mError != null)
         return Collections.emptyList();
       if (tour.isPlanned())
-        plans.add(new HvvPlan(option.mRoute, tour, option.mSource));
+        plans.add(new HvvPlan(option.mRoute, tour, option.mSource, mOnBoard != null));
     }
     return plans;
   }

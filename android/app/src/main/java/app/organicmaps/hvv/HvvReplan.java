@@ -20,6 +20,8 @@ final class HvvReplan
   static final long MIN_CHANGE_MS = 60_000;
   /** The same line leaving a stop this close to when the ride is there is the ride going on. */
   static final long SAME_VEHICLE_MS = 90_000;
+  /** Two sources may put the same station this many meters apart. */
+  private static final double SAME_STATION_M = 300;
   /** A walk shorter than this, in meters, is just standing at the stop. */
   private static final double NO_WALK_M = 30;
   /** A connection that should have set off longer ago than this can't be followed any more. */
@@ -63,6 +65,32 @@ final class HvvReplan
   }
 
   private HvvReplan() {}
+
+  /**
+   * The next stop of a ride that its vehicle gets to at a time or later, or else the one where the ride ends.
+   *
+   * @param index the ride's index among the rides of its connection.
+   */
+  @NonNull
+  static Board nextStop(@NonNull GtiLeg ride, int index, long time)
+  {
+    final List<GtiLeg.Stop> stops = ride.getStops();
+    final int count = stops == null ? 0 : stops.size();
+    for (int i = 0; i < count; i++)
+    {
+      final GtiLeg.Stop stop = stops.get(i);
+      final long arrival =
+          stop.getArrivalMillis() != GtiLeg.UNKNOWN_TIME ? stop.getArrivalMillis() : stop.getLeaveMillis();
+      if (arrival != GtiLeg.UNKNOWN_TIME && arrival >= time)
+        return new Board(index, i, stop, arrival, stop.getDepartureMillis());
+    }
+    final double[] path = ride.getPath();
+    final int n = path.length;
+    final long arrival = ride.getArrivalMillis();
+    final GtiLeg.Stop last = new GtiLeg.Stop(ride.getToName(), ride.getToStopId(), n >= 2 ? path[n - 2] : Double.NaN,
+                                             n >= 2 ? path[n - 1] : Double.NaN, arrival, GtiLeg.UNKNOWN_TIME);
+    return new Board(index, count, last, arrival == GtiLeg.UNKNOWN_TIME ? time : arrival, GtiLeg.UNKNOWN_TIME);
+  }
 
   /**
    * Picks the best one of the connections that the search from the board found and that the user can still catch. One
@@ -205,7 +233,8 @@ final class HvvReplan
    * Whether a ride found from the board is the vehicle the user is on. Transitous and the timetable in the app name
    * each trip, so two names from the same one of them decide. GTI's keys also name where a ride is boarded, and that
    * differs between the two searches. For GTI it is therefore its number for the trip, or else the same line in the
-   * same direction leaving when the ride is at the stop. Names from two different sources are compared that way too.
+   * same direction leaving when the ride is at the stop, or when it should be there. Names from two different sources
+   * are compared that way too.
    */
   static boolean isSameVehicle(@NonNull GtiLeg ride, @NonNull Board board, @NonNull GtiLeg next)
   {
@@ -220,12 +249,48 @@ final class HvvReplan
     if (rideCourse != null && rideCourse.equals(gtiTrip(nextTrip)))
       return true;
 
-    if (!isSameLine(ride, next) || !isSameDirection(ride.getDirection(), next.getDirection()))
+    if (!isSameLine(ride, next)
+        || (!isSameDirection(ride.getDirection(), next.getDirection()) && !goesWhereRideGoes(ride, board, next)))
       return false;
     final long departure = next.getDepartureMillis();
     if (departure == GtiLeg.UNKNOWN_TIME)
       return false;
-    return isClose(departure, board.mArrivalMillis) || isClose(departure, board.mDepartureMillis);
+    return isClose(departure, board.mArrivalMillis) || isClose(departure, board.mDepartureMillis)
+ || isClose(next.getPlannedDepartureMillis(), plannedAt(ride, board));
+  }
+
+  /** When the ride should leave the board by the timetable, or {@link GtiLeg#UNKNOWN_TIME}. */
+  private static long plannedAt(@NonNull GtiLeg ride, @NonNull Board board)
+  {
+    final long time = board.mDepartureMillis != GtiLeg.UNKNOWN_TIME ? board.mDepartureMillis : board.mArrivalMillis;
+    if (time == GtiLeg.UNKNOWN_TIME || ride.getArrivalMillis() == GtiLeg.UNKNOWN_TIME)
+      return GtiLeg.UNKNOWN_TIME;
+    return time - (ride.getArrivalMillis() - ride.getPlannedArrivalMillis());
+  }
+
+  /** Whether another ride from the board gets to one of the stops next that the ride comes to after it. */
+  private static boolean goesWhereRideGoes(@NonNull GtiLeg ride, @NonNull Board board, @NonNull GtiLeg next)
+  {
+    final double[] path = next.getPath();
+    final int n = path.length;
+    final GtiLeg.Stop first = next.getStops() == null || next.getStops().isEmpty() ? null : next.getStops().get(0);
+    final boolean hasFirst = first != null && first.hasPosition();
+    if (!hasFirst && n < 2)
+      return false;
+    final double lat = hasFirst ? first.getLat() : path[n - 2];
+    final double lon = hasFirst ? first.getLon() : path[n - 1];
+    final List<GtiLeg.Stop> stops = ride.getStops();
+    final int count = stops == null ? 0 : stops.size();
+    final int at = stopIndex(ride, board);
+    for (int i = at + 1; i < count; i++)
+    {
+      final GtiLeg.Stop stop = stops.get(i);
+      if (stop.hasPosition() && HvvDepartures.distanceMeters(lat, lon, stop.getLat(), stop.getLon()) <= SAME_STATION_M)
+        return true;
+    }
+    final double[] way = ride.getPath();
+    final int m = way.length;
+    return at < count && m >= 2 && HvvDepartures.distanceMeters(lat, lon, way[m - 2], way[m - 1]) <= SAME_STATION_M;
   }
 
   /** Whether the user gets from the board to the first vehicle of the rest in time, changing included. */

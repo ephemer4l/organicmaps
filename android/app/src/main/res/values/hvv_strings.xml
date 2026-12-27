@@ -70,6 +70,9 @@
   <string name="hvv_plan_remind">Remind me</string>
   <string name="hvv_plan_too_early">You can start this trip an hour before it leaves.</string>
   <string name="hvv_connections_leave_in">in %1$d min</string>
+  <!-- The same for a connection that begins with the vehicle that the user is on: when they get off it. -->
+  <string name="hvv_connections_off_in">off in %1$d min</string>
+  <string name="hvv_connections_off_now">off now</string>
   <string name="hvv_connections_show_legs">Show this connection on the map</string>
   <string name="hvv_leg_walk">Walk %1$d min</string>
   <string name="hvv_leg_walk_short">Walk</string>
@@ -143,6 +146,26 @@
   <string name="hvv_time_offline">%1$s · planned times</string>
   <!-- %1$s is a day such as "Sat, 12 Dec", %2$s a time. -->
   <string name="hvv_day_and_time">%1$s, %2$s</string>
+  <!-- Route planning asks this once the user has moved along a line for a while. Its number comes before the text, and
+       %1$s is where it goes. -->
+  <string name="hvv_aboard_ask">toward %1$s. Are you on it?</string>
+  <!-- The same with the numbers of several lines. -->
+  <string name="hvv_aboard_ask_which">Are you on one of these?</string>
+  <string name="hvv_aboard_choose">Choose</string>
+  <!-- After the user has said so. -->
+  <string name="hvv_aboard_is">toward %1$s. You\'re on it.</string>
+  <string name="hvv_aboard_change">Not on it?</string>
+  <!-- A button for the user to say so themselves. -->
+  <string name="hvv_aboard_chip">I\'m on a bus or train</string>
+  <!-- %1$s is a line. -->
+  <string name="hvv_aboard_chip_on">I\'m on the %1$s</string>
+  <string name="hvv_aboard_title">What are you on?</string>
+  <!-- About the vehicles to choose from. %1$s is a stop, %2$s a time. -->
+  <string name="hvv_aboard_next_stop">next stop %1$s</string>
+  <string name="hvv_aboard_left_at">left %1$s at %2$s</string>
+  <string name="hvv_aboard_not">I\'m not on board</string>
+  <string name="hvv_aboard_none">No bus or train found</string>
+  <string name="hvv_aboard_none_text">By the timetable, there is none where you are.</string>
   <!-- Leaves out ICE, IC, EC and the other long-distance trains. The Deutschlandticket doesn't cover them. -->
   <string name="hvv_regional_only">Deutschlandticket only</string>
   <string name="hvv_regional_only_text">Leaves out ICE, IC and other trains that the ticket doesn\'t cover.</string>

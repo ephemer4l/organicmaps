@@ -32,6 +32,8 @@ import java.util.List;
 final class HvvRows
 {
   private static final int MAX_BADGES = 5;
+  /** The user is asked about so many lines at once. */
+  private static final int MAX_ABOARD = 3;
   /** A walk to a stop or from one is told along with the lines if it takes this long. */
   private static final int LONG_WALK_MIN = 10;
   /** A connection that left longer ago than this gets no "in … min". */
@@ -104,6 +106,8 @@ final class HvvRows
       leave.setText(R.string.hvv_departures_cancelled);
       leave.setTextColor(ContextCompat.getColor(context, R.color.base_red));
     }
+    else if (plan.mIsOnBoard)
+      UiUtils.setTextAndHideIfEmpty(leave, getOffText(context, plan.getLastChanceMillis()));
     else
       UiUtils.setTextAndHideIfEmpty(leave, leaveText(context, route.getStartMillis()));
 
@@ -131,6 +135,40 @@ final class HvvRows
     }
     for (int i = 0; i < parts.getChildCount(); i++)
       parts.getChildAt(i).getLayoutParams().height = height;
+  }
+
+  /**
+   * Fills the row above the connections that asks whether the user is on a vehicle, or tells that they are.
+   *
+   * @param rides the rides on the vehicles that it can be.
+   * @param isSaid whether the user has said that they are on the first of them.
+   */
+  static void fillAboard(@NonNull View row, @NonNull List<GtiLeg> rides, boolean isSaid)
+  {
+    final Context context = row.getContext();
+    final ViewGroup badges = row.findViewById(R.id.hvv_routing_aboard_lines);
+    final TextView text = row.findViewById(R.id.hvv_routing_aboard_text);
+    final TextView action = row.findViewById(R.id.hvv_routing_aboard_action);
+    badges.removeAllViews();
+    final List<String> lines = new ArrayList<>();
+    for (GtiLeg ride : rides)
+    {
+      final String line = ride.getLine();
+      if (line == null || lines.contains(line) || lines.size() == MAX_ABOARD)
+        continue;
+      lines.add(line);
+      final TextView badge = (TextView) LayoutInflater.from(context).inflate(R.layout.hvv_line_badge, badges, false);
+      HvvUi.styleBadge(badge, line, HvvUi.colorOf(ride, line));
+      badges.addView(badge);
+    }
+    final String direction = rides.get(0).getDirection();
+    if (isSaid)
+      text.setText(context.getString(R.string.hvv_aboard_is, direction));
+    else if (rides.size() == 1)
+      text.setText(context.getString(R.string.hvv_aboard_ask, direction));
+    else
+      text.setText(R.string.hvv_aboard_ask_which);
+    action.setText(isSaid ? R.string.hvv_aboard_change : rides.size() == 1 ? R.string.yes : R.string.hvv_aboard_choose);
   }
 
   /**
@@ -411,6 +449,17 @@ final class HvvRows
     return HvvTripText.join(
         end == GtiLeg.UNKNOWN_TIME ? "" : context.getString(R.string.hvv_there_at, HvvUi.formatTime(context, end)),
         openEnd == null ? "" : context.getString(R.string.hvv_leg_to, openEnd.mName));
+  }
+
+  /** How soon the user gets off the vehicle that they are on, such as "off in 4 min". */
+  @NonNull
+  private static String getOffText(@NonNull Context context, long millis)
+  {
+    if (millis == GtiLeg.UNKNOWN_TIME)
+      return "";
+    final long minutes = (millis - System.currentTimeMillis()) / 60_000;
+    return minutes <= 0 ? context.getString(R.string.hvv_connections_off_now)
+                        : context.getString(R.string.hvv_connections_off_in, (int) minutes);
   }
 
   /** How soon to set off, such as "in 4 min", or when if that is further away or has passed. */

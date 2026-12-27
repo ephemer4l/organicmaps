@@ -279,6 +279,8 @@ final class HvvTrip
   /** Whether the ride has left without the user, and whether that is sure. */
   private boolean mLeftBehind;
   private boolean mLeftForSure;
+  /** Whether the user has said that they are on it. They know that better than any position. */
+  private boolean mIsSaid;
   /** Where the user was when the ride left, or NaN. */
   private double mLeftLat = Double.NaN;
   private double mLeftLon = Double.NaN;
@@ -696,6 +698,14 @@ final class HvvTrip
   {
     if (other.mHasFix)
       onLocation(other.mFixLat, other.mFixLon, other.mFixAccuracy, other.mFixTime);
+    // It goes on from the same ride then.
+    mIsSaid = other.mIsSaid && other.mOnBoard;
+  }
+
+  /** The user has said that they are on the first ride. */
+  void sayOnBoard()
+  {
+    mIsSaid = true;
   }
 
   /**
@@ -819,6 +829,7 @@ final class HvvTrip
         mGetOffGiven[mRide] = true;
         mRide++;
         mOnBoard = false;
+        mIsSaid = false;
         forgetBoarding();
         if (mRide < mRides.length)
         {
@@ -954,8 +965,8 @@ final class HvvTrip
    */
   boolean canMissRide(long now)
   {
-    return mUsesPosition && !mEnded && mOnBoard && !isUnderWay(now)
-        && now <= rideLeg(mRide).getDepartureMillis() + CAN_MISS_MS;
+    return mUsesPosition && !mEnded && mOnBoard && !mIsSaid && !isUnderWay(now)
+ && now <= rideLeg(mRide).getDepartureMillis() + CAN_MISS_MS;
   }
 
   /** The user says that the ride has left without them. */
@@ -1615,8 +1626,9 @@ final class HvvTrip
   {
     final double[] stop = boardingPoint(mRide);
     // Somebody who is still at a shop next to the stop is staying there for longer.
-    if (stop == null || departure == GtiLeg.UNKNOWN_TIME || mReached[mRide] > 0 || !hasFix(now, HOLD_ACCURACY_M)
-        || mFixTime - mJitteredAt > JITTER_MS || (mStay != null && mStay.isStillHere(now)))
+    if (mIsSaid || stop == null || departure == GtiLeg.UNKNOWN_TIME || mReached[mRide] > 0
+        || !hasFix(now, HOLD_ACCURACY_M) || mFixTime - mJitteredAt > JITTER_MS
+        || (mStay != null && mStay.isStillHere(now)))
       return false;
     final double fromStop = HvvDepartures.distanceMeters(mFixLat, mFixLon, stop[0], stop[1]);
     final boolean isStanding = !Double.isNaN(mLeftLat) && fromStop <= STOP_NEAR_M

@@ -200,7 +200,7 @@ def bike():
 
 def walk():
     """A train that stops a walk away from where bus 10 leaves. The U1 and bus 31 get there too, but with one more
-    change."""
+    change. The train also goes back."""
     stops = [["stop_id", "stop_name", "stop_lat", "stop_lon", "platform_code"],
              ["A", "Anfang", 53.5500, 9.9600, "1"],
              ["B", "Bahnhof", 53.5500, 10.0000, "1"],
@@ -215,6 +215,7 @@ def walk():
     lines = Lines()
     for start in range(5 * 3600, 23 * 3600, 600):
         lines.add("S1", start, [("A", 0), ("B", 600), ("C", 1080), ("K", 1500)], "Kirche", 30)
+        lines.add("S1", start + 180, [("K", 0), ("C", 420), ("B", 900), ("A", 1500)], "Anfang", 30)
         lines.add("U1", start + 240, [("B", 0), ("MU", 720)], "Markt")
         lines.add("B31", start + 60, [("CB", 0), ("M", 240)], "Markt")
         lines.add("B10", start + 240, [("M", 0), ("G", 840)], "Garten")

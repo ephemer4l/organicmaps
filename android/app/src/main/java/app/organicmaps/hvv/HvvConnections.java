@@ -318,6 +318,12 @@ public final class HvvConnections
     sObstacle = obstacle;
   }
 
+  /** Does something with the timetable on the phone, after the searches there that have been asked for before. */
+  static void onTimetable(@NonNull Runnable task)
+  {
+    sTimetable.execute(task);
+  }
+
   /** Whether only the trains that the Deutschlandticket covers count. The choice is kept. */
   public static boolean isRegionalOnly(@NonNull Context context)
   {
@@ -386,6 +392,8 @@ public final class HvvConnections
     setSources(Collections.singletonList(source));
     sExpanded = false;
     final int generation = ++sGeneration;
+    final OfflineVehicles.Vehicle vehicle = HvvAboard.getVehicle(app, System.currentTimeMillis());
+    HvvAboard.look(app);
     notifyListeners();
     if (getUnclearStay() != null)
     {
@@ -397,21 +405,21 @@ public final class HvvConnections
       sTimetable.execute(() -> {
         if (!canPlanOffline(app, fromLat, fromLon, tour, options.mTimeMillis))
           return;
-        final HvvPlanner.Result early = plan(app, use, true, fromLat, fromLon, tour, null, options);
+        final HvvPlanner.Result early = plan(app, use, true, vehicle, fromLat, fromLon, tour, null, options);
         UiThread.run(() -> onFoundEarly(generation, early, onDone));
       });
 
     HvvDepartures.execute(() -> {
-      final HvvPlanner.Result live = plan(app, use, offline, fromLat, fromLon, tour, toBike, options);
+      final HvvPlanner.Result live = plan(app, use, offline, vehicle, fromLat, fromLon, tour, toBike, options);
       final boolean isUnreachable =
           !offline && live.mError != null && live.mError.getKind() == GtiException.Kind.NETWORK;
       final HvvPlanner.Result planned =
-          isUnreachable ? plan(app, use, true, fromLat, fromLon, tour, toBike, options) : null;
+          isUnreachable ? plan(app, use, true, vehicle, fromLat, fromLon, tour, toBike, options) : null;
       final boolean isWithoutServer = planned != null && planned.mPlans != null && !planned.mPlans.isEmpty();
       final HvvPlanner.Result result = isWithoutServer ? planned : live;
       UiThread.run(() -> onSearched(generation, result, isWithoutServer, onDone));
-      if (use == BikeUse.NONE && result.mPlans != null && !result.mPlans.isEmpty() && !tour.hasStops()
-          && !options.mArriveBy)
+      if (use == BikeUse.NONE && vehicle == null && result.mPlans != null && !result.mPlans.isEmpty()
+          && !tour.hasStops() && !options.mArriveBy)
         searchLast(app, offline || isWithoutServer, generation, TransitSource.Start.atPoint(fromLat, fromLon),
                    tour.getGoal(), options);
     });
@@ -433,13 +441,14 @@ public final class HvvConnections
    * Plans the ways for a search.
    *
    * @param offline whether only the timetable on the phone counts.
+   * @param vehicle what the user is on, or null.
    * @param toBike where the user picks up their bicycle on the way, or null.
    */
   @WorkerThread
   @NonNull
-  private static HvvPlanner.Result plan(@NonNull Context context, @NonNull BikeUse use, boolean offline, double fromLat,
-                                        double fromLon, @NonNull HvvTour tour,
-                                        @Nullable TransitSource.Destination toBike,
+  private static HvvPlanner.Result plan(@NonNull Context context, @NonNull BikeUse use, boolean offline,
+                                        @Nullable OfflineVehicles.Vehicle vehicle, double fromLat, double fromLon,
+                                        @NonNull HvvTour tour, @Nullable TransitSource.Destination toBike,
                                         @NonNull TransitSource.Options options)
   {
     final long now = System.currentTimeMillis();
@@ -460,7 +469,10 @@ public final class HvvConnections
     final HvvPlanner.Finder byBike =
         (from, to, when) -> new Found(BikeWays.MAPS.find(from, to, when, now), null, source);
     final HvvTour whole = toBike == null ? tour : tour.withBike(toBike, BikePlanner.GET_MIN, fromLat, fromLon);
-    return HvvPlanner.plan(transit, byBike, fromLat, fromLon, whole, options, now);
+    final HvvPlanner.Finder onBoard =
+        vehicle == null ? null
+                        : (from, to, when) -> HvvTourPlanner.findOnBoard(context, offline, vehicle, to, when, now);
+    return HvvPlanner.plan(onBoard, transit, byBike, fromLat, fromLon, whole, options, now);
   }
 
   /** Searches the last good connection of the night, as long as nobody searches anything else. */
@@ -682,7 +694,7 @@ public final class HvvConnections
     for (HvvPlan plan : sPlans == null ? Collections.<HvvPlan>emptyList() : sPlans)
       routes.add(plan.getWhole());
     final int same = before == null ? -1 : indexOfSame(routes, before.getWhole());
-    final int pick = wasPicked && same >= 0 ? same : pickFirst(routes, now);
+    final int pick = wasPicked && same >= 0 ? same : sPlans == null ? -1 : pickFirst(sPlans, now);
     if (pick < 0)
     {
       clearRoute();
@@ -742,7 +754,7 @@ public final class HvvConnections
   {
     final List<HvvPlan> sorted = new ArrayList<>(plans);
     Collections.sort(sorted, (a, b) -> {
-      final int byChance = Boolean.compare(canTake(b.getWhole(), now), canTake(a.getWhole(), now));
+      final int byChance = Boolean.compare(canTake(b, now), canTake(a, now));
       if (byChance != 0)
         return byChance;
       final int byStart = Long.compare(b.getWeighedStart(), a.getWeighedStart());
@@ -753,33 +765,36 @@ public final class HvvConnections
   }
 
   /** Whether a connection runs and hasn't left yet. */
-  private static boolean canTake(@NonNull GtiRoute route, long now)
+  private static boolean canTake(@NonNull HvvPlan plan, long now)
   {
-    final long start = route.getStartMillis();
-    return !route.isCancelled() && (start == GtiLeg.UNKNOWN_TIME || start >= now - PICK_SLACK_MS);
+    final long time = plan.getLastChanceMillis();
+    return !plan.getWhole().isCancelled() && (time == GtiLeg.UNKNOWN_TIME || time >= now - PICK_SLACK_MS);
   }
 
   /** The first connection that can still be taken, or the first one if none can, or -1 if there are none. */
   @VisibleForTesting
-  static int pickFirst(@NonNull List<GtiRoute> routes, long now)
+  static int pickFirst(@NonNull List<HvvPlan> plans, long now)
   {
-    for (int i = 0; i < routes.size(); i++)
+    for (int i = 0; i < plans.size(); i++)
     {
-      if (canTake(routes.get(i), now))
+      if (canTake(plans.get(i), now))
         return i;
     }
-    return routes.isEmpty() ? -1 : 0;
+    return plans.isEmpty() ? -1 : 0;
   }
 
-  /** Whether the picked connection has left while the user was still looking at it. Others take its place by now. */
+  /**
+   * Whether the picked connection has left while the user was still looking at it, or has been left if they are on
+   * board already. Others take its place by now.
+   */
   @MainThread
   static boolean hasLeft()
   {
     final HvvPlan plan = getSelectedPlan();
     if (plan == null || sLoading || sTimeMillis != 0 || SystemClock.elapsedRealtime() - sSearchedMs < MIN_AGE_MS)
       return false;
-    final long start = plan.getWhole().getStartMillis();
-    return start != GtiLeg.UNKNOWN_TIME && start < System.currentTimeMillis() - PICK_SLACK_MS;
+    final long time = plan.getLastChanceMillis();
+    return time != GtiLeg.UNKNOWN_TIME && time < System.currentTimeMillis() - PICK_SLACK_MS;
   }
 
   /** Whether the picked connection leaves so late that following it now makes no sense. */

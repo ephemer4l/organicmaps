@@ -67,6 +67,7 @@ public final class HvvTransitProvider implements RoutingController.TransitProvid
     }
 
     final double[] from = positionOf(points.get(0));
+    HvvAboard.setFromHere(points.get(0).isMyPosition());
     final int last = points.size() - 1;
     final List<HvvTour.Stop> stops = new ArrayList<>();
     for (MapObject point : points.subList(1, last))
@@ -127,5 +128,6 @@ public final class HvvTransitProvider implements RoutingController.TransitProvid
     HvvConnections.setOffline(false);
     HvvConnections.setBikeUse(BikeUse.NONE);
     HvvConnections.forgetStays();
+    HvvAboard.reset();
   }
 }

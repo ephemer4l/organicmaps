@@ -21,6 +21,10 @@ final class HvvTourPlanner
   private static final double MAX_WALK_M = 3_000;
   /** Without the streets from the map, only a walk as short as this is worth telling. */
   private static final double SHORT_WALK_M = 300;
+  /** How late a vehicle is according to the user's position counts for this long. */
+  private static final long SEEN_FOR_MS = 3 * 60_000;
+  /** How many stops ahead the live source is asked about it. */
+  private static final int LIVE_STOPS = 3;
 
   private HvvTourPlanner() {}
 
@@ -36,11 +40,117 @@ final class HvvTourPlanner
                                    @NonNull TransitSource.Options options, @Nullable GtiLeg ride,
                                    @Nullable HvvReplan.Board board, @NonNull List<GtiLeg> gone)
   {
-    final HvvConnections.Found live = HvvConnections.find(source, start, to, options);
+    final TransitSource.Start from = board == null ? start : startAt(source, board, start);
+    final HvvConnections.Found live = HvvConnections.find(source, from, to, options);
     if (live.mError != null)
       Logger.w(TAG, "Found no connection: " + live.mError.getMessage());
     return isOffline(live) ? findOffline(context, live, start, to, options, ride, board, gone)
                            : withWalks(context, live, start, to, options, ride, board, gone);
+  }
+
+  /**
+   * Where a search from a stop of a ride begins: right at the platforms, if the source has the station. Another
+   * source's ride only tells where the stop lies. A search from that point would begin with a walk, and the ride would
+   * have left by the end of it.
+   */
+  @NonNull
+  static TransitSource.Start startAt(@NonNull TransitSource source, @NonNull HvvReplan.Board board,
+                                     @NonNull TransitSource.Start start)
+  {
+    final String name = board.mPlace.getName();
+    if (start.mStopId != null || name == null || !board.mPlace.hasPosition())
+      return start;
+    try
+    {
+      final TransitSource.Start station = stationAt(source, start.mLat, start.mLon, name);
+      return station == null ? start : station;
+    }
+    catch (GtiException | RuntimeException e)
+    {
+      Logger.w(TAG, "Could not find the station of a stop", e);
+      return start;
+    }
+  }
+
+  /** A source's station at a place. A search from there begins at its platforms. It is null if the source has none. */
+  @Nullable
+  static TransitSource.Start stationAt(@NonNull TransitSource source, double lat, double lon, @NonNull String name)
+      throws GtiException
+  {
+    final GtiStation station = HvvDepartures.findStation(source, HvvDepartures.stopKey(lat, lon), lat, lon, name);
+    return station == null ? null
+                           : TransitSource.Start.atStop(new GtiLeg.Stop(station.getName(), station.getId(), lat, lon,
+                                                                        GtiLeg.UNKNOWN_TIME, GtiLeg.UNKNOWN_TIME));
+  }
+
+  /**
+   * Finds connections that begin with the vehicle that the user is on. The search starts at the next stop where they
+   * can get off, and keeps them on board for as long as that helps.
+   *
+   * @param offline whether only the timetable on the phone counts.
+   */
+  @NonNull
+  static HvvConnections.Found findOnBoard(@NonNull Context context, boolean offline,
+                                          @NonNull OfflineVehicles.Vehicle vehicle,
+                                          @NonNull TransitSource.Destination to, @NonNull TransitSource.Options options,
+                                          long now)
+  {
+    final TransitSource timetable = TransitSource.offline(context);
+    final HvvConnections.Found none = new HvvConnections.Found(
+        null, new GtiException(GtiException.Kind.NO_ROUTE, "The vehicle leads nowhere"), timetable);
+    final GtiLeg ride = getRide(context, offline, vehicle, now);
+    if (ride == null)
+      return none;
+    final HvvReplan.Board board = HvvReplan.nextStop(ride, 0, now + HvvTrip.REACT_MS);
+    final TransitSource.Start start = TransitSource.Start.atPoint(board.mPlace.getLat(), board.mPlace.getLon());
+    final TransitSource.Options onward = options.leavingAt(board.mArrivalMillis);
+    final List<GtiLeg> gone = Collections.emptyList();
+    final HvvConnections.Found found =
+        offline ? findOffline(context, none, start, to, onward, ride, board, gone)
+                : find(context, TransitSource.forTrip(context, start.mLat, start.mLon, to.mLat, to.mLon), start, to,
+                       onward, ride, board, gone);
+    if (found.mRoutes == null)
+      return found;
+    final List<GtiRoute> routes = new ArrayList<>();
+    for (GtiRoute route : found.mRoutes)
+    {
+      final HvvReplan.Choice choice = HvvReplan.join(ride, board, route);
+      if (choice != null)
+        routes.add(choice.mRoute);
+    }
+    final GtiRoute walk =
+        routes.isEmpty() ? walk(start.mLat, start.mLon, board.mPlace.getName(), to, board.mArrivalMillis) : null;
+    final HvvReplan.Choice onFoot = walk == null ? null : HvvReplan.join(ride, board, walk);
+    if (onFoot != null)
+      routes.add(onFoot.mRoute);
+    return new HvvConnections.Found(GtiRoute.pickBest(routes, HvvConnections.MAX_CONNECTIONS, false), null,
+                                    found.mSource);
+  }
+
+  /** The ride on a vehicle to the end of its line. Where no position tells how late it is, the live source may. */
+  @Nullable
+  private static GtiLeg getRide(@NonNull Context context, boolean offline, @NonNull OfflineVehicles.Vehicle vehicle,
+                                long now)
+  {
+    final String language = HvvDepartures.gtiLanguage();
+    final GtiLeg ride = vehicle.getRide(now, language);
+    if (ride == null || offline || now - vehicle.mSeenAt <= SEEN_FOR_MS)
+      return ride;
+    try
+    {
+      // All the way to the end of the line, another connection may be faster.
+      final GtiLeg live = HvvLiveRides.latest(context, TransitSource.offline(context), ride.endingAt(LIVE_STOPS));
+      if (live == null)
+        return ride;
+      final long late = live.getArrivalMillis() - live.getPlannedArrivalMillis();
+      final GtiLeg later = vehicle.runningLate((int) (late / 1000), now).getRide(now, language);
+      return later == null ? ride : later;
+    }
+    catch (GtiException | RuntimeException e)
+    {
+      Logger.w(TAG, "Could not find out how late a vehicle is", e);
+      return ride;
+    }
   }
 
   /**

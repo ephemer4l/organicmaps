@@ -24,6 +24,12 @@
       tools:text="@string/hvv_time_now" />
 
     <TextView
+      android:id="@+id/hvv_routing_on_board"
+      style="@style/MwmWidget.HvvChip"
+      android:text="@string/hvv_aboard_chip"
+      app:drawableEndCompat="@drawable/ic_expand_more" />
+
+    <TextView
       android:id="@+id/hvv_routing_bike"
       style="@style/MwmWidget.HvvChip"
       android:text="@string/hvv_bike_with"

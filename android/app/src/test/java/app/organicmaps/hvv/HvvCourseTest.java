@@ -200,10 +200,9 @@ public class HvvCourseTest
 
     // Route planning picks the first connection that hasn't left.
     final long now = at("2026-12-10T13:40:00Z");
-    final List<GtiRoute> picks = new ArrayList<>();
-    picks.add(new GtiRoute(List.of(leg(now - 5 * 60_000, false)), 10));
-    picks.add(new GtiRoute(List.of(leg(now + 2 * 60_000, true)), 10));
-    picks.add(new GtiRoute(List.of(leg(now + 4 * 60_000, false)), 10));
+    final List<HvvPlan> picks = new ArrayList<>();
+    for (GtiLeg leg : List.of(leg(now - 5 * 60_000, false), leg(now + 2 * 60_000, true), leg(now + 4 * 60_000, false)))
+      picks.add(new HvvPlan(new GtiRoute(List.of(leg), 10), HvvTour.to(dest), TransitSource.transitous()));
     check(HvvConnections.pickFirst(picks, now) == 2, "left and cancelled ones are skipped");
     check(HvvConnections.pickFirst(picks.subList(0, 1), now) == 0, "the first if all have left");
     check(HvvConnections.pickFirst(new ArrayList<>(), now) == -1, "none");

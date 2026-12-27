@@ -16,6 +16,8 @@ final class HvvPlan
   /** The source that found the first connection. */
   @NonNull
   final TransitSource mSource;
+  /** Whether it begins with the vehicle that the user is on. */
+  final boolean mIsOnBoard;
   /** All legs as far as the way is known. After a stop that the user stays at for an unknown time, it isn't. */
   @NonNull
   private final GtiRoute mWhole;
@@ -23,9 +25,15 @@ final class HvvPlan
 
   HvvPlan(@NonNull GtiRoute first, @NonNull HvvTour tour, @NonNull TransitSource source)
   {
+    this(first, tour, source, false);
+  }
+
+  HvvPlan(@NonNull GtiRoute first, @NonNull HvvTour tour, @NonNull TransitSource source, boolean isOnBoard)
+  {
     mFirst = first;
     mTour = tour;
     mSource = source;
+    mIsOnBoard = isOnBoard && !first.getRides().isEmpty();
     final List<GtiLeg> legs = new ArrayList<>(first.getLegs());
     long cost = first.getCost();
     for (HvvTour.Stop stop : tour.getStops())
@@ -43,6 +51,15 @@ final class HvvPlan
   GtiRoute getWhole()
   {
     return mWhole;
+  }
+
+  /**
+   * Until when the user can still take it: until it leaves, or until the stop where they get off the vehicle that they
+   * are on. It is {@link GtiLeg#UNKNOWN_TIME} if it doesn't say.
+   */
+  long getLastChanceMillis()
+  {
+    return mIsOnBoard ? mFirst.getRides().get(0).getArrivalMillis() : mWhole.getStartMillis();
   }
 
   /** See {@link GtiRoute#getCost}. Going on from a stop is no change. */

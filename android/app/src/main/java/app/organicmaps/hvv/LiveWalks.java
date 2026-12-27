@@ -99,7 +99,8 @@ final class LiveWalks
     final double[] path = walk.getPath();
     final int n = path.length;
     final long millis = walk.getArrivalMillis() - walk.getDepartureMillis() + SPARE_MS;
-    final TransitSource.Start next = stationAt(source, path[n - 2], path[n - 1], String.valueOf(walk.getToName()));
+    final TransitSource.Start next =
+        HvvTourPlanner.stationAt(source, path[n - 2], path[n - 1], String.valueOf(walk.getToName()));
     final TransitSource.Destination stop = new TransitSource.Destination(
         HvvDepartures.stopKey(path[0], path[1]), path[0], path[1], String.valueOf(walk.getFromName()), true);
     final List<GtiRoute> joined = new ArrayList<>();
@@ -138,18 +139,6 @@ final class LiveWalks
     for (GtiRoute before : befores)
       addJoined(joined, before, walk, firstAfter(before, afters, millis), millis);
     return joined;
-  }
-
-  /** The source's station where a walk ends. A search from there begins at its platforms. */
-  @WorkerThread
-  @Nullable
-  private static TransitSource.Start stationAt(@NonNull TransitSource source, double lat, double lon,
-                                               @NonNull String name) throws GtiException
-  {
-    final GtiStation station = HvvDepartures.findStation(source, HvvDepartures.stopKey(lat, lon), lat, lon, name);
-    return station == null ? null
-                           : TransitSource.Start.atStop(new GtiLeg.Stop(station.getName(), station.getId(), lat, lon,
-                                                                        GtiLeg.UNKNOWN_TIME, GtiLeg.UNKNOWN_TIME));
   }
 
   /** The best way on that the user can still catch after a walk. */

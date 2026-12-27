@@ -1,6 +1,8 @@
 package app.organicmaps.hvv;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.text.format.DateFormat;
@@ -45,6 +47,15 @@ final class HvvUi
   }
 
   private HvvUi() {}
+
+  /** Whether the screen that a view belongs to can still show a dialog. After a search, it may be gone. */
+  static boolean canShowDialog(@NonNull Context context)
+  {
+    Context at = context;
+    while (at instanceof ContextWrapper && !(at instanceof Activity))
+      at = ((ContextWrapper) at).getBaseContext();
+    return at instanceof Activity && !((Activity) at).isFinishing() && !((Activity) at).isDestroyed();
+  }
 
   /**
    * The color of a line: HVV's own for the U-Bahn and S-Bahn lines, otherwise one that tells the vehicle type.

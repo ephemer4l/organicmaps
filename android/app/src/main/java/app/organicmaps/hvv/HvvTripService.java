@@ -342,7 +342,10 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   @MainThread
   static boolean start(@NonNull Context context, @NonNull HvvPlan plan)
   {
-    return start(context, plan.mFirst, plan.mTour, null, plan.mSource, plan.mSource.isMadeUp());
+    final boolean hasStarted = start(context, plan.mFirst, plan.mTour, null, plan.mSource, plan.mSource.isMadeUp());
+    if (hasStarted && plan.mIsOnBoard)
+      sTrip.sayOnBoard();
+    return hasStarted;
   }
 
   /**

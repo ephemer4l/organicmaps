@@ -22,7 +22,9 @@ import app.organicmaps.util.ThemeUtils;
 import app.organicmaps.util.UiUtils;
 import app.organicmaps.util.Utils;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -30,10 +32,13 @@ import java.util.List;
  * transport route. The best one is picked already, and Start follows it. Tapping another one draws it on the map, and
  * tapping it again lists its legs. How long the user stays at each stop on the way comes above them.
  *
- * <p>What can be changed shows once the sheet is pulled up: the time to travel at, a ride to the station by bicycle,
- * and a switch that leaves out the trains the Deutschlandticket doesn't cover. The switch only shows when Transitous
- * answers. The menu of the time also switches between planning with live data and planning offline. A search that can't
- * reach the server goes by the timetable on the phone, and tapping that searches again.
+ * <p>Somebody who moves along a line is asked above them whether they are on its vehicle, so that the way begins there.
+ *
+ * <p>What can be changed shows once the sheet is pulled up: the time to travel at, the vehicle that the user is on, a
+ * ride to the station by bicycle, and a switch that leaves out the trains the Deutschlandticket doesn't cover. The
+ * switch only shows when Transitous answers. The menu of the time also switches between planning with live data and
+ * planning offline. A search that can't reach the server goes by the timetable on the phone, and tapping that searches
+ * again.
  *
  * <p>Where the timetable on the phone can't plan a route offline, the app's own routing does. The panel then only says
  * why, and offers to plan with live data again.
@@ -83,6 +88,10 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
   @NonNull
   private final ColorStateList mStatusColors;
   @NonNull
+  private final View mAboard;
+  @NonNull
+  private final TextView mOnBoard;
+  @NonNull
   private final LinearLayout mStays;
   @NonNull
   private final LinearLayout mRows;
@@ -115,7 +124,10 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
       if (HvvConnections.hasLeft() && mFrame.getWindowVisibility() == View.VISIBLE)
         searchAgain();
       else
+      {
+        HvvAboard.look(mFrame.getContext());
         render();
+      }
     }
   };
   private boolean mShown;
@@ -128,6 +140,8 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     mOnChanged = onChanged;
     mStatus = frame.findViewById(R.id.hvv_routing_status);
     mStatusColors = mStatus.getTextColors();
+    mAboard = frame.findViewById(R.id.hvv_routing_aboard);
+    mOnBoard = sheet.findViewById(R.id.hvv_routing_on_board);
     mStays = frame.findViewById(R.id.hvv_routing_stays);
     mRows = frame.findViewById(R.id.hvv_routing_rows);
     mCredit = sheet.findViewById(R.id.hvv_routing_credit);
@@ -139,6 +153,8 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     mLastText = sheet.findViewById(R.id.hvv_routing_last_text);
     mRemind = sheet.findViewById(R.id.hvv_routing_last_remind);
     mTime.setOnClickListener(v -> chooseTime());
+    mAboard.setOnClickListener(v -> HvvAboard.onAsked(v.getContext(), this::searchAgain));
+    mOnBoard.setOnClickListener(v -> HvvAboard.choose(v.getContext(), this::searchAgain));
     mBike.setOnClickListener(v -> BikeOptions.choose(v.getContext(), this::searchAgain));
     mBikeText.setOnClickListener(v -> {
       if (HvvConnections.getBikeUse() == BikeUse.NONE)
@@ -187,7 +203,7 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
       HvvConnections.removeListener(this);
       mHandler.removeCallbacks(mTick);
     }
-    UiUtils.hide(mFrame, mTime, mRegional, mBike, mBikeText, mLast, mCredit);
+    UiUtils.hide(mFrame, mTime, mOnBoard, mRegional, mBike, mBikeText, mLast, mCredit);
   }
 
   /** Whether the big button does anything. It has nothing to do for a trip that nobody can be reminded of. */
@@ -368,7 +384,7 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     mTime.setSelected(HvvConnections.getTimeMillis() != 0 || HvvConnections.isOffline());
     if (hasObstacle())
     {
-      UiUtils.hide(mRegional, mLast, mBike, mBikeText);
+      UiUtils.hide(mAboard, mOnBoard, mRegional, mLast, mBike, mBikeText);
       setStatus(obstacleText(context), false);
       mOnChanged.run();
       return;
@@ -376,6 +392,7 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     mRegional.setSelected(HvvConnections.isRegionalOnly(context));
     UiUtils.showIf(HvvConnections.canLeaveOutLongDistance(), mRegional);
     renderBike(context);
+    renderAboard(context);
 
     addStays(context);
     final List<HvvPlan> plans = HvvConnections.getPlans();
@@ -418,6 +435,31 @@ public final class HvvRoutingPanel implements HvvConnections.Listener
     if (creditName != null && !HvvConnections.isLoading())
       UiUtils.setTextAndShow(mCredit, context.getString(R.string.hvv_data_credit, creditName));
     mOnChanged.run();
+  }
+
+  /**
+   * Asks whether the user is on the vehicle that they move along with, or tells that they are. The button is there for
+   * those who weren't asked.
+   */
+  private void renderAboard(@NonNull Context context)
+  {
+    final boolean isPossible = HvvAboard.isPossible(context);
+    final OfflineVehicles.Vehicle vehicle = isPossible ? HvvAboard.getVehicle() : null;
+    final List<GtiLeg> rides = new ArrayList<>();
+    for (OfflineVehicles.Vehicle each : vehicle != null ? Collections.singletonList(vehicle) : HvvAboard.getLikely())
+    {
+      final GtiLeg ride = each.getRide(System.currentTimeMillis(), HvvDepartures.gtiLanguage());
+      if (ride != null)
+        rides.add(ride);
+    }
+    final boolean isOnBoard = vehicle != null && !rides.isEmpty();
+    mOnBoard.setText(isOnBoard ? context.getString(R.string.hvv_aboard_chip_on, rides.get(0).getLine())
+                               : context.getString(R.string.hvv_aboard_chip));
+    mOnBoard.setSelected(isOnBoard);
+    UiUtils.showIf(isPossible, mOnBoard);
+    UiUtils.showIf(isPossible && !rides.isEmpty(), mAboard);
+    if (!rides.isEmpty())
+      HvvRows.fillAboard(mAboard, rides, isOnBoard);
   }
 
   /** The button for the bicycle, and what the user does with it. A locked one is offered for picking up. */
