@@ -212,6 +212,8 @@ final class HvvTrip
   static final long SEARCH_FIX_MS = 120_000;
   /** Being told to get off at a stop gives the user at least this long before the vehicle is there. */
   static final long REACT_MS = 60_000;
+  /** Somebody who wants to get off as soon as they can is at the door already. */
+  static final long EXIT_MS = 15_000;
   /** The times are whole minutes, so a vehicle that is up to this much later or earlier than them is in time. */
   static final long MAX_LATE_IN_TIME_MS = 75_000;
   static final long MAX_EARLY_IN_TIME_MS = 60_000;
@@ -255,6 +257,8 @@ final class HvvTrip
   /** Whether positions count. Without them, the user arrives when the timetable says so. */
   private final boolean mUsesPosition;
   private double mArriveMeters = ARRIVE_M;
+  /** Whether the way on from the last ride is still being looked for. */
+  private boolean mIsOpen;
   /** The user's stay at the stop where this trip begins, until they have set off from there, or null. */
   @Nullable
   private HvvStay mStay;
@@ -474,6 +478,17 @@ final class HvvTrip
     mStay = stay;
   }
 
+  /** The connection ends somewhere on the way, and what comes then is still being looked for. */
+  void setOpen()
+  {
+    mIsOpen = true;
+  }
+
+  boolean isOpen()
+  {
+    return mIsOpen;
+  }
+
   void setArriveMeters(double meters)
   {
     mArriveMeters = meters;
@@ -594,7 +609,7 @@ final class HvvTrip
    */
   int getWalkIndex(long now)
   {
-    if (!mUsesPosition || mOnBoard || mLeftBehind || isOnlyStay() || !hasFix(now, USABLE_ACCURACY_M))
+    if (!mUsesPosition || mOnBoard || mLeftBehind || mIsOpen || isOnlyStay() || !hasFix(now, USABLE_ACCURACY_M))
       return -1;
     final int index = getCurrentLegIndex();
     if (index < 0 || mLegs.get(index).isRide() || mLegs.get(index).getPath().length < 4 || isInStation(index)
@@ -737,6 +752,82 @@ final class HvvTrip
                                              end == null ? Double.NaN : end[1], arrival, GtiLeg.UNKNOWN_TIME);
     return new HvvReplan.Board(mRide, count, last, arrival == GtiLeg.UNKNOWN_TIME ? now : Math.max(arrival, now),
                                GtiLeg.UNKNOWN_TIME);
+  }
+
+  /** Whether the user is on a ride that goes on for longer than to the next stop. */
+  boolean canGetOff(long now)
+  {
+    return mUsesPosition && getPhase(now) == Phase.RIDE;
+  }
+
+  /**
+   * The next stop where the user can get off the ride that they are on, if they want to do that as soon as they can. A
+   * position on its way tells which stops still lie ahead, and otherwise the times do.
+   *
+   * @return the stop, or null if the user is not on a ride.
+   */
+  @Nullable
+  HvvReplan.Board findExit(long now)
+  {
+    if (mRide >= mRides.length || !mOnBoard)
+      return null;
+    final GtiLeg leg = getExpectedRide(mRide);
+    final HvvGeo.Path path = mRidePaths[mRide];
+    final Projection seen = seenOnRide(mRide, now);
+    final List<GtiLeg.Stop> stops = leg.getStops();
+    double along = 0;
+    for (int i = 0; stops != null && i < stops.size(); i++)
+    {
+      final GtiLeg.Stop stop = stops.get(i);
+      final long time =
+          stop.getArrivalMillis() != GtiLeg.UNKNOWN_TIME ? stop.getArrivalMillis() : stop.getLeaveMillis();
+      final HvvGeo.Projection place =
+          path != null && stop.hasPosition() ? path.project(stop.getLat(), stop.getLon(), along) : null;
+      if (place != null)
+        along = place.mAlong;
+      final boolean isAhead = seen != null && place != null ? place.mAlong > seen.mAlong + STOP_SLACK_M
+                            : time == GtiLeg.UNKNOWN_TIME   ? !isStopPassed(mRide, i, now)
+                                                            : time >= now + EXIT_MS;
+      if (isAhead)
+        return new HvvReplan.Board(mRide, i, stop,
+                                   time == GtiLeg.UNKNOWN_TIME ? now + EXIT_MS : Math.max(time, now + EXIT_MS),
+                                   GtiLeg.UNKNOWN_TIME);
+    }
+    return HvvReplan.endOf(leg, mRide, now + EXIT_MS);
+  }
+
+  /** The ride that the user is on, up to where they get off. The vehicle isn't there before a while from now. */
+  @NonNull
+  GtiLeg rideTo(@NonNull HvvReplan.Board exit, long now)
+  {
+    final GtiLeg ride = getExpectedRide(exit.mRide);
+    final int count = ride.getStops() == null ? 0 : ride.getStops().size();
+    final int stop = Math.min(exit.mStop, count);
+    final long time = stop < count ? ride.getStops().get(stop).getArrivalMillis() : ride.getArrivalMillis();
+    final long late = time == GtiLeg.UNKNOWN_TIME ? 0 : Math.max(0, now + EXIT_MS - time);
+    return ride.runningLater(late, stop).endingAt(stop);
+  }
+
+  /** Where the user is who has just got off: at their position, or else at the stop that the vehicle is closest to. */
+  @Nullable
+  double[] getPlaceNow(long now)
+  {
+    if (hasFix(now, USABLE_ACCURACY_M))
+      return new double[] {mFixLat, mFixLon};
+    if (mRide >= mRides.length)
+      return null;
+    final double[][] points = pointsOf(mRide);
+    double[] closest = null;
+    long least = Long.MAX_VALUE;
+    for (int i = 0; i < points.length; i++)
+    {
+      final long time = timeOfPoint(mRide, i, points.length - 1);
+      if (points[i] == null || time == GtiLeg.UNKNOWN_TIME || Math.abs(now - time) >= least)
+        continue;
+      least = Math.abs(now - time);
+      closest = points[i];
+    }
+    return closest;
   }
 
   /** The rides from the one the user is on or heading for to the last. */
@@ -1149,6 +1240,8 @@ final class HvvTrip
   /** When the connection arrives, by the latest times, or {@link GtiLeg#UNKNOWN_TIME}. */
   long getEndMillis()
   {
+    if (mIsOpen)
+      return GtiLeg.UNKNOWN_TIME;
     if (mBikeEnd != 0)
       return mBikeEnd;
     if (mRides.length == 0)
@@ -1849,7 +1942,7 @@ final class HvvTrip
   /** Whether a walk of any length is left after the last ride. */
   private boolean hasFinalWalk()
   {
-    if (mRides.length == 0)
+    if (mRides.length == 0 || mIsOpen)
       return true;
     double length = 0;
     for (GtiLeg leg : legsAfter(mRides.length - 1))

@@ -32,9 +32,12 @@ import app.organicmaps.sdk.location.LocationUtils;
 import app.organicmaps.sdk.util.concurrency.UiThread;
 import app.organicmaps.sdk.util.log.Logger;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
@@ -79,6 +82,9 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   private static final String ACTION_STAY_LONGER = "app.organicmaps.hvv.STAY_LONGER";
   private static final String ACTION_MISSED = "app.organicmaps.hvv.MISSED";
   private static final String ACTION_BLOCKED = "app.organicmaps.hvv.BLOCKED";
+  private static final String ACTION_GET_OFF = "app.organicmaps.hvv.GET_OFF";
+  private static final String ACTION_IS_OFF = "app.organicmaps.hvv.IS_OFF";
+  private static final String ACTION_STAY_ON = "app.organicmaps.hvv.STAY_ON";
   /** How often the trip is moved on when no position comes, as in a tunnel. */
   private static final long TICK_MS = 10_000;
   /** The same while the user looks at the map. */
@@ -158,6 +164,9 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   private static HvvTour sTour;
   @Nullable
   private static TransitSource sSource;
+  /** What was followed before the user wanted to get off, as long as they are still on board, or null. */
+  @Nullable
+  private static HvvGetOff.Before sBefore;
   /** What the user asks for about the stops, on its way to the service. */
   private static final List<HvvTourGuide.Wish> sWishes = new ArrayList<>();
   private static final List<Listener> sListeners = new ArrayList<>();
@@ -192,6 +201,12 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   private PendingIntent mMissedIntent;
   @Nullable
   private PendingIntent mBlockedIntent;
+  @Nullable
+  private PendingIntent mGetOffIntent;
+  @Nullable
+  private PendingIntent mIsOffIntent;
+  @Nullable
+  private PendingIntent mStayOnIntent;
   /** The notification as last shown, so that it is only updated when it changes. */
   @Nullable
   private String mShown;
@@ -218,6 +233,13 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   @Nullable
   private BikeSpot mBikeSpot;
   private boolean mSearchingWay;
+  /** The ride that the user gets off before its end, or null once the way on from there is found. */
+  @Nullable
+  private GtiLeg mLeftRide;
+  /** Whether they have been told that there is no way on yet. */
+  private boolean mHasToldNone;
+  /** The lines that they got off like that. They don't take them again on this trip. */
+  private final Set<String> mWithoutLines = new HashSet<>();
   /** How often each ride from the timetable was looked up in the live source in vain, by the name of its trip. */
   private final HashMap<String, Integer> mLiveSearches = new HashMap<>();
 
@@ -269,6 +291,45 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   {
     if (sTrip != null)
       context.startService(new Intent(context, HvvTripService.class).setAction(ACTION_MISSED));
+  }
+
+  /**
+   * Whether the user can get off the ride that they are on right away. With a bicycle, the way on is another matter.
+   */
+  static boolean canGetOff(long now)
+  {
+    return sTrip != null && sTour != null && sBefore == null && sTrip.canGetOff(now)
+ && HvvTourGuide.wayTo(sTour, sTrip, sTrip.getStay()) == HvvTour.Way.TRANSIT;
+  }
+
+  /** Whether the user gets off at the next stop because they wanted to. Until then, they can also stay on. */
+  static boolean isGettingOff()
+  {
+    return sTrip != null && sBefore != null && sTrip.isOnBoard();
+  }
+
+  /** The user wants to get off the vehicle that they are on, and to go on without it. */
+  @MainThread
+  static void getOff(@NonNull Context context)
+  {
+    if (sTrip != null)
+      context.startService(new Intent(context, HvvTripService.class).setAction(ACTION_GET_OFF));
+  }
+
+  /** They have got off before the next stop. */
+  @MainThread
+  static void sayOff(@NonNull Context context)
+  {
+    if (sTrip != null)
+      context.startService(new Intent(context, HvvTripService.class).setAction(ACTION_IS_OFF));
+  }
+
+  /** They stay on after all. */
+  @MainThread
+  static void stayOn(@NonNull Context context)
+  {
+    if (sTrip != null)
+      context.startService(new Intent(context, HvvTripService.class).setAction(ACTION_STAY_ON));
   }
 
   /** Asks for another stop on the way, or for something else about the stops. */
@@ -365,6 +426,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     sTrip = HvvTrip.along(tour, route, stay, System.currentTimeMillis(), !madeUp);
     sTour = tour;
     sSource = source;
+    sBefore = null;
     sWishes.clear();
     HvvPace.load(context);
     if (sTrip.isByBike())
@@ -453,6 +515,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     sTrip = null;
     sTour = null;
     sSource = null;
+    sBefore = null;
     sWishes.clear();
     if (Map.isEngineCreated())
       HvvRouteLayer.nativeClear(HvvRouteLayer.FOLLOWED);
@@ -471,7 +534,8 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   @MainThread
   private static void save(@NonNull Context context)
   {
-    if (sTrip == null || sTour == null)
+    // One that leads nowhere yet is of no use later.
+    if (sTrip == null || sTour == null || sTrip.isOpen())
       return;
     final GtiRoute route = sTrip.isOnlyStay() ? null : new GtiRoute(sTrip.getLegs(), -1);
     HvvTripStore.save(context, new HvvTripStore.Saved(route, sTour, sTrip.getStay(),
@@ -529,6 +593,8 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
         mGuide = new HvvTourGuide(this);
         mReroutes = 0;
         mUnanswered = null;
+        mLeftRide = null;
+        mWithoutLines.clear();
         setUp(sTrip);
       }
       if (!mListening)
@@ -545,6 +611,12 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
         final long now = System.currentTimeMillis();
         mGuide.onEvents(sTrip, sTrip.sayMissedRide(now), now);
       }
+      if (ACTION_GET_OFF.equals(action))
+        getOff(sTrip, System.currentTimeMillis());
+      if (ACTION_IS_OFF.equals(action))
+        goOnFromHere(sTrip, System.currentTimeMillis());
+      if (ACTION_STAY_ON.equals(action))
+        stayOn(System.currentTimeMillis());
       tick();
     }
     catch (RuntimeException e)
@@ -810,8 +882,13 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
         process(now);
         return;
       }
+      // Whoever is off can't stay on any more.
+      if (!trip.isOnBoard())
+        sBefore = null;
       lookAtWaiting(trip, now);
       repeatSearch(trip, now);
+      if (trip.isOpen() && !mRerouting && now - mLastSearchAt >= REPEAT_INTERVAL_MS)
+        searchWayOn(trip, now);
       // Following a missed ride waits for the search for another connection.
       if (trip.isEnded() && !mRerouting && mUnanswered == null)
       {
@@ -987,8 +1064,10 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
         ownStop ? TransitSource.Start.atStop(board.mPlace) : TransitSource.Start.atPoint(lat, lon);
     final long leaveAt = board != null ? board.mArrivalMillis : Math.max(0, leaveMillis);
     return new Search(ride, board, asked, start,
-                      new TransitSource.Options(board != null || leaveAt > System.currentTimeMillis() ? leaveAt : 0,
-                                                false, HvvConnections.isRegionalOnly(this)));
+                      new TransitSource
+                          .Options(board != null || leaveAt > System.currentTimeMillis() ? leaveAt : 0, false,
+                                   HvvConnections.isRegionalOnly(this))
+                          .withoutLines(mWithoutLines));
   }
 
   /** A search from the stop where a ride has left without the user, for right now. */
@@ -1004,8 +1083,9 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
         ownStop ? TransitSource.Start.atStop(new GtiLeg.Stop(left.getFromName(), left.getFromStopId(), position[0],
                                                              position[1], GtiLeg.UNKNOWN_TIME, GtiLeg.UNKNOWN_TIME))
                 : TransitSource.Start.atPoint(position[0], position[1]);
-    return new Search(null, null, asked, start,
-                      new TransitSource.Options(0, false, HvvConnections.isRegionalOnly(this)));
+    return new Search(
+        null, null, asked, start,
+        new TransitSource.Options(0, false, HvvConnections.isRegionalOnly(this)).withoutLines(mWithoutLines));
   }
 
   /**
@@ -1100,7 +1180,17 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
   private List<HvvTrip.Event> switchTo(@Nullable GtiRoute route, @Nullable HvvStay stay, @Nullable TransitSource source,
                                        long now)
   {
+    return switchTo(route, stay, source, false, now);
+  }
+
+  /** @param isOpen whether the way on from the end of the connection is still being looked for. */
+  @NonNull
+  private List<HvvTrip.Event> switchTo(@Nullable GtiRoute route, @Nullable HvvStay stay, @Nullable TransitSource source,
+                                       boolean isOpen, long now)
+  {
     final HvvTrip next = HvvTrip.along(sTour, route, stay, now, sTrip.usesPosition());
+    if (isOpen)
+      next.setOpen();
     next.copyPositionFrom(sTrip);
     setPace(next, source);
     // This gets the user on board the ride they are on already, so that the next text tells the right step.
@@ -1113,6 +1203,129 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     setUp(next);
     notifyListeners();
     return first;
+  }
+
+  /**
+   * Leads the user out of the vehicle that they are on at its next stop. What comes then is looked for without its
+   * line, and until it is found, the trip ends there.
+   */
+  private void getOff(@NonNull HvvTrip trip, long now)
+  {
+    final HvvReplan.Board exit = canGetOff(now) ? trip.findExit(now) : null;
+    if (exit == null)
+      return;
+    final GtiLeg ride = trip.rideTo(exit, now);
+    final String line = String.valueOf(ride.getLine());
+    final HvvGetOff.Before before = new HvvGetOff.Before(new GtiRoute(trip.getLegs(), -1), sSource, line);
+    mReroutes = 0;
+    mUnanswered = null;
+    mHasToldNone = false;
+    mLeftRide = ride;
+    mWithoutLines.add(line);
+    switchTo(new GtiRoute(Collections.singletonList(ride), -1), null, sSource, true, now);
+    sBefore = before;
+    tell(getString(R.string.hvv_get_off_at, String.valueOf(ride.getToName())));
+    searchWayOn(sTrip, now);
+  }
+
+  /** The user has got off somewhere before the next stop, so the way on begins where they are. */
+  private void goOnFromHere(@NonNull HvvTrip trip, long now)
+  {
+    final double[] here = isGettingOff() ? trip.getPlaceNow(now) : null;
+    if (here == null)
+      return;
+    if (mLeftRide == null)
+      mLeftRide = trip.rideLeg(trip.getCurrentRide());
+    final GtiLeg standing = new GtiLeg("FOOTPATH", null, null, null, null, null, now, now, 0, 0, false,
+                                       new double[] {here[0], here[1], here[0], here[1]}, 0);
+    switchTo(new GtiRoute(Collections.singletonList(standing), -1), null, sSource, true, now);
+    sBefore = null;
+    tell(getString(R.string.hvv_get_off_searching_here));
+    searchWayOn(sTrip, now);
+  }
+
+  /** The user stays on, and everything goes on as planned before. */
+  private void stayOn(long now)
+  {
+    final HvvGetOff.Before before = isGettingOff() ? sBefore : null;
+    if (before == null)
+      return;
+    sBefore = null;
+    mLeftRide = null;
+    mWithoutLines.remove(before.mLine);
+    final List<HvvTrip.Event> first = switchTo(before.mRoute, null, before.mSource, now);
+    mGuide.onEvents(sTrip, first, now);
+  }
+
+  /** Searches the way on from the stop where the user gets off, or from where they are once they are off. */
+  private void searchWayOn(@NonNull HvvTrip trip, long now)
+  {
+    final GtiLeg ride = mLeftRide;
+    if (ride == null || mRerouting)
+      return;
+    final TransitSource.Destination to = sTour.getNext();
+    final HvvReplan.Board exit = trip.isOnBoard() ? HvvReplan.endOf(ride, 0, now + HvvTrip.EXIT_MS) : null;
+    double[] here = trip.getPlaceNow(now);
+    if (here == null)
+      here = trip.getPlannedPosition(now);
+    if (exit == null && here == null)
+      return;
+    final Search search = searchFrom(trip, exit, here, to, 0, null);
+    mRerouting = true;
+    mLastSearchAt = now;
+    final Runnable task = () ->
+    {
+      HvvTour.Found answer = null;
+      try
+      {
+        answer = HvvGetOff.find(this, ride, exit, search.mStart, to, search.mOptions);
+      }
+      catch (RuntimeException e)
+      {
+        Logger.e(TAG, "Could not search the way on", e);
+      }
+      final HvvTour.Found found = answer;
+      runOnMain(() -> onWayOn(trip, ride, exit != null, found));
+    };
+    // A slow answer of a server to something else doesn't hold up the timetable.
+    if (HvvGetOff.isInTimetable(this, search.mStart, to))
+      HvvConnections.onTimetable(task);
+    else
+      HvvDepartures.execute(task);
+  }
+
+  /** @param withRide whether the way on begins with the ride up to where the user gets off. */
+  private void onWayOn(@NonNull HvvTrip trip, @NonNull GtiLeg ride, boolean withRide, @Nullable HvvTour.Found found)
+  {
+    mRerouting = false;
+    // Ended meanwhile, or the user is off or stays on, and another search has to come for that.
+    if (sTrip != trip || trip != mTrip)
+    {
+      if (sTrip != null && sTrip == mTrip && sTrip.isOpen())
+        searchWayOn(sTrip, System.currentTimeMillis());
+      return;
+    }
+    final long now = System.currentTimeMillis();
+    if (found == null)
+    {
+      if (!mHasToldNone)
+        HvvAlerts.post(this, HvvTrip.Alert.PROBLEM, HvvTripText.describe(this, trip, now).mTitle,
+                       getString(R.string.hvv_get_off_none), getContentIntent());
+      mHasToldNone = true;
+      process(now);
+      return;
+    }
+    mLeftRide = null;
+    final List<HvvTrip.Event> first = switchTo(found.mRoute, null, TransitSource.byId(this, found.mSourceId), now);
+    final List<GtiLeg> rides = found.mRoute.getRides();
+    boolean isSameLine = false;
+    for (GtiLeg next : rides.subList(withRide ? 1 : 0, rides.size()))
+      isSameLine |=
+          ride.getLine() != null && next.getLine() != null && OfflineRide.isSameLine(ride.getLine(), next.getLine());
+    if (isSameLine)
+      tell(getString(R.string.hvv_get_off_same_line, ride.getLine()));
+    mGuide.onEvents(sTrip, first, now);
+    process(now);
   }
 
   @Override
@@ -1216,17 +1429,24 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
       boolean isOffline = false;
       try
       {
-        final HvvConnections.Found any =
-            HvvConnections.find(search.mSource, search.mStart, destination, search.mOptions);
+        final TransitSource.Start start = search.mBoard == null
+                                            ? search.mStart
+                                            : HvvTourPlanner.startAt(search.mSource, search.mBoard, search.mStart);
+        final HvvConnections.Found any = HvvConnections.find(search.mSource, start, destination, search.mOptions);
         answer = isWithBike ? BikePlanner.findTrains(this, any, search.mStart, destination, search.mOptions)
                             : HvvTourPlanner.withWalks(this, any, search.mStart, destination, search.mOptions,
                                                        search.mRide, search.mBoard, gone);
         if (answer.mError != null)
           Logger.w(TAG, "Found no other connection: " + answer.mError.getMessage());
         isOffline = HvvTourPlanner.isOffline(answer);
-        if (isOffline)
+        if (isOffline || HvvTourPlanner.isLeftOut(answer, search.mOptions))
           answer = HvvTourPlanner.findOffline(this, answer, search.mStart, destination, search.mOptions, search.mRide,
                                               search.mBoard, gone);
+        // Rather with a line that the user has got off than not at all.
+        if (HvvTourPlanner.isLeftOut(answer, search.mOptions))
+          answer = HvvTourPlanner.find(this, search.mSource, search.mStart, destination,
+                                       search.mOptions.withoutLines(Collections.emptySet()), search.mRide,
+                                       search.mBoard, gone);
       }
       catch (RuntimeException e)
       {
@@ -1336,7 +1556,7 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
     final HvvStay stay = sTrip == null ? null : sTrip.getStay();
     final boolean canMiss = sTrip != null && sTrip.canMissRide(now);
     final String shown = lines.mTitle + '\n' + lines.mText + '\n' + when + '\n' + (stay == null ? -1 : stay.getUntil())
-                       + '\n' + canMiss + '\n' + isOnWalk();
+                       + '\n' + canMiss + '\n' + isOnWalk() + '\n' + canGetOff(now) + '\n' + isGettingOff();
     if (shown.equals(mShown))
       return;
     mShown = shown;
@@ -1378,10 +1598,18 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
       if (!stay.isOpen())
         builder.addAction(0, getString(R.string.hvv_stop_longer, HvvTourGuide.LONGER_MIN), getLongerIntent());
     }
-    if (sTrip != null && sTrip.canMissRide(System.currentTimeMillis()))
+    // There is room for three of them.
+    if (isGettingOff())
+    {
+      builder.addAction(0, getString(R.string.hvv_get_off_is_off), getIsOffIntent());
+      builder.addAction(0, getString(R.string.hvv_get_off_stay), getStayOnIntent());
+    }
+    else if (sTrip != null && sTrip.canMissRide(System.currentTimeMillis()))
       builder.addAction(0, getString(R.string.hvv_follow_missed), getMissedIntent());
     else if (stay == null && isOnWalk())
       builder.addAction(0, getString(R.string.hvv_way_blocked), getBlockedIntent());
+    if (canGetOff(System.currentTimeMillis()))
+      builder.addAction(0, getString(R.string.hvv_get_off), getGetOffIntent());
     builder.addAction(0, getString(R.string.hvv_follow_stop), getStopIntent());
     if (when != GtiLeg.UNKNOWN_TIME && when > System.currentTimeMillis())
       builder.setShowWhen(true).setWhen(when).setUsesChronometer(true).setChronometerCountDown(true);
@@ -1652,6 +1880,39 @@ public class HvvTripService extends Service implements LocationListener, HvvTour
       mBlockedIntent = PendingIntent.getService(this, 6, intent, PendingIntent.FLAG_UPDATE_CURRENT | immutable());
     }
     return mBlockedIntent;
+  }
+
+  @NonNull
+  private PendingIntent getGetOffIntent()
+  {
+    if (mGetOffIntent == null)
+    {
+      final Intent intent = new Intent(this, HvvTripService.class).setAction(ACTION_GET_OFF);
+      mGetOffIntent = PendingIntent.getService(this, 7, intent, PendingIntent.FLAG_UPDATE_CURRENT | immutable());
+    }
+    return mGetOffIntent;
+  }
+
+  @NonNull
+  private PendingIntent getIsOffIntent()
+  {
+    if (mIsOffIntent == null)
+    {
+      final Intent intent = new Intent(this, HvvTripService.class).setAction(ACTION_IS_OFF);
+      mIsOffIntent = PendingIntent.getService(this, 8, intent, PendingIntent.FLAG_UPDATE_CURRENT | immutable());
+    }
+    return mIsOffIntent;
+  }
+
+  @NonNull
+  private PendingIntent getStayOnIntent()
+  {
+    if (mStayOnIntent == null)
+    {
+      final Intent intent = new Intent(this, HvvTripService.class).setAction(ACTION_STAY_ON);
+      mStayOnIntent = PendingIntent.getService(this, 9, intent, PendingIntent.FLAG_UPDATE_CURRENT | immutable());
+    }
+    return mStayOnIntent;
   }
 
   @NonNull

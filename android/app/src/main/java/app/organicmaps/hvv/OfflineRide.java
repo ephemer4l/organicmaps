@@ -5,7 +5,9 @@ import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Plans on from a ride that the user is on, with the timetable in the app. The timetable knows where the vehicle goes
@@ -169,6 +171,15 @@ final class OfflineRide
 
   private OfflineRide() {}
 
+  @VisibleForTesting
+  @NonNull
+  static List<GtiRoute> plan(@NonNull OfflineTimetable table, @NonNull OfflineWalks.Finder finder, @NonNull GtiLeg ride,
+                             @NonNull HvvReplan.Board board, @NonNull TransitSource.Destination to,
+                             @NonNull List<GtiLeg> gone, @NonNull String language)
+  {
+    return plan(table, finder, ride, board, to, gone, Collections.emptySet(), language);
+  }
+
   /**
    * The best connections from the stop where the search begins or from a later one of the ride: the one that arrives
    * first with the cost of its changes, one with a walk from one station to another if that is better, and the one that
@@ -176,11 +187,12 @@ final class OfflineRide
    *
    * @param finder finds the ways on foot.
    * @param gone the rides that are canceled or out of reach.
+   * @param without the lines that the user doesn't want to change to.
    */
   @NonNull
   static List<GtiRoute> plan(@NonNull OfflineTimetable table, @NonNull OfflineWalks.Finder finder, @NonNull GtiLeg ride,
                              @NonNull HvvReplan.Board board, @NonNull TransitSource.Destination to,
-                             @NonNull List<GtiLeg> gone, @NonNull String language)
+                             @NonNull List<GtiLeg> gone, @NonNull Set<String> without, @NonNull String language)
   {
     final List<GtiRoute> routes = new ArrayList<>();
     if (!table.covers(board.mArrivalMillis))
@@ -202,6 +214,8 @@ final class OfflineRide
       if (match != null)
         router.skip(match.mInstance);
     }
+    for (String line : without)
+      router.skipLine(line);
     final OfflineWalks egress =
         new OfflineWalks(table, finder, to.mLat, to.mLon,
                          OfflineSource.destinationEnds(table, to.mLat, to.mLon, OfflineSource.REACH_M), false);

@@ -125,6 +125,21 @@
           android:visibility="gone"
           tools:visibility="visible" />
 
+        <!-- For the user who has got off a ride before the next stop. -->
+        <TextView
+          android:id="@+id/hvv_step_is_off"
+          style="@style/MwmWidget.HvvCardButton"
+          android:text="@string/hvv_get_off_is_off"
+          android:visibility="gone" />
+
+        <!-- For the user who has had enough of a ride. Until they are off, it lets them stay on after all. -->
+        <TextView
+          android:id="@+id/hvv_step_get_off"
+          style="@style/MwmWidget.HvvCardButton"
+          android:text="@string/hvv_get_off"
+          android:visibility="gone"
+          tools:visibility="visible" />
+
         <TextView
           android:id="@+id/hvv_step_end"
           style="@style/MwmWidget.HvvCardButton"

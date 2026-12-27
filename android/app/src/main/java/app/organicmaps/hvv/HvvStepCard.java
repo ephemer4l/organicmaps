@@ -7,6 +7,7 @@ import androidx.annotation.ColorRes;
 import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.core.content.ContextCompat;
 import app.organicmaps.R;
 import app.organicmaps.util.UiUtils;
@@ -37,7 +38,15 @@ final class HvvStepCard
   @NonNull
   private final View mGoOn;
   @NonNull
+  private final View mAll;
+  @NonNull
   private final View mMissed;
+  @NonNull
+  private final View mIsOff;
+  @NonNull
+  private final TextView mGetOff;
+  @NonNull
+  private final View mEnd;
 
   /**
    * @param onShowSteps shows the guide to the whole connection.
@@ -54,11 +63,22 @@ final class HvvStepCard
     mText = card.findViewById(R.id.hvv_step_text);
     mGoOn = card.findViewById(R.id.hvv_step_go_on);
     mMissed = card.findViewById(R.id.hvv_step_missed);
+    mAll = card.findViewById(R.id.hvv_step_all);
+    mIsOff = card.findViewById(R.id.hvv_step_is_off);
+    mGetOff = card.findViewById(R.id.hvv_step_get_off);
+    mEnd = card.findViewById(R.id.hvv_step_end);
     card.findViewById(R.id.hvv_step_words).setOnClickListener(v -> onShowWay.run());
     mGoOn.setOnClickListener(v -> goOn());
     mMissed.setOnClickListener(v -> HvvTripService.sayMissedRide(card.getContext()));
-    card.findViewById(R.id.hvv_step_all).setOnClickListener(v -> onShowSteps.run());
-    card.findViewById(R.id.hvv_step_end).setOnClickListener(v -> askToEnd(card.getContext()));
+    mIsOff.setOnClickListener(v -> HvvTripService.sayOff(card.getContext()));
+    mGetOff.setOnClickListener(v -> {
+      if (HvvTripService.isGettingOff())
+        HvvTripService.stayOn(card.getContext());
+      else
+        HvvTripService.getOff(card.getContext());
+    });
+    mAll.setOnClickListener(v -> onShowSteps.run());
+    mEnd.setOnClickListener(v -> askToEnd(card.getContext()));
   }
 
   /** Asks whether to end the trip, so that nobody loses it by a tap in the wrong place. */
@@ -76,6 +96,16 @@ final class HvvStepCard
 
   /** Shows the step that the user is at. Without a connection, there is no card. */
   void show(@Nullable HvvTrip trip, long now)
+  {
+    show(trip, HvvTripService.canGetOff(now), HvvTripService.isGettingOff(), now);
+  }
+
+  /**
+   * @param canGetOff whether the user can get off the ride that they are on right away.
+   * @param isGettingOff whether they are about to because they wanted to.
+   */
+  @VisibleForTesting
+  void show(@Nullable HvvTrip trip, boolean canGetOff, boolean isGettingOff, long now)
   {
     UiUtils.showIf(trip != null, mCard);
     if (trip == null)
@@ -97,7 +127,14 @@ final class HvvStepCard
     UiUtils.showIf(line != null || !card.mText.isEmpty(), mAbout);
 
     UiUtils.showIf(trip.getStay() != null, mGoOn);
-    UiUtils.showIf(trip.canMissRide(now), mMissed);
+    // Four buttons in a row would be too small to read. The list of all steps can end the trip, too.
+    final boolean canMiss = trip.canMissRide(now) && !isGettingOff;
+    UiUtils.showIf(!isGettingOff, mAll);
+    UiUtils.showIf(canMiss, mMissed);
+    UiUtils.showIf(isGettingOff, mIsOff);
+    mGetOff.setText(isGettingOff ? R.string.hvv_get_off_stay : R.string.hvv_get_off);
+    UiUtils.showIf(canGetOff || isGettingOff, mGetOff);
+    UiUtils.showIf(!canMiss || !canGetOff, mEnd);
   }
 
   /** The user is done at a stop on the way. */

@@ -189,18 +189,30 @@ final class OfflineSource implements TransitSource
    * @param ride the ride the user is on, or null if they are on none.
    * @param board the stop of that ride where the search begins, or null.
    * @param from where the search begins without a ride.
+   * @param options what the user wants to travel on. The time is that of the ride at the board, or now.
    * @param gone the rides that are canceled or out of reach.
    */
   @WorkerThread
   @NonNull
   List<GtiRoute> getRoutesOn(@Nullable GtiLeg ride, @Nullable HvvReplan.Board board, @NonNull Start from,
-                             @NonNull Destination to, @NonNull List<GtiLeg> gone) throws GtiException
+                             @NonNull Destination to, @NonNull Options options, @NonNull List<GtiLeg> gone)
+      throws GtiException
   {
     if (ride != null && board != null)
-      return OfflineRide.plan(load(board.mArrivalMillis), OfflineWalks.MAPS, ride, board, to, gone, mLanguage);
+      return OfflineRide.plan(load(board.mArrivalMillis), OfflineWalks.MAPS, ride, board, to, gone,
+                              options.mWithoutLines, mLanguage);
+    return getRoutes(from, to, options.leavingAt(0), gone);
+  }
+
+  /** The same from a place at the time of the options. */
+  @WorkerThread
+  @NonNull
+  List<GtiRoute> getRoutes(@NonNull Start from, @NonNull Destination to, @NonNull Options options,
+                           @NonNull List<GtiLeg> gone) throws GtiException
+  {
     final long now = System.currentTimeMillis();
-    return plan(load(now), OfflineWalks.MAPS, from, to, HvvConnections.MAX_CONNECTIONS, Options.NOW, gone, now,
-                mLanguage);
+    return plan(load(options.mTimeMillis != 0 ? options.mTimeMillis : now), OfflineWalks.MAPS, from, to,
+                HvvConnections.MAX_CONNECTIONS, options, gone, now, mLanguage);
   }
 
   /** The timetable for the day of a moment. */
@@ -398,6 +410,8 @@ final class OfflineSource implements TransitSource
       if (match != null)
         router.skip(match.mInstance);
     }
+    for (String line : options.mWithoutLines)
+      router.skipLine(line);
     final OfflineWalks.Walk onFoot = !Double.isNaN(distance) && walkSeconds(distance) <= LONGEST_WALK_S
                                        ? OfflineWalks.between(finder, from.mLat, from.mLon, to.mLat, to.mLon)
                                        : null;

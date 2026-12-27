@@ -615,7 +615,7 @@ public final class HvvConnections
   {
     try
     {
-      final List<GtiRoute> routes = source.getRoutes(from, to, MAX_CONNECTIONS, options);
+      final List<GtiRoute> routes = options.leaveOut(source.getRoutes(from, to, MAX_CONNECTIONS, options));
       return new Found(HvvCurbs.apply(routes, from, to, source), null, source);
     }
     catch (GtiException e)

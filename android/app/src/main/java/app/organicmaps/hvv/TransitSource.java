@@ -8,9 +8,13 @@ import app.organicmaps.BuildConfig;
 import app.organicmaps.cities.Cities;
 import app.organicmaps.cities.City;
 import app.organicmaps.cities.HttpApi;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -114,19 +118,59 @@ interface TransitSource
     final boolean mArriveBy;
     /** Whether only the trains that the Deutschlandticket covers count. That leaves out the long-distance ones. */
     final boolean mRegionalOnly;
+    /**
+     * The lines that the user doesn't want to take. The timetable on the phone searches without them. No server does,
+     * so the connections that take one of them are left out of its answer.
+     */
+    @NonNull
+    final Set<String> mWithoutLines;
 
     Options(long timeMillis, boolean arriveBy, boolean regionalOnly)
+    {
+      this(timeMillis, arriveBy, regionalOnly, Collections.emptySet());
+    }
+
+    private Options(long timeMillis, boolean arriveBy, boolean regionalOnly, @NonNull Set<String> withoutLines)
     {
       mTimeMillis = timeMillis;
       mArriveBy = arriveBy && timeMillis != 0;
       mRegionalOnly = regionalOnly;
+      mWithoutLines = withoutLines;
     }
 
     /** The same options for leaving at the given moment. */
     @NonNull
     Options leavingAt(long timeMillis)
     {
-      return new Options(timeMillis, false, mRegionalOnly);
+      return new Options(timeMillis, false, mRegionalOnly, mWithoutLines);
+    }
+
+    /** The same options for somebody who doesn't want to take some lines. */
+    @NonNull
+    Options withoutLines(@NonNull Set<String> lines)
+    {
+      return new Options(mTimeMillis, mArriveBy, mRegionalOnly, Collections.unmodifiableSet(new HashSet<>(lines)));
+    }
+
+    /** The connections that don't take any of the lines that the user doesn't want to take. */
+    @NonNull
+    List<GtiRoute> leaveOut(@NonNull List<GtiRoute> routes)
+    {
+      if (mWithoutLines.isEmpty())
+        return routes;
+      final List<GtiRoute> others = new ArrayList<>();
+      for (GtiRoute route : routes)
+      {
+        boolean isWanted = true;
+        for (GtiLeg ride : route.getRides())
+        {
+          for (String line : mWithoutLines)
+            isWanted &= ride.getLine() == null || !OfflineRide.isSameLine(line, ride.getLine());
+        }
+        if (isWanted)
+          others.add(route);
+      }
+      return others;
     }
   }
 

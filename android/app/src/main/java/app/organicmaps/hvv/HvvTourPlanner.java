@@ -44,8 +44,9 @@ final class HvvTourPlanner
     final HvvConnections.Found live = HvvConnections.find(source, from, to, options);
     if (live.mError != null)
       Logger.w(TAG, "Found no connection: " + live.mError.getMessage());
-    return isOffline(live) ? findOffline(context, live, start, to, options, ride, board, gone)
-                           : withWalks(context, live, start, to, options, ride, board, gone);
+    return isOffline(live) || isLeftOut(live, options)
+      ? findOffline(context, live, start, to, options, ride, board, gone)
+      : withWalks(context, live, start, to, options, ride, board, gone);
   }
 
   /**
@@ -172,7 +173,7 @@ final class HvvTourPlanner
     // The timetable has other ids for the stops than a live source.
     final TransitSource.Start point = TransitSource.Start.atPoint(start.mLat, start.mLon);
     final LiveWalks.Timetable timetable = isOnBoard ? ()
-        -> offline.getRoutesOn(ride, board, start, to, gone)
+        -> offline.getRoutesOn(ride, board, start, to, options, gone)
         : () -> offline.getRoutes(point, to, HvvConnections.MAX_CONNECTIONS, options);
     final List<GtiRoute> walked = LiveWalks.find(timetable, isOnBoard, live.mRoutes, source, start, to, options);
     if (walked.isEmpty())
@@ -181,6 +182,12 @@ final class HvvTourPlanner
     all.addAll(HvvCurbs.apply(walked, start, to, source));
     return new HvvConnections.Found(GtiRoute.pickBest(all, HvvConnections.MAX_CONNECTIONS, options.mArriveBy), null,
                                     source);
+  }
+
+  /** Whether a server may only know ways that take a line which the user doesn't want to take. */
+  static boolean isLeftOut(@NonNull HvvConnections.Found found, @NonNull TransitSource.Options options)
+  {
+    return !options.mWithoutLines.isEmpty() && (found.mRoutes == null || found.mRoutes.isEmpty());
   }
 
   /** Whether a search found no network. */
@@ -203,7 +210,7 @@ final class HvvTourPlanner
     try
     {
       final List<GtiRoute> routes = isLater ? offline.getRoutes(start, to, HvvConnections.MAX_CONNECTIONS, options)
-                                            : offline.getRoutesOn(ride, board, start, to, gone);
+                                            : offline.getRoutesOn(ride, board, start, to, options, gone);
       return new HvvConnections.Found(HvvCurbs.apply(routes, start, to, offline), null, offline);
     }
     catch (GtiException | RuntimeException e)

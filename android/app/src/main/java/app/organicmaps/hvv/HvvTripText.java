@@ -114,6 +114,8 @@ final class HvvTripText
     }
     case TO_DEST:
     {
+      if (trip.isOpen())
+        return new Lines(context.getString(R.string.hvv_step_searching), "");
       if (trip.isByBike())
         return bikeLines(context, trip, distance);
       final int last = trip.getRideCount() - 1;
@@ -191,7 +193,8 @@ final class HvvTripText
           lines(towardText(context, next), changeText(context, trip, ride), partText(context, trip.getPart(ride))));
       break;
     }
-    case TO_DEST: return goalCard(context, trip, step.mTitle, now);
+    case TO_DEST:
+      return trip.isOpen() ? new Card(step.mTitle, "", null, "") : goalCard(context, trip, step.mTitle, now);
     case ARRIVED: return new Card(step.mTitle, "", null, step.mText);
     default: return new Card(step.mTitle, step.mText, null, "");
     }
@@ -615,6 +618,8 @@ final class HvvTripText
       final String exit = trip.getExitAfter(ride);
       return exit == null ? change : change + "\n" + context.getString(R.string.hvv_step_take_exit, exit);
     }
+    if (trip.isOpen())
+      return context.getString(R.string.hvv_get_off_searching);
     final String wayOut = wayOut(context, trip, ride, true);
     if (!wayOut.isEmpty())
       return wayOut;

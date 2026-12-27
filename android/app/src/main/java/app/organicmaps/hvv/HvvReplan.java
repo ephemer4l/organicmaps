@@ -84,12 +84,20 @@ final class HvvReplan
       if (arrival != GtiLeg.UNKNOWN_TIME && arrival >= time)
         return new Board(index, i, stop, arrival, stop.getDepartureMillis());
     }
+    return endOf(ride, index, time);
+  }
+
+  /** The stop where a ride ends, at its time or at another one if it has none. */
+  @NonNull
+  static Board endOf(@NonNull GtiLeg ride, int index, long time)
+  {
     final double[] path = ride.getPath();
     final int n = path.length;
     final long arrival = ride.getArrivalMillis();
     final GtiLeg.Stop last = new GtiLeg.Stop(ride.getToName(), ride.getToStopId(), n >= 2 ? path[n - 2] : Double.NaN,
                                              n >= 2 ? path[n - 1] : Double.NaN, arrival, GtiLeg.UNKNOWN_TIME);
-    return new Board(index, count, last, arrival == GtiLeg.UNKNOWN_TIME ? time : arrival, GtiLeg.UNKNOWN_TIME);
+    return new Board(index, ride.getStops() == null ? 0 : ride.getStops().size(), last,
+                     arrival == GtiLeg.UNKNOWN_TIME ? time : arrival, GtiLeg.UNKNOWN_TIME);
   }
 
   /**
