@@ -24,11 +24,17 @@ The pictures show the app's own screens over a town that I made up.
 <img src="pictures/direct.png" width="270" alt="Walk instead of changing: a list of connections, and the first one is a single line with an 18-minute walk.">
 <img src="pictures/later.png" width="270" alt="Leave later: connections in the evening, with a button that says Remind me.">
 <img src="pictures/night.png" width="270" alt="The last way home: below the connections, it says when the last good one of the night leaves.">
+<img src="pictures/aboard.png" width="270" alt="On board already: the connections begin with the U3 that the user is on, and they say when to get off it.">
+<img src="pictures/off.png" width="270" alt="Get me off: the card of a ride has a button for getting off at the next stop.">
+<img src="pictures/hurry.png" width="270" alt="Only if you hurry: the first connection says that it takes a hurry, and the next one leaves in 9 minutes.">
 </p>
 
 - The tabs tell how long it takes on foot, by public transport and by bicycle, and the fastest way is marked. These times come from the maps and the timetable on the phone.
 - You can choose when to leave or when to arrive, and you can leave out the trains that the Deutschlandticket doesn't cover.
-- I would rather walk a while than change once more, so a connection only gets a change if that saves 12 minutes. Every stop that is no more than 1.5 km away counts, and a long walk is shown next to the lines.
+- I would rather walk a while than change once more, so a connection only gets a change if that saves 12 minutes. Every stop that is no more than 1.5 km away counts, and a long walk is shown next to the lines. You can also walk in the middle of a trip. If the next bus leaves from another station nearby, you stay on your train until you can walk there, and you don't take a second train for two stops.
+- If you are on a bus or train already, the trip can begin there. Once you have moved along a line for a while, the app asks whether you are on it. Below the ground, it can't see that, so you can also say it yourself behind *Change*. This works in the HVV area.
+- *Get me off* is for a ride that you have had enough of. You get off at the next stop, and the app finds the way on from there without that line. It says how much later you will be there, and until the doors open, you can still stay on.
+- The walks go by how fast you walk. If you would only catch a connection in a hurry, it says so, and it is only there if it saves you at least 4 minutes.
 - The walks are ones that people would really take. They begin at the pole of a bus stop or at the best exit of a U-Bahn or S-Bahn station, and they lead to the door of a house if the map knows it. They don't cross a street more often than they have to, and they avoid steep climbs and stairs where the way around is short. Walks without public transport are planned the same way.
 - The lines of buses follow the streets on the downloaded maps, on the side that the buses drive on.
 - In the HVV area, the timetable on the phone answers within a moment. The live connections take the place of the planned ones as soon as the server has answered.
@@ -58,7 +64,7 @@ The pictures show the app's own screens over a town that I made up.
 </p>
 
 - If you leave your way on foot, you get another one at once, and it doesn't send you back into the street that you turned away from. There is also a button for a way that is blocked. Later routes go around it for two weeks, or until you get through there, and the settings list these ways.
-- The app learns how fast you walk while it guides you. It uses that for walking times, for when to leave, for changes, and for new connections.
+- The app learns how fast you walk while it guides you, both usually and in a hurry, and you can also set the two paces yourself. It uses them for walking times, for when to leave, for changes, and for new connections.
 - Bicycle routes are easy to ride. They go around hills, stairs and cobblestones as far as that is worth it, and they turn less often. On each street they keep to the proper side, and they use its cycle path if it has one. When you leave the route, you get another one after some seconds, and the times go by how fast you ride.
 - In Hamburg, a bicycle route shows how long it takes until the next traffic light turns, and how fast to ride so that you get there on green with the least effort. The city publishes what its lights show. Many of them let buses and long queues change their cycle, so the app looks at what they did in the last hour or two when they were in the same situation.
 - You can ride to the station that gets you there first, and lock the bike there or take it along. The app knows at which hours the trains in the city take no bikes. If you lock it, the app remembers where, and it can plan a later trip past it so that you ride on from there.
@@ -83,7 +89,7 @@ The settings for all of this are on one page, which is called Trips. Everything 
 
 In the HVV area, departures and connections come from Hochbahn's Geofox GTI. That needs a login, which Hochbahn gives out on request and which you enter in the app. Without a login, and everywhere else, they come from [Transitous](https://transitous.org), or from the API of a city that somebody has added.
 
-The server that answers learns which stops you open, and which stations are around you when you look at what leaves near you. When you search for a trip, it learns the start, the destination, the time, and about how fast you walk or ride. A trip that you plan offline stays on the phone. If you follow it while there is a network, the app looks up its live times.
+The server that answers learns which stops you open, and which stations are around you when you look at what leaves near you. When you search for a trip, it learns the start, the destination, the time, and about how fast you walk or ride. A trip that you plan offline stays on the phone. If you follow it while there is a network, the app looks up its live times. To tell which bus or train you may be on, the app looks at your positions of the last 15 minutes. It only keeps them in its memory, and they never leave the phone.
 
 The traffic lights come from Hamburg's [Traffic Lights Data](https://metaver.de/trefferanzeige?docuuid=AB32CF78-389A-4579-9C5E-867EF31CA225) (Freie und Hansestadt Hamburg, dl-de/by-2-0). While you ride a bicycle route with the map open, that server learns which lights you come to. You can turn that off in the settings under Trips.
 
